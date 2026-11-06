@@ -1,0 +1,71 @@
+# 工作计划—设计思路：基础类型、迁移、工具与验收
+
+> 对应00、14、15和Execution任务卡；说明跨模块选择的目的与代价，不替代各字段/方法的具体契约。
+
+## 1. 身份的种类必须分开
+
+ResourceHandle的registryIdentifier排除不同registry碰撞，slotIndex支持高效表查找，slotGeneration防止释放后旧引用命中新槽，ResourceKind在边界做类型检查。contentVersion表达同资产内容变化，descriptionRevision表达资源形状/用途变化，backingGeneration表达一次物理实现变化。ExecutionIdentity定位一次图执行；frame slot只表示可复用CPU/GPU容器；history slot表示某用途版本；swapchain image index由acquire决定。这些值碰巧都能放整数，语义却不能互换。
+
+所有身份分配单调且不回绕。候选事务失败也不归还已发出的identity，否则一个已被扩展保存的失败handle可能在下次“复活”。内容发布可以回滚，身份发行不能回滚。这也是registry将identity allocator与候选状态分离的原因。
+
+CompletionToken包含device generation、queue identity、真实提交序号。不同queue的序号不能比较大小推断依赖；同queue可以压缩已完成prefix。只有Native实际提交成功才产生token，Java不能拿CPU frame counter构造。device重建后旧token必须明确无效或进入旧device-lost退休域，不能与新device序号混用。
+
+## 2. 值对象、owner与错误模型
+
+本计划大量使用不可变值类，是为了使Prepare→Freeze→Native复制之间可验证，而不是追求类数量。值类字段只构造写入、防御复制数组、getter不返回可变容器。manager类则明确唯一owner与状态机，禁止“所有字段volatile所以线程安全”的实现。volatile只能提供单字段可见性，不能保持多表事务不变量。
+
+每个方法的职责划分为验证、候选构造、一次发布、退休；可能失败的分配必须在不可回滚driver提交前完成。提交已接受后的账本更新不能再依赖vector扩容或Java异常成功返回，必须预留容量或使用不失败操作。否则GPU已读资源但软件以为没提交，属于最危险的生命周期漏洞。
+
+RenderingFailure包含身份与operationName，让错误可定位到具体执行/资源而非只有字符串。Java异常仅在Java控制边界传播；Native expected/status只在Native；wire传稳定code与上下文，不序列化Java Throwable/C++exception。cause只用于本进程调试，不跨边界保存堆对象地址。
+
+RenderingLimits约束的不只是恶意输入，也包括正常世界规模增长：pass/resource/access/task/upload/retirement预算分别影响不同内存。一个总“最大资源数”不能限制子资源分区的笛卡尔积。budget失败必须在有意义阶段发生并保留旧有效状态，不能在内层无界分配直到系统失去响应。
+
+## 3. 为什么新协议独立于既有Version1
+
+现有同步validation和清色presentation ABI没有ticket、receipt、异步输入所有权和精确retirement字段。直接重解释旧8-byte结果无法表达“submit成功但present失败”；给旧结构尾部偷偷加字段会让旧调用方写越界。新runtime独立magic/version/symbol，在不改旧golden的前提下定义完整状态机。
+
+Java同步downcall只在调用期借MemorySegment；Native验证+深复制后异步消费自有数据。这比跨线程持有Java Arena更容易证明关闭安全，代价是一次受限复制。后续若实现zero-copy，必须新增明确共享lease与cancel完成合同，不能删复制直接复用本计划的寿命假设。
+
+wire中opaque token由Native token registry验证，不能使用C++pointer或VkHandle值冒充。token generation防ABA，offset只指向本请求受检区间；所有count*stride与offset+size用checked arithmetic。这里的严格检查可以在冻结/复制后复用结果，Worker不必重复全部schema解析，但外部入口永不省略。
+
+## 4. 命名迁移为何单独成阶段
+
+用户明确选择PascalCase包/类型和m_small_snake字段。Java生态常用小写包不构成拒绝用户规则的理由；但Maven coordinates、mod id、C symbols是已发布接口，不能跟着源码命名盲改。迁移先列文件映射、保留wire，再逐模块编译，避免重构同时改变渲染行为。
+
+record自动生成component字段/访问器，与所有成员m_及完整camelCase方法的组合不自然，所以新代码选择显式final类，旧record按行为迁移。代价是样板代码；收益是字段与方法命名、数组复制、生命周期校验可显式审阅。生成工具可以辅助，但生成结果仍遵循相同规范且进入测试。
+
+已有Java25不退回Java23，因为实际Minecraft/工具链和正式FFM/ClassFile能力都围绕当前版本。任务计划必须以源码而不是早期口头假设为准，用户也已确认。macOS运行问题与Java版本不是同一问题：classifier、库扩展名、架构、Vulkan feature各需独立验证。
+
+## 5. 扩展与Editor为什么不共享可执行配置
+
+GraphDocument保存type identifier、精确implementation revision、schema与纯数据。若直接序列化lambda/className/脚本闭包，图文件载入就变成执行任意代码，且难以版本化和回放。受信任helper通过注册表工厂实例化，Editor只编辑其公开schema。
+
+type metadata服务编辑器与预检查，不能代替Native capability或资源声明。元数据声称“线程安全”只允许调度器考虑并行；实际helper仍需隔离每execution状态。版本退役等待registration lease结束，确保热更不卸载正在执行的Java代码。
+
+64bit identity在JSON用字符串，因为JavaScript number无法精确表示全部long。Editor内部若用bigint可以计算，但serialization仍用schema字符串，不能JSON.stringify bigint异常后悄悄转number。图文件不保存动态members/historyslot/backingindex，因为这些只属于运行时；inspection文件可以保存它们作只读诊断。
+
+参数表达式与helper扩展分别设计。表达式只做受限数值运算，预编译为有界指令，适合材质参数；helper能组织资源和Drawer，属于可信代码。把二者统一为每draw脚本会损失资源效果可见性和性能，也违背既定DSL边界。
+
+## 6. 可观测性必须不改变寿命
+
+Graph dump保存标量快照，不持FrameResourceView强lease；否则打开诊断界面就改变retirement与显存峰值。Worker日志走预分配buffer并允许计数可见的丢弃，不能因后台日志满而阻塞GPU录制。诊断丢事件不影响正确性，关键提交账本绝不能作为可丢日志实现。
+
+GPU计时只有对应query真正执行完成后有效。没有timestamp能力、开关关闭、任务未提交、device lost分别显示明确不可用，不能显示0当“很快”。timestampPeriod/validBits来自device，CPU/GPU时钟域不同不能直接相减。性能报告将准备、分析、解析、任务生成、录制、排队、GPU执行、退休分别度量，才知道优化改善哪一段。
+
+回放manifest固定graph/scene/assets内容摘要与能力环境，不保存nativepointer。相同输入也可能因设备浮点和驱动不同存在图像差异，因此回放先验证逻辑/访问/资源序列，再以容差和稳定像素区域判断图像；不能只用单张全屏hash证明所有GPU一致。
+
+## 7. 验收为何分层且不能被skip掩盖
+
+纯Java图测试能证明访问分析，不能证明Vulkan barrier正确；fake driver能穷举提交失败，不能证明真实descriptorlayout；Native GPU测试能验证shader和同步，不能证明FFM输入在返回后被正确复制；完整Minecraft可见验收再验证宿主queue窗口/GUI。这些层互补而非重复。
+
+旧golden固定已有ABI，新增golden固定候选协议；协议校验包含截断/未知/溢出/重叠/失配等负例。随机测试用独立朴素oracle，不复制生产算法算expected。状态机测试用受控进度而非sleep，避免race只在CI偶现。压力测试必须等retirement到稳定状态再断言内存，不把尚在途峰值误判泄漏。
+
+CI必需feature不满足应fail；本地可选GPUprofile可以明确skip。二者若共用无条件SKIP，CI即使没有driver也会绿。硬件RT/多queue无法在软件环境证明，应保留独立验收状态且能力默认关闭，不伪装CPUmock已交付硬件效果。
+
+## 8. 计划的细节与普通agent执行方式
+
+一个任务必须有文件集合、类型合同、实施步骤、失败矩阵和退出条件。只写“实现资源系统”会让agent自由猜测identity、owner、线程和ABI；只贴巨大伪代码又会掩盖前置约束。本目录将跨模块名字集中SharedContracts、具体算法放CodeDesign、取舍放DesignRationale、可分派任务放Execution，减少重复定义漂移。
+
+任务卡不要求agent一口气实现所有优化。先使无缓存动态路径正确，再以开关对照逐项增加特化/缓存/并行/别名。每阶段都能解释哪些功能已完成、哪些待验收；未实现的方法不留永远成功的stub。代码设计中的候选协议要在对应实施任务中正式登记，而不是因为Markdown已写就擅自修改已发布ABI。
+
+没有必要为每个私有getter单独造测试来凑数。字段的构造约束、别名/复制、状态变迁和释放条件由有意义场景覆盖；重大边界负例必须明确。实施者发现签名无法实现当前合同，应先给出具体反例并联动修改所有使用章，不能在代码里偷偷引入第二个资源manager或提交线程。

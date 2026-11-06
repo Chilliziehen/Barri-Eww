@@ -1,0 +1,67 @@
+!pragma layout smetana
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "PingFang SC"
+skinparam defaultFontSize 14
+skinparam titleFontSize 22
+skinparam titleFontColor #16324F
+skinparam captionFontSize 12
+skinparam footerFontSize 11
+skinparam footerFontColor #64748B
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam ArrowColor #52677D
+skinparam ArrowThickness 1.2
+skinparam packageStyle rectangle
+skinparam componentStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam defaultTextAlignment center
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam padding 8
+skinparam component {
+  BackgroundColor #EEF5FC
+  BorderColor #6384A6
+  FontColor #16324F
+}
+skinparam rectangle {
+  BackgroundColor #EEF5FC
+  BorderColor #6384A6
+  FontColor #16324F
+}
+skinparam class {
+  BackgroundColor #EEF5FC
+  BorderColor #6384A6
+  FontColor #16324F
+}
+skinparam package {
+  BackgroundColor #F8FAFC
+  BorderColor #CBD5E1
+  FontColor #16324F
+}
+skinparam note {
+  BackgroundColor #FFF8E6
+  BorderColor #C9AC63
+  FontColor #574A29
+}
+skinparam sequence {
+  ParticipantBackgroundColor #EEF5FC
+  ParticipantBorderColor #6384A6
+  ParticipantFontColor #16324F
+  LifeLineBorderColor #94A3B8
+  GroupBackgroundColor #F8FAFC
+  GroupBorderColor #CBD5E1
+  ArrowColor #52677D
+  MessageAlign left
+}
+skinparam activity {
+  BackgroundColor #EEF5FC
+  BorderColor #6384A6
+  DiamondBackgroundColor #FFF8E6
+  DiamondBorderColor #C9AC63
+}
+skinparam state {
+  BackgroundColor #EEF5FC
+  BorderColor #6384A6
+}
+hide empty members
+footer Barri-Eww · 目标架构 / 非实现声明 · ADR-0007 · 2026-11-06

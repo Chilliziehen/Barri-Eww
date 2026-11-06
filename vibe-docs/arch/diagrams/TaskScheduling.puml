@@ -1,0 +1,80 @@
+@startuml
+!include ArchitectureTheme.puml
+title 10 · 任务调度：CPU 并行录制与 GPU 依赖分别同步
+hide footbox
+autonumber
+
+participant "Drawer / TaskBuilder" as Builder
+participant "TaskScheduler\n有界队列 / TaskGroup" as Scheduler
+participant "Worker A\n独占 RecordingContext" as WorkerA
+participant "Worker B\n独占 RecordingContext" as WorkerB
+participant "SubmissionPlanner\n/ Coordinator" as Submit
+participant "GPU Graphics Queue" as Graphics
+participant "GPU Compute Queue" as Compute
+
+group 发布不可变任务
+Builder -> Scheduler : range / batch + CPU 依赖 + orderKey\nFrameResourceView lease + renderingScope 契约
+note over Builder,Scheduler
+BuildTasks 不增加冻结访问。
+队列满：分批推进 / 暂停生产 / 受控失败，不能丢任务或无限扩容。
+CPU JobFence 只表示输入或录制就绪，不表示 GPU 资源可读。
+end note
+Scheduler -> Scheduler : CPU 数据依赖满足后进入 Ready
+end
+
+group CPU 并行录制：示例 Shadow 与 Lighting
+par Shadow 命令
+Scheduler -> WorkerA : 派发 Shadow 批次
+WorkerA -> WorkerA : 固定映射 → 局部 BindingView\n编码 / 录制 Shadow 命令
+WorkerA --> Scheduler : Recorded(resultSlot, orderKey)
+else Lighting 命令
+Scheduler -> WorkerB : 派发 Lighting 批次
+WorkerB -> WorkerB : 固定映射 → 局部 BindingView\n编码 / 录制 Lighting 命令
+WorkerB --> Scheduler : Recorded(resultSlot, orderKey)
+end
+note over WorkerA,WorkerB
+两者 CPU 录制可并行；不需要先等 Shadow 的 GPU 完成。
+command / descriptor pool 按 Worker 与 frame slot 隔离，
+否则必须显式同步。
+不能并发修改同一 command buffer；不能覆写在途 descriptor。
+Worker 不运行 Shader，也不自行 queue submit。
+end note
+Scheduler -> Scheduler : 所有已接受任务产生终态\n汇总成功 / 失败 / 取消
+end
+
+group 统一组织 GPU 执行
+Scheduler --> Submit : Recorded 批次与 TaskGroup 结果
+Submit -> Submit : 校验依赖闭包；按 FramePlan / orderKey 聚合\n透明顺序不随 Worker 完成先后变化
+note right of Submit
+每个 rendering scope 必须合法完整；
+不同 primary 不能隐式续接同一 scope。
+保留附件结果时正确 load / store，不能重复 clear。
+end note
+Submit -> Graphics : Submit Shadow\n写 shadow image；release / signal S
+Graphics --> Submit : 提交成功
+Submit -> Submit : 发布本批 producer / lastUse(S)
+Submit -> Compute : Submit Lighting\nwait S；必要的 acquire / ownership transfer
+Compute --> Submit : 提交成功
+Submit -> Submit : 发布本批 producer / lastUse(L)
+Graphics -> Graphics : GPU 执行 Shadow Shader
+Graphics --> Compute : GPU signal / wait 与资源内存依赖
+Compute -> Compute : GPU 执行 Lighting Shader
+note over Graphics,Compute
+同队列也需要正确内存依赖，提交顺序本身不替代 barrier。
+跨帧 history：读等待前序 producer；
+覆盖等待前序 writer 与全部 readers。
+这里只示例跨队列方案；实际队列选择由能力与 FramePlan 决定。
+end note
+end
+
+group 完成与失败收拢
+Graphics --> Submit : graphics completion
+Compute --> Submit : compute completion
+Submit -> Submit : 聚合所有使用 token + CPU 租约\n完成后回收 command / descriptor / slot
+note over Scheduler,Submit
+未提交失败：收拢 CPU 工作后释放未提交引用。
+部分提交失败：仅取消剩余工作；已提交资源继续等待真实 token。
+绝不伪造 signal，也不等待永远不会提交的 producer。
+end note
+end
+@enduml

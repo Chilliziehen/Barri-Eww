@@ -1,0 +1,61 @@
+@startuml
+!include ArchitectureTheme.puml
+title 13 · 动态光源与阴影资源集合
+
+participant "场景 / 资产\nSceneSnapshot" as Scene
+participant "Shadow Helper\n指定集合 provider" as ShadowHelper
+participant "图准备 / 编译\nResourceNode + FramePlan" as Graph
+participant "统一物理资源层\nGPUResourceManager" as ResourceManager
+participant "执行系统\nDrawer / Worker / Submission" as Execution
+
+== Prepare · 允许编辑候选需求 ==
+Scene -> ShadowHelper : 冻结的光源、投射者候选、材质版本
+ShadowHelper -> ShadowHelper : 选择投影光源，生成 ShadowViewRequest
+note over ShadowHelper, Graph
+  光源数 ≠ 阴影视图数 ≠ image 数。
+  请求携带稳定 light/view key、投影/裁剪、尺寸、更新策略。
+  点光多面、方向光 cascade；可选独立 image、array 或 atlas。
+end note
+ShadowHelper -> Graph : 按稳定 key 编辑逻辑成员与 view metadata
+note right of Graph
+  ResourceNode：逻辑句柄列表 + key 映射 + revision。
+  provider 才能修改；其他 helper 提需求或读取。
+  索引位置不是长期资源身份。
+end note
+ShadowHelper -> Graph : 声明 depth 写、metadata 上传/写与初始化
+ShadowHelper -> Graph : 展开 ShadowCaster 材质读取\n含 alpha-test 的 opacity / albedo 等候选依赖
+ShadowHelper -> ShadowHelper : 配置每光源 / 阴影视图组 Drawer\n此时只持逻辑目标与视图数据
+Graph -> Graph : Lighting 声明读取整个 Shadow ResourceNode\n消费者无需提前知道集合长度
+alt 无有效阴影请求
+  ShadowHelper -> Graph : 在 Prepare 选择无阴影 variant\n或已声明的有效默认资源
+else 请求超预算
+  ShadowHelper -> Graph : 明确降分辨率 / 减少投影灯 / 拒绝\n不越界、不隐式丢工作
+end
+
+== Freeze → 图分析 → Realize ==
+Graph -> Graph : 所有 provider 完成后 Freeze\n集合与 metadata 同版本展开为 canonical 叶子访问
+Graph -> Graph : 校验、裁剪、RAW/WAR/WAW\n生命周期与同步计划
+Graph -> ResourceManager : Realize(FramePlan)：仅实现存活需求
+ResourceManager -> ResourceManager : 稳定成员复用兼容 backing\n新增需求分配；移除需求进入退休流程
+ResourceManager --> Graph : 只读 FrameResourceView\nimage/view、metadata buffer、绑定与 readiness
+note over Graph, ResourceManager
+  例：3 张 → 5 张，只增加必要成员；旧帧保留原 3 张映射。
+  固定 atlas 增加视图可能只改变 rect / metadata，image 数不变。
+  新增未声明的上传或不兼容降级，须返回重规划，不能在 Realize 偷加工作。
+end note
+
+== BuildTasks → 录制 → 提交 ==
+Graph -> Execution : 冻结场景 + PreparedPassData + FrameResourceView
+loop 每个光源 / 阴影视图工作组
+  Execution -> Execution : ShadowDrawer 剔除投射者\n选择已准备的 ShadowCaster 实现，生成批次任务
+end
+Execution -> Execution : Worker 并行 CPU 录制\n统一组织 attachment scope、clear 与绘制顺序
+note right of Execution
+  同一 atlas 的 clear 不得擦除保留区域。
+  一个任务可含多个对象；Worker 不运行 GPU shader。
+  任务访问必须是冻结声明的子集。
+end note
+Execution -> Execution : 统一提交；GPU 按依赖执行 shader
+Execution -> ResourceManager : 登记成功提交的资源使用与 completion
+ResourceManager -> ResourceManager : 旧 CPU / 命令缓存引用退出且 GPU 使用完成后\n才复用或销毁旧物理版本
+@enduml

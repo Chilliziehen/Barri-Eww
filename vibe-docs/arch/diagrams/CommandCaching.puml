@@ -1,0 +1,80 @@
+@startuml
+!include ArchitectureTheme.puml
+title 11 · 独立失效：图计划、资源绑定与执行器局部命令缓存
+
+start
+:Prepare 当前帧需求;
+:Freeze 资源与访问声明;
+
+partition "A · 图分析缓存 / FramePlan" {
+  if (启用计划缓存且签名兼容？) then (命中)
+    :复用分析结果\n关联本次执行身份与代际;
+  else (关闭 / 未命中)
+    :重新分析依赖、生命期、队列与同步;
+  endif
+  :得到当前 FramePlan;
+  note right
+  key：拓扑、访问范围、资源描述、
+  集合成员、队列与能力契约等。
+  图编译完成不等于 GPU 命令已录制。
+  end note
+}
+
+partition "B · 物理实现 / Binding 与 Pipeline 缓存" {
+  :Realize 逻辑资源\n解析本帧 backing / view / range;
+  if (绑定与 Pipeline 各自兼容？) then (命中部分或全部)
+    :分别复用兼容条目\n补齐未命中的绑定或 Pipeline;
+  else (未命中)
+    :创建新版本绑定 / Pipeline\n旧版本按使用 token 保活;
+  endif
+  :无论缓存是否命中，实例化本次同步\n外部资源实际状态 / 队列归属\n跨帧 RAW / WAR / WAW 等待;
+  note right
+  复用结构分析不等于复用旧同步事实。
+  读等待本次选择的 producer；
+  覆盖等待前序 writer 与全部 readers。
+  只连接真实已提交 token 或合法计划依赖。
+  end note
+  :PublishResourceView\n固定映射、BindingPlan 与资源租约;
+  note right
+  Binding key：view / sampler / buffer slice、
+  descriptor layout、资源与槽位代际。
+  Pipeline key：shader、附件格式、采样与固定状态。
+  物理换代可只影响绑定，不必使图分析失效。
+  end note
+}
+
+:Drawer.BuildTasks\n实际访问是冻结声明子集;
+
+partition "C · 可选局部命令缓存 / Drawer 或 Executor" {
+  if (启用局部缓存且完整复用凭据成立？) then (命中)
+    :取得缓存命令与捕获资源租约\n验证后端允许本次重用 / 再提交;
+  else (关闭 / 未命中)
+    :动态生成本批命令表达;
+    if (使用 BECS 等跨边界命令流？) then (是)
+      :为新字节 / 引用表 / 版本重新建立校验\n发布后保持不可变直到消费结束;
+    endif
+    :Worker 在 CPU 录制 RHI command buffer;
+    :可选保存局部缓存条目\n没有缓存也可完整执行;
+  endif
+  note right
+  key：实现 / schema、Pipeline、geometry、
+  物理句柄与 descriptor 代际、嵌入参数、
+  附件 / scope / inheritance、排序、pool 与设备代际。
+  稳定句柄不证明命令可复用。
+  命中 Pipeline 也不保证命中命令缓存。
+  end note
+}
+
+:统一按 FramePlan 提交\n仅成功提交后登记 lastUse / producer;
+:CPU 租约结束且所有相关 GPU token 完成\n才允许 reset / 驱逐 / 销毁;
+stop
+
+legend bottom
+失效示例：光源集合变化 → 图计划重新分析；既有视图的局部命令仍可分别命中。
+纹理物理 view 换代 → 绑定及捕获该 view 的命令失效；旧帧资源继续保活。
+稳定 buffer 的内容合法更新 → 可能仍命中；嵌入命令的 offset / viewport 变化则重新判断。
+失效只禁止服务新请求，不立即销毁在途条目；不支持任意修补已录 GPU 命令字节。
+FFM 符号提前解析；批量录制若可分配 / 等待 / 调驱动，不因高频就使用 critical。
+Presentation 的固定局部矩阵可独立缓存；不会要求世界 RenderGraph 整图预录。
+endlegend
+@enduml

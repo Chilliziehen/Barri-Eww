@@ -1,0 +1,60 @@
+@startuml
+!include ArchitectureTheme.puml
+title 06 统一逻辑物理映射、帧快照与安全退休
+top to bottom direction
+
+package "逻辑来源与业务所有权" {
+  rectangle "AssetSystem\nMaterial / Texture / Mesh\n内容版本与依赖" as Assets
+  rectangle "PersistentResourceManager\nTAA / 持久阴影\n有效性与读写租约" as Persistent
+  rectangle "RenderGraph\n临时 GBuffer / HDR\n本次使用期限" as Transient
+  rectangle "External import\n外部 owner / 状态 / producer\n借用与释放契约" as External
+}
+rectangle "统一逻辑注册与 Prepare\n类型化 handle + 逻辑 generation\n描述 / 内容版本 / 组合依赖 / ownership" as Logical
+rectangle "Freeze → 图分析 → FramePlan\ncanonical 叶子访问、范围、生命周期\n上传/初始化声明与外部等待" as Plan
+
+package "Native：唯一物理分配与销毁权威" {
+  rectangle "GPUResourceManager.Realize\n校验版本与预算；创建 / 复用 / 导入\n解析 Material 等组合对象" as Realize
+  rectangle "自有物理 backing\nRHI Image / Buffer\nView / BufferSlice / backing generation" as Owned
+  rectangle "借用物理 backing\n宿主拥有 Image / Buffer\n本系统仅拥有自建 View / 绑定" as Borrowed
+  rectangle "PublishResourceView\n完整映射 + 可验证 producer 依赖\n固定 BindingPlan 身份、范围、布局与版本" as Publish
+  rectangle "FrameResourceView\n本次执行只读映射与租约\n已发布视图不会跟随全局 latest 改变" as FrameView
+}
+
+rectangle "Drawer → RenderTask → Worker\n使用指定帧映射进行绑定与录制\n提交后按实际 completion token 保活" as Consumers
+rectangle "旧代退休队列\n停止向新计划授予旧代租约\n等待 CPU 计划 / 命令缓存引用释放\n等待所有相关 GPU reader / writer 完成" as Retire
+rectangle "可复用 / 释放\n自有 backing 回池或销毁\n借用 backing 仅按契约 detach" as Released
+
+Assets --> Logical
+Persistent --> Logical
+Transient --> Logical
+External --> Logical
+Logical --> Plan
+Plan --> Realize
+Realize --> Owned
+Realize --> Borrowed
+Owned --> Publish
+Borrowed --> Publish
+Publish --> FrameView
+FrameView --> Consumers
+Consumers --> Retire : 释放 CPU 租约 / 登记 GPU 使用
+Realize --> Retire : resize / 热更新产生旧代
+Retire --> Released : 所有引用与完成条件满足
+
+note right of Realize
+  逻辑句柄可保持不变，物理 backing 升代。
+  帧 A 继续引用旧代；帧 B 可引用新代。
+  发现未声明上传/访问：返回重规划；
+  不在 Realize 偷加隐藏 GPU 工作。
+end note
+note right of FrameView
+  “可安排消费”不等于“GPU 已完成上传”。
+  允许通过图内 producer / 外部 token 等待。
+  Material 映射为参数区间 + 纹理 + 绑定；
+  不强制变成单张 image 或一个 buffer。
+end note
+note bottom of Retire
+  业务 owner 决定保留需求，物理层执行安全回收。
+  逻辑代际、内容版本、物理代际、帧身份、完成 token 各司其职；
+  dirty 或固定延迟若干帧都不是销毁依据。
+end note
+@enduml

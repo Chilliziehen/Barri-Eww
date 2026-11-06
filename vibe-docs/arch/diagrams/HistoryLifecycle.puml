@@ -1,0 +1,62 @@
+@startuml
+!include ArchitectureTheme.puml
+title 08 TAA 历史租约、跨帧冲突与提交发布
+autonumber
+
+participant "PassExecutionHelper" as Helper
+participant "PersistentResourceManager" as History
+participant "RenderGraph / FramePlan" as Graph
+participant "GPUResourceManager" as Resources
+participant "提交协调 / GPU" as Submission
+
+Helper -> History : acquireHistory(key, requirements)
+activate History
+History -> History : 校验 world / camera / view / effect / role 及有效性\n必要时切换 generation；选择兼容历史及配套 metadata
+History -> History : 原子登记有效读版本租约 + 待写版本预留\n同时检查未提交读写预留及在途 GPU 使用
+note right of History
+  读目标与写目标默认分离。
+  未提交 reader 也阻止覆盖旧内容。
+  冲突时换存储、推迟，或建立无环计划依赖；
+  未提交计划没有可直接等待的 GPU token。
+end note
+History --> Helper : historyLease + validity + producer / reader 依赖
+deactivate History
+
+alt 首次使用 / 切镜 / resize / 算法格式变化
+  Helper -> Graph : Prepare 声明 clear / copy / 首帧 shader 初始化
+  note over Helper,History
+    默认不读取旧历史；兼容 resize 可显式声明迁移 Pass。
+    旧代已有租约继续保活；迁移读写也须进入依赖计划。
+  end note
+else 有效历史可复用
+  Helper -> Graph : Prepare 导入 history read 与新目标 write
+end
+Helper -> Graph : 声明颜色 / 运动 / metadata 的访问\n持久输出保留为图裁剪根
+Graph -> Graph : Freeze → 图分析\nRAW：读等待历史 producer\nWAR：覆盖等待全部旧 reader\nWAW：覆盖等待前序 writer
+Graph -> Resources : Realize(framePlan)
+Resources --> Graph : PublishResourceView：稳定 backing / range / 租约
+Graph -> Submission : BuildTasks → Worker 录制 → 有序提交
+
+alt 实际包含历史使用的批次提交成功
+  Submission -> History : commit：实际使用 + submissionToken
+  History -> History : 已提交读预留 → reader completion\n已提交写预留 → 候选 producer + 同版本 metadata
+  History --> Helper : 后续计划可选择候选；必须等待 producer
+  Submission -> Resources : 登记资源实际 GPU 使用
+  Submission -> Submission : GPU 按 RAW / WAR / WAW 依赖执行
+  Submission -> History : completion 更新
+  Submission -> Resources : completion 更新；满足全部租约后退休旧代
+else 取消 / Pass 未执行 / 提交失败
+  Submission -> History : cancel 未提交读写预留
+  History -> History : 不产生新的可用历史\n撤销或重规划依赖被取消计划的等待
+  note over History,Resources
+    部分提交：只撤销未提交部分；已提交部分仍按真实 token 保活。
+    已提交后设备丢失 / 不可恢复执行失败：相关历史代际失效。
+  end note
+end
+
+note over Helper,Submission
+  “成功提交候选”不等于“无需等待即可读取”；GPU 完成另行记录。
+  帧槽不是历史槽，frameSlot % 2 不能代替 producer / reader 链。
+  present 失败与历史写入失败分开处理；旧 CPU 租约、命令与 GPU 使用未结束时不得回收。
+end note
+@enduml

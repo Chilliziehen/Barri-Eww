@@ -1,0 +1,163 @@
+# 图模型与分阶段执行的设计思路
+
+> 本文解释[01图模型](../CodeDesign/01GraphModel.md)、[02编译](../CodeDesign/02GraphCompiler.md)、[03协调](../CodeDesign/03FrameOrchestration.md)中每组状态与方法为何存在。这里讨论目标实现，不能当作当前引擎已经具备这些能力。共享名称以[SharedContracts](../SharedContracts.md)为准。
+
+## 1. 我们到底要冻结什么
+
+Render Graph描述当前执行的资源使用合同，而不是永久不变的命令列表。一帧内阴影灯数量、物体可见性、材质版本、历史资源可用性都可能变化；因此每帧允许Prepare、编译、物理解析和录制。这些步骤并不否定针对稳定输入的局部缓存。
+
+真正需要稳定的是：同一次执行里用于分析依赖的资源集合，必须和用于生成命令的资源集合一致。否则编译器证明的是A，Worker执行的却是B。冻结边界由此包括四组信息：逻辑访问/范围、ResourceNode成员与metadata、每种用途的材质版本选择、Drawer的不可变配置。只冻结read/write列表而允许Drawer继续读“当前材质”仍然不安全。
+
+冻结并不要求把每个draw都列完。Prepare可保守选出可能使用的对象及资源；BuildTasks继续剔除、排序和分批，允许产生较少任务。它必须遵守访问子集条件：不能增加未声明texture、换成新Shader依赖、读取新历史槽。这个约束保留用户自定义Drawer的空间，同时让图分析有明确边界。
+
+对比两种极端方案：完全在Graph层预录命令会把动态场景变成大量缓存失效和组合爆炸；完全推迟到Worker发现资源则无法提前规划依赖和寿命。本计划选择冻结资源合同、推迟具体工作生成。后续executor可以缓存完全兼容的命令块，不把缓存命中作为正确执行的前提。
+
+## 2. 定义、候选、冻结与物理视图为何分开
+
+GraphDefinition是控制侧配置：Pass身份、默认描述、资源集合provider、显式关系和稳定输出。它没有“当前物理纹理”。同一Definition可连续产生多个不同的FrozenGraph，例如三个shadow view变成五个，结构无需变成五套静态图。
+
+GraphPreparationTransaction是一次CPU候选。RenderingDescriptionEditor只允许当前helper编辑自己的访问和provider集合，避免一个消费者悄悄改掉另一个Pass负责的资源。事务结束前，其他执行看不到它的候选成员。只用一个可变Graph对象会让旧帧的编译输入被下一帧修改，难以证明并行录制的正确性。
+
+PreparedPass保存本Pass完成Prepare后的结果，FrozenGraph再把全部provider结果和逻辑资源快照一起固定。二者分开允许串行Prepare，并在所有集合长度确定后统一展开符号引用。PreparedPass也保留来源信息，使错误能指出材质选择、集合key或附件插槽，而不只报“资源冲突”。
+
+FramePlan是算法输出，保存存活Pass、规范叶子范围、依赖、同步需求和寿命。FrameResourceView是本次物理映射，才确定backing generation、descriptor和native lease。把实际完成token写入FramePlan会使缓存计划携带过期跨帧事实；把物理句柄写进Definition则无法安全resize和热更新。因此二者必须独立。
+
+发布点依次是：控制定义发布、候选图确认、物理视图发布、任务接受、实际批次提交。任何一步失败都不能被简化成“整帧没发生过”。尤其实际GPU提交不可回滚，必须保留其receipt和租约。
+
+## 3. 身份与修订号的必要性
+
+Graph、Pass和ResourceNode的ID表示逻辑对象。revision表示同一对象的一份定义；ExecutionIdentity再区分同一图/视图连续执行。使用列表index作为身份会让删掉第二盏灯后第三盏灯继承第二盏灯的资源；使用hash作为身份则把碰撞变成正确性故障。
+
+ResourceNode成员用稳定key表达light/view/cascade等领域身份，列表顺序只用于确定性输出。相同key可以复用逻辑handle，尺寸变化可以产生新的描述版本和物理backing，旧执行仍保留自己的快照。成员metadata必须和handle映射在一次冻结中发布，避免矩阵数组来自新灯集合而texture数组来自旧集合。
+
+GraphIdentityAllocator只发行、从不回收，事务abort也不回退计数。这是防止ABA：helper曾拿到的候选ID即使没有发布，未来也不能突然指向另一个对象。允许已发布revision在失败后保持原值，但已发出的下一候选revision永不复用。资源slot generation采用同样原则，由LogicalResourceRegistry负责。
+
+每个执行单独捕获资产快照和helper实现revision。旧helper版本在活registration lease消失前不能卸载；新版本用新revision注册。按“latest”查找会让Prepared配置和执行代码来自不同版本，因此注册表必须精确匹配type/schema/revision，不提供静默降级。
+
+## 4. 为什么ResourceNode不是资源owner
+
+ResourceNode是逻辑集合，不负责真实分配。它可包含多个image/buffer，也可按本帧动态变长；成员被删除仅表示未来不再需要该成员。物理对象可能仍被旧帧、缓存命令、历史reader或宿主借用租约使用，不能跟着列表remove立即destroy。
+
+逻辑registry负责句柄和描述版本，Native物理管理器负责backing、视图、descriptor和CPU/GPU使用寿命。Material是资产，能展开成参数buffer和多个texture依赖；不把一个MaterialHandle强行解析成一个VkImage。图只分析GPU真正访问的canonical叶子。
+
+View是叶子加range的派生引用，初版不再发一个独立逻辑身份。这避免材质A的depth view和图B的同一depth image被当成不同资源而漏掉同步。外部资源导入也必须按owner身份规范化，共享物理对象不能仅因为经过两个API而获得两个互不相识的handle。
+
+ResourceNode保留provider身份以限制写者。多个Pass消费同一集合时，只有provider更新成员；消费者声明符号引用或通过CPU Prepare依赖读取其metadata。没有这个权限边界，最终集合长度会取决于helper调用顺序，冻结将失去确定含义。
+
+## 5. 逻辑范围为何属于Foundation
+
+图编译、物理资源、历史预留和任务协议都需要同一范围代数。将ResourceRange放在Graph包会迫使资源模块依赖上层图；各模块各造一种range则容易在末端、aspect或单位上产生不同理解。因此使用Foundation中的单一tag模型，具体算法仍由图模型章节详细规定。
+
+Buffer使用半开字节区间，Image使用aspect×mip×layer。相邻区间不重叠，末端计算必须checked，避免offset+size回绕把非法访问判成合法。image不把viewport/atlas矩形当独立layout单位，因为Vulkan的image状态和大部分hazard追踪单位不是任意像素rect。
+
+intersection和subtract不仅服务编译器，还服务任务访问子集验证和history范围提交。差集必须保留洞，不能把若干分段用最小/最大包围盒合并。否则声明R[0,4)和R[8,12)会错误授权R[0,12)中的未声明区域。
+
+首版按所有端点分区，换取简单、可验证的逐cell分析。Image端点笛卡尔积可能膨胀，因此分区有独立预算，并在构造矩阵前检查乘法和上限。未来可用区间树或层级状态表优化，但必须与逐元素参考解释器等价。
+
+## 6. ReadWrite、部分写和初始化不是同一件事
+
+READ_WRITE表示一次Pass同时需要旧值并产生新值。依赖算法必须先读取pre-state，再更新last writer；如果先写入当前Pass再查依赖，会制造自己依赖自己的边。read/write两个列表保存同一个语义访问，Freeze规范化后只处理一次。
+
+“这是一个write”并不能证明整个range获得有效内容。普通raster可能只覆盖几个像素；LOAD要求保留剩余像素，CLEAR则明确初始化整个有效范围。WriteCoverage把这些信息显式化：FULL_RANGE、PRESERVE_UNWRITTEN、NO_DEFINED_CONTENT分别表达全定义、需要旧值、不能证明有效。
+
+STORE与DISCARD也必须进入内容分析。某Pass最后写过资源但store DISCARD后，下一Pass仍不能读取；编译器不能跳回更早的有效writer。相反一个完整覆盖写可以重新初始化过去无效的范围。只用lastWriter布尔或dirty位无法表达这些状态。
+
+初版拒绝同一Pass内用户声明的“先clear再读取同资源”的内部顺序，要求拆Pass或使用明确定义的附件scope语义。这是保守边界：仅凭READ_WRITE+CLEAR无法知道读的是clear前还是clear后。附件内部blending读取clear后的当前附件不等于消费前一Pass内容，其后端access mask仍须正确表达。
+
+空场景也可能有必须执行的工作。GBuffer CLEAR为Lighting产生定义内容，即使没有RenderObject，scope初始化仍需保留为任务。任务数量为零不能作为裁剪Pass的依据。
+
+动态阴影还要求一个Pass包含多个独立rendering scopes。只给Pass一个depth attachment会迫使每盏灯变成动态Pass，偏离既定的helper动态集合设计。PreparedRenderingScope因此冻结scope身份、附件和renderArea，Shadow每个view一个完整scope；GBuffer使用默认scope。首版禁止同Pass scope范围重叠，后续拆分同附件任务需显式内部顺序合同，不能临时把第二段CLEAR改为LOAD却不更新图。Forward透明的depth只读也必须是附件类型的一部分，否则通用LOAD会被错误解释为depth写。
+
+## 7. 值依赖与顺序依赖为何分两轮
+
+若A完整写R、B完整覆盖R、最终只读B的结果，A应该可裁剪。若直接把WAW边作为保活依赖，B将无条件保留A，Render Graph逐渐变成只能排序不能消除死工作。WAR也一样：它约束活reader必须早于覆盖writer，不表示writer需要reader的值。
+
+第一轮按定义顺序绑定每次读取的值来源，构建valuePredecessors；输出和显式外部效果是根，只沿值边逆向保活。第二轮删除死Pass后重新计算RAW/WAR/WAW与状态变更边。这样既能裁剪被覆盖的死写，又不会留下死节点indegree或丢掉活reader到后续覆盖的WAR。
+
+定义顺序在当前设计中同时给出多个writer的版本语义。显式PassOrderConstraint可以排序互不冲突的活Pass，但不能偷偷把read从A的值改绑到B的值。如果与读写版本关系矛盾，明确报环。未来若提供显式资源版本/SSA图，可以改变这层表达，但初版不能混用两种语义。
+
+未初始化读取错误也分层处理。结构错、越界或非法usage始终拒绝；一个完全无消费者、无副作用的死Pass的未初始化读取可以在裁剪后消失。活Pass的同类错误必须拒绝。这允许裁剪真正消除无用工作，同时不把错误写当成有效输出。
+
+纯READ→READ仍可能需要image状态变化。编译器保守记录usage状态变化并给相关读者建立顺序，Native再依据真实backing选择layout/barrier。仅判断有无写会漏掉状态转换；只在最终同步表补一条边而不影响执行调度也不充分。
+
+## 8. Prepare依赖与GPU依赖分离
+
+Shadow provider先决定灯视图集合，Lighting helper可能需要其metadata来生成参数buffer，这是一条CPU准备关系。它不要求Shadow GPU绘制先于GBuffer，也不意味着Java helper必须等待任何GPU任务完成。
+
+相反，Lighting读取Shadow depth和GBuffer，这些是冻结后分析得到的GPU资源依赖。若用GPU边直接排序Prepare，会出现先要Prepare完成才能知道边、又要知道边才能Prepare的循环。
+
+因此PreparationDependency独立使用Kahn排序，只影响串行Prepare。PassOrderConstraint和resource hazard影响GPU活图。符号集合引用让不需要metadata的消费者无需等待provider长度就能描述访问；等全体Prepare完成后统一展开。
+
+第一版串行Prepare和BuildTasks是有意选择：它减少可变registry、材料选择、候选容器的锁协议，使动态资源正确性可独立验证。性能瓶颈若确实出现在Java构建，再以只读快照和有序合并结果增量并行，而不是让多个helper同时编辑共享图。
+
+上传Pass是这个分离的必要例子。资产入口和各consumer helper先发现参数/纹理上传，Upload helper在CPU准备最后汇总并seal；GPU定义顺序则让Upload最先生产内容，消费者随后只读。若把首次上传写与shader读直接塞进同一Pass的READ_WRITE，旧内容根本不存在，编译器应拒绝未初始化读取。明确的Upload任务还让私有Native staging不必冒充Java逻辑resource handle。
+
+## 9. FramePlan为何不记录实际完成状态
+
+图编译器只知道逻辑内容合同和使用顺序。一个history image的“内容有效”不等于GPU已经完成，也不等于所有CPU reader已经释放。ResourceRequestBatch和HistoryLease携带本次真实producer tokens与未提交计划依赖，Native在实现物理映射时接续。
+
+未提交前驱没有CompletionToken，不能提前造一个将来可能永远不signal的值。计划依赖先引用前驱execution/reservation，再在其ticket与实际submission batches明确后转成ExecutionDependency。部分提交只发布已接受批次的真实receipt。
+
+FramePlan本身可以将来缓存静态结构，但每次执行必须重新解析当前物理backing、producer readiness、borrowed owner和出口交接。把它们粘进缓存key且宣称已经同步，会把缓存命中变成旧帧状态泄漏。
+
+资源寿命first/last index只描述本执行使用区间，不能直接作为free指令。真正回收需全部CPU/cache/GPU租约结束，且完成事实来自对应设备代际和队列。Device loss也不是“全部完成”，必须独立隔离旧对象。
+
+## 10. 历史版本为何需要预留和成组合同
+
+TAA至少可能同时有当前读、当前写、前一帧尚未提交reader以及更早GPU仍在读的版本。固定两张图按frameIndex取模无法证明安全。acquire时就要登记未提交读写预留，否则下一执行会在前一执行还没submit时覆盖它准备读取的版本。
+
+Color与depth companion必须选择同一个production epoch，并且整组写成功后才作为新的有效history发布。各自独立acquire可能读到颜色N、深度N-1，形成看似合法却画面错误的反遮挡判定。group lease使这种一致性成为类型/API合同。
+
+一份history reservation可能对应多个submission batches，必须覆盖全部真实范围；不能仅登记最后一批或第一批。成功receipt可以逐批到来，只有required coverage全满足才发布新producer。取消撤销未提交部分，已经GPU使用的部分保留token直到真实完成。
+
+FrameContext包装acquire并维护执行ledger，是为了保证helper抛错也能统一收拢；禁止依赖每个用户扩展自己写一遍正确的finally。MaterialSelectionSnapshot则无独立close，它借用执行的AssetSnapshot，不能按每个选择重复释放同一资产租约。
+
+## 11. 逻辑发布失败不等于全部回滚
+
+Registry短事务成功后，其新描述就是已发布控制事实。随后Graph Freeze或Compile失败，不能假装所有registry变更都没发生；旧快照仍有旧版本，新Prepare必须看到已发布的新描述。把两个独立系统包装成没有实现的全局事务会留下不可预测的失败状态。
+
+协调器采用三个明确层次：registry控制版本可以逐项发布；ResourceNode候选只有Compile成功后确认；物理资源视图只有Realize全部成功后发布。helper不维护额外私有published map，而从协调器确认的ResourceNode读取稳定key映射，避免第四份状态需要跨系统commit钩子。
+
+通过FrameContext创建的TRANSIENT资源进入创建ledger。候选失败且没有确认owner的句柄排队删除逻辑登记；不能强删仍被其他逻辑组合引用的资源。删除未来登记也不销毁旧snapshot/Native lease。ASSET/PERSISTENT/BORROWED有自己的owner，不进入图临时清理列表。
+
+已发身份永不回退，待删除列表受资源预算约束。遇到仍被引用的孤儿，保留可诊断的待删除记录并受控拒绝更多分配，优于为了消除“泄漏”而提前释放正在使用的对象。
+
+## 12. 接受、录制与提交为何是三件事
+
+Java调用enqueue后，Native先校验并复制命令/任务数据，再允许Java关闭输入Arena。返回ticket只证明已接受CPU工作，不证明任何GPU命令已经提交。Worker并行录制，CPU依赖确保数据准备顺序，GPU依赖由最终提交协议承担。
+
+poll是纯查询。将submit藏在poll内部会使任何查询线程变成潜在queue owner，也使测试无法区分观察和推进GPU。显式submitReadyExecution把唯一提交点暴露给宿主render线程。
+
+Minecraft可能直接使用同一Vulkan队列，但不会自动使用本系统mutex。我们给自己的提交加锁无法与宿主形成互斥。必须在宿主完成其队列工作后的安全交接窗口提交；standalone也由其指定owner驱动同一接口。后台Worker绝不queueSubmit。
+
+presentation acquire产生一个必须消费的token。NOT_READY并不消费它；如果本次世界图不能及时提交，宿主必须选择等待或明确fallback结束open frame。简单close丢掉acquired image不是正确取消。
+
+## 13. 失败状态为什么不能只用success/failed
+
+Prepare/Freeze/Compile/Realize/BuildTasks失败时没有GPU提交，可以取消候选、释放CPU所有者并保留已发布控制事实。enqueue后失败还需等Native CPU任务终态，确保不再有复制数据读者。它们都不同于部分提交后失败。
+
+部分提交有真实不可撤销的GPU使用：先登记所有成功receipt，再取消未提交剩余工作，保留成功批次租约。依赖未成功前驱的未来执行也要取消，不能等待永不出现的producer。receipt处理按sequence幂等，重复查询不能重复commit history。
+
+Device loss不产生普通CompletionToken完成事实；旧backing不能回到正常池。Core停止新接受、隔离同设备执行、通知history失效，Native执行后端终端处置。恢复创建新device generation和新coordinator，旧实例不reset伪装连续运行。
+
+FrameStage表达Core进度，ExecutionState表达NativeCPU/GPU事实，两者明确switch映射而不靠ordinal。FrameAdvanceStatus另外表达调用结果：WAITING是正常非阻塞状态，COMPLETE只代表正常完成，避免每次等待都抛异常或占住游戏线程。
+
+SceneSnapshot在构造时已经绑定ExecutionIdentity，因此协调器先发FrameReservation、调用者再捕获场景、beginFrame最后消费预留。预留占用在途预算却不拥有Scene，捕获失败可以幂等撤销。不能由beginFrame在已有Scene之后才发identity。重规划链每次领取新身份且每个失败执行最多一个replacement；这样取消不会复用旧句柄，也不能从旧第零次执行无限分叉绕过重规划上限。
+
+## 14. 为什么需要测试适配器但不允许第二套提交实现
+
+FrameRuntimeGateway精确转发生产runtime方法，让纯Java测试可脚本化返回Recorded、部分receipt、NOT_READY、deviceLost等状态。它验证Core是否在错误时机关闭owner或提交，而不是模拟GPU正确性。
+
+生产NativeFrameRuntimeGateway没有额外调度策略、queue mutex或异常吞噬，只透传原方法。这样测试缝不会成长为另一个拥有不同语义的runtime。真实Vulkan同步、资源回读、宿主队列窗口仍必须由Native/Mod集成验收。
+
+图编译使用独立逐元素参考解释器做性质验证。Expected结果不能调用被测编译器同一段范围函数，否则相同错误会同时出现在实现和测试。对ABA、取消、资源延迟完成、repeat receipt、缺失前驱这些问题，需要扰动发布顺序和失败点，不只测试正常路径。
+
+## 15. 首版性能边界与后续优化顺序
+
+首版无同帧资源alias、统一graphics queue、串行Java准备和任务构建，Native可按完整scope任务并行录制。它先建立一个容易对照验证的正确基线。每帧完整编译合法，但所有数组、分区、访问、任务、上传和在途执行都有上限。
+
+性能测量拆分Prepare、Freeze、Compile、Realize、BuildTasks、复制、录制、等待提交窗口、GPU执行和退休等待。不能因为看到“每帧编译”四个字就假定它一定比缓存失效处理更昂贵，也不能只统计enqueue返回时间当整帧成本。
+
+先优化有证据的分配与索引，再考虑计划缓存、并行BuildTasks、精确跨队列和局部命令缓存。每种缓存明确key、依赖generation、失效和lease；命中与未命中输出等价。JIT只针对已知稳定输入进行特化，不是本架构正常执行的先决条件。
+
+扩展能力的存在由构建/设备能力约束，本帧lightCount、shadow尺寸、material版本和history有效性是普通数据。不能为每种数据变化增设编译开关，也不能为了简化计划而暗自扩大受限TA DSL的能力。本计划的受信任Helper/Drawer注册协议与编辑器参数语言保持独立。

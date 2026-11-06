@@ -1,0 +1,79 @@
+@startuml
+!include ArchitectureTheme.puml
+title 12 · 渲染流程与呈现边界
+top to bottom direction
+
+package "世界 RenderGraph · 一种可配置的目标流程" {
+  rectangle "Shadow Pass\n绘制本帧阴影视图" as ShadowPass
+  rectangle "Metadata Upload\n已声明的上传生产者" as ShadowMetadataUpload
+  rectangle "GBuffer Pass\n几何与材质属性" as GBufferPass
+
+  rectangle "ShadowDepth[]\n逻辑深度资源集合" as ShadowDepth #E9F6ED
+  rectangle "ShadowMetadata\nlight/view → image/layer/rect" as ShadowMetadata #E9F6ED
+  rectangle "GBuffer + Depth + Velocity\n附件布局与编码契约一致" as GBufferResources #E9F6ED
+  rectangle "Lighting Pass\n全屏绘制或 Compute" as LightingPass
+  rectangle "HDR Color" as HdrColor #E9F6ED
+  rectangle "可选 Ray-Tracing Pass\n已声明的 AS 构建/更新与 trace 依赖\n具体 RHI / ABI 能力须独立落地" as RayTracingPass #F1ECFA
+  rectangle "TAA / 首帧初始化路径\nPrepare 选择并声明实际输入" as TemporalPass
+  rectangle "GraphOutput\n每帧槽的世界图输出\n逻辑期限归图，物理分配归 GPUResourceManager" as GraphOutput #E9F6ED
+
+  ShadowPass --> ShadowDepth : 深度写
+  ShadowMetadataUpload --> ShadowMetadata : 元数据写
+  GBufferPass --> GBufferResources : 颜色 / 深度 / 运动写
+  ShadowDepth --> LightingPass : 采样读
+  ShadowMetadata --> LightingPass : 索引 / 变换读
+  GBufferResources --> LightingPass : 读
+  LightingPass --> HdrColor : HDR 写
+  HdrColor --> RayTracingPass : 启用时读取
+  GBufferResources --> RayTracingPass : 按效果声明输入
+  RayTracingPass --> TemporalPass : 启用时的颜色结果
+  HdrColor --> TemporalPass : 禁用 RT 时的直接输入
+  GBufferResources --> TemporalPass : Depth / Velocity
+  TemporalPass --> GraphOutput : resolved color
+}
+
+package "PersistentResourceManager · 跨帧逻辑期限" {
+  rectangle "Read History\n选定的有效内容版本\nproducer readiness" as ReadHistory #FFF4DA
+  rectangle "Next History\n独立写目标 / 写入预留\n保护在途 readers" as NextHistory #FFF4DA
+}
+
+ReadHistory --> TemporalPass : 有效时导入读取
+TemporalPass --> NextHistory : 写；作为持久输出保留
+
+package "Presentation · 世界图之外的固定尾段" {
+  rectangle "Acquire\nPresentation owner 持有 swapchain" as Acquire
+  rectangle "宿主 GUI 图像\n由宿主生产与拥有\n按状态 / 完成关系借用" as HostGui #FFF4DA
+  rectangle "Composition / Final Blit\n世界图输出 + GUI → acquired image" as Composition
+  rectangle "Present\n履行 acquire / submit / present 协议" as Present
+  Acquire --> Composition : acquired image + 同步
+  HostGui --> Composition : GUI 输入交接
+  Composition --> Present : 完成的 swapchain image
+}
+
+GraphOutput --> Composition : 描述 + 最终状态 + 提交 / 完成关系
+
+note left of ShadowPass
+  Shadow 与 GBuffer 没有固有顺序边。
+  访问互不冲突时可并行安排；
+  实际 GPU 顺序由资源依赖决定。
+end note
+
+note right of NextHistory
+  仅成功提交的写才发布 pending producer。
+  后续读取等待真实 producer；覆盖前保护旧 readers。
+  首帧、切镜、resize 不读取无效历史。
+  frame slot 不是 history version。
+end note
+
+note right of Composition
+  swapchain 与 GUI 不进入世界图资源表。
+  固定尾段不等于必须预录：缓存是局部策略；
+  当前 clear 路径仍逐帧录制。
+  GraphOutput / GUI 换代使捕获旧句柄的缓存失效。
+end note
+
+legend bottom
+  箭头表示数据依赖或明确的外部交接，不表示 Worker 完成顺序。
+  本图为目标架构示例；RT、TAA 与完整动态图链路不因图示而成为已实现功能。
+endlegend
+@enduml

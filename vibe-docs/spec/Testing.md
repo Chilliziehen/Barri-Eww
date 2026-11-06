@@ -8,7 +8,9 @@
 
 - **所有 C++ / Java / TypeScript 功能实现必须编写单元测试。** 无单元测试的功能实现不得合入。
 - 单元测试与被测功能同变体可构建、可运行。
-- 关键算法 (barrier 插入、SSA 化、别名分配、并行分区、IR→ASM) 须有针对边界条件的用例。
+- 关键算法 (访问规范化、读写依赖、资源解析/退休、任务调度、历史选择与缓存失效) 须有
+  针对边界条件的用例；实际引入 SSA、内存别名或 IR→ASM 优化时补充对应验证，不把这些
+  可选技术当成动态图的实施前置条件。
 
 **测试框架 (已确认)：**
 
@@ -21,12 +23,15 @@
 ## §4.2 回归与集成测试 (强制于新 feature)
 
 - **每次新 feature 生成，必须执行回归测试与集成测试。**
-- 集成测试须覆盖跨语言链路 (Java IR → ASM 字节码 → classload → Panama downcall →
-  Native 执行) 的正确性，而非仅单侧 mock。
+- 集成测试须覆盖实际交付的跨语言路径，而非仅单侧 mock。P30 的目标链是图/场景/资产输入
+  → Prepare/冻结/FramePlan → 物理资源解析 → BuildTasks/批量命令 → Panama → Native
+  录制/提交/GPU 完成；既有模块按其已实现范围验证，不宣称整个链已经存在。
+- JIT/生成代码路径实现后，另覆盖 IR → ASM → classload → 同一执行协议；手写 helper/Drawer
+  不以存在 ASM 生成器为测试前提，优化路径须与无缓存/无特化基线验证语义等价。
 
 ### §4.2.1 BECS staged integration gate（分阶段替换）
 
-在 Java IR → ASM → classload → Panama → Native execution path 尚未完整实现并纳入测试的阶段，
+在完整动态帧执行链或生成代码路径尚未实现并纳入测试的阶段，
 **仅扩展既有 BECS resource table 的 feature** 可以暂以以下 staged integration gate
 满足本节的跨语言验证要求：
 
@@ -42,12 +47,31 @@ committed module，再把**同一 Java-owned native `MemorySegment`** 经真实 
 integration task 时，缺 library/symbol 必须 FAIL，不得 SKIP。该阶段只证明 §6.6 validation
 boundary，不宣称 resource materialization 或 GPU execution 已跨 FFM。
 
-当 IR/compiler/generated ClassLoader 与完整 Native loader feature 落地时，必须继续把 gate
-替换为完整 Java IR → ASM → classload → Panama → Native execution integration test；P19 不得
-为尚未存在的接口创建占位实现。现有 headless Vulkan tests 在本地缺 driver/required feature
+当资源解析、动态任务边界或完整 Native loader feature 落地时，必须增加对应真实跨语言执行
+测试；IR/compiler/generated ClassLoader 落地时再覆盖生成代码分支。P19 不得为尚未存在的
+接口创建占位实现，也不能替代动态执行正确性的验证。现有 headless Vulkan tests 在本地缺 driver/required feature
 时可 SKIP；CI 负责提供已验证的软件 Vulkan 环境，环境缺失不得作为通过。
 
 该条只是一项可验证的分阶段门禁，不放宽最终的 Java-to-Native end-to-end 要求。
+
+### §4.2.2 动态架构的增量验收（P30）
+
+以下用例随对应功能实现进入门禁，不表示当前代码已经提供这些功能，也不要求文档变更
+构造占位实现。详细矩阵见 [MigrationAndValidation](../arch/MigrationAndValidation.md)。
+
+| 实现范围 | 必须覆盖的行为 |
+| --- | --- |
+| 图/访问声明 | 资源集合增减、Material/View 共享身份、RAW/WAR/WAW、未初始化读、空输出与副作用裁剪 |
+| 资源解析 | 同逻辑身份换物理代际、旧帧租约、创建失败回滚、borrowed 资源所有权 |
+| Prepare/BuildTasks | 冻结后访问不能扩大、场景/材质版本稳定、任务数变化及批次排序 |
+| history | 首帧/resize/cut 初始化、未提交读写预留、已提交 producer/readers、取消后不发布假历史 |
+| Worker/提交 | CPU 完成与 GPU 完成分离、线程私有池、背压、未提交取消与部分提交失败 |
+| 动态 BECS/FFM | 新内容独立验证和冻结、符号预解析、arena 覆盖消费期、旧 ABI 兼容 |
+| 局部缓存 | 缓存关闭正确、资源/绑定/Pipeline/scope 换代失效、不省略本次 GPU 同步 |
+| 呈现衔接 | 明确当前局部 ABI 的能力、GraphOutput 代际交接、acquire 后失败仍履行帧协议 |
+
+不得把“没有逐帧命令录制”作为动态图通过验收的必要条件。性能比较分别统计准备、图分析、
+物理解析、任务生成、录制和 GPU 时间；正确性不能由缓存命中率代替。
 
 ## §4.3 CI 门禁 (强制于向 dev / master 的 MR)
 
@@ -87,3 +111,9 @@ MVP 阶段 Native CI 使用分层矩阵（P29）：
 - 覆盖率由 CI 采集 (C++: gcovr/llvm-cov；Java: JaCoCo；TS: Vitest coverage)，
   低于阈值即阻断合并。
 - 阈值按模块整体计；不得以关闭关键路径测试的方式凑数。
+
+## §4.6 纯文档变更验证
+
+仅修改设计/规约时，检查相对链接、代码围栏、冲突条款、目标与实现状态区分、台账和差异范围。
+涉及 ABI 文档时核对字段/编码/示例保持现有协议，除非相应 ABI 修订已经单独批准。
+纯文档不需要新增占位单元测试；没有运行构建或 GPU 测试时应如实说明，不以文档检查冒充实现验收。

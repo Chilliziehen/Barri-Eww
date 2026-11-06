@@ -1,0 +1,83 @@
+# 工作计划—设计思路：从场景到Shader及优化边界
+
+> 对应代码设计11、12、13。下面说明字段、方法和模块为何存在，以及实现时不能省略的推理；具体签名仍以代码设计为准。
+
+## 1. 同一大流程可以绘制不同材质
+
+Graph描述场景级数据生产与消费，例如shadow→GBuffer→lighting→temporal→tone mapping→presentation。物体不是默认一个Graph节点；否则几十万对象会让依赖分析成本与draw数量绑定，并把shader选择误当跨pass同步。对象在同一pass里使用不同material时，Prepare为候选集合选择本用途shader实现、展开资源依赖，Drawer按这些选择分批生成任务。改变材质可以改变pipeline、纹理和参数，但不必改变大流程。
+
+MaterialPurpose的职责是“该材质在此阶段怎么绘制”，不能只存一个全能shader假定shadow与GBuffer有相同接口。SHADOW支持alpha mask所需的texture；不透明阴影可不读base color。GEOMETRY_BUFFER输出固定attachment语义。FORWARD输出混合需要的颜色。purpose选择与实际pipeline附件兼容性必须一起验证，否则顶点/片元接口单独合法也可能画到不兼容RT。
+
+MaterialSelectionSnapshot按pass保存，避免同一个材质在阴影与GBuffer阶段的依赖混在一个不透明全局对象里。选择标识用于本执行可追踪性；GPU descriptor index是另一种帧内索引。资源真实访问来自canonical leaves，而不是“材质句柄”这个组合对象。共享贴图被多个材质引用时仍只有一个leaf身份，才能看到同一上传和读取关系。
+
+## 2. 为什么必须冻结SceneSnapshot
+
+Worker录制期间游戏线程仍可能修改entity、chunk、transform和材质。如果Drawer持宿主对象指针，读到的geometry版本与Prepare声明的texture版本可能不属于同一时刻。immutable SceneSnapshot将选定版本、对象身份、transform、bounds、view和asset lease作为一次执行的输入；后续游戏修改进入新snapshot。
+
+objectIdentifier不是数组下标。数组排序/剔除/对象移除会改变位置；稳定ID用于上一有效视图的motion、诊断和shadow稳定缓存。objectDataVersion区分同对象参数更新；geometryHandle与materialHandle区分共享资产；partIndex/materialSlotIndex允许一个mesh拆成多个材质片段。将这些全部压成一个整数会使版本与索引混淆，必须分别存。
+
+SceneSnapshot持有AssetSnapshot租约并非重复保活：前者保证CPU生成任务用到的版本，FrameResourceView保证Native录制/执行捕获的物理版本。Native完成复制后可以关闭Java场景，GPU还没完成也不能销毁backing。反过来，只保Native纹理不能确保Java还没解析的旧MeshContent可读。
+
+执行身份先预留再提取场景解决构造依赖环。预留本身占预算，失败必须cancel；sequence一旦发出永不回退。这样同一个snapshot不会被换个execution重复使用而绕过“只属于本次”的检查。暂停/零尺寸时可以不预留，避免无意义身份和资产pin。
+
+## 3. Prepare与Drawer的分界
+
+Prepare必须决定所有可能的读取，包括material的texture、参数、mesh叶子、history选择、shadow目标与输出格式。Drawer仍可做更精细的剔除/排序和批次拆分，因为删除访问不会破坏原来的保守依赖。Drawer扩大访问则使compiler的barrier/lifetime/culling结论失效，必须返回受检错误并由明确的重规划流程重新Prepare。
+
+PreparedDrawerConfiguration包含数据而不包含“以后随手查最新资源”的闭包。getImplementationRevision将配置与具体执行器版本匹配；validateImmutableSnapshot是受信任扩展的防错合同，不是反射万能沙箱。关闭执行状态由FrameCoordinator统一负责；为每个Drawer各放一个含糊close很容易重复释放同一history lease。
+
+ResourceNode保存动态集合。光源稳定key到shadow资源的映射由已发布node快照提供，helper不能自己缓存另一套会与事务commit分离的map。候选Prepare失败时已发布集合不变；新发身份仍不能重用。这个选择牺牲一点协调代码，换来可推理的回滚边界。
+
+## 4. 阴影：资源数量变化不等于图拓扑每次变化
+
+方向光级联、点光六面、聚光单视图分别展开为ShadowViewKey。key包括light/view/cascade/face，资源extent/format属于描述；光源颜色变化只改metadata，分辨率变化改描述/physical backing，光源新增删除改集合结构。三者应产生不同dirty/revision影响，不能一个bool强制所有缓存重建。
+
+一个Shadow Pass可以有多个PreparedRenderingScope，每scope有独立depth附件、clear和extent。单一pass-level depth attachment无法表达多张独立阴影图；如果任务里临时换attachment却不冻结scope，Native无法证明实际写入属于声明。scopeIdentifier与shadow key分别表达执行容器身份与业务视图身份，不能用数组序号跨帧冒充二者。
+
+首版每scope附件范围不重叠，便于clear一次、绑定匹配和并行录制。一个scope多个任务必须在同一个动态rendering范围内按顺序组合，Worker不是每个draw都begin/clear/end。批次设计以scope为单位，CPU并行录制的粒度与最终rendering begin/end所属层分开；08负责实际继承/secondary或primary策略。
+
+shadow budget不是随意丢弃尾部灯。按明确priority与稳定ID排序选择视图，所有被放弃的shadow在metadata里invalid、lighting按无阴影计算；资源集合与索引同步生成。否则Shader会采样旧slot造成跨灯阴影串用。0光源/0投影对象都合法，是否clear取决于本次仍会消费该shadow的声明。
+
+## 5. GBuffer、透明与颜色域
+
+首版固定GBuffer语义/格式降低材质接口自由度，换来通用lighting。可自定义其他布局但作为另一个明确schema和pipeline兼容域，不能让一个material多写一个颜色输出却仍称同布局。normal用可还原的编码并归一化；motion约定像素/UV/NDC一种单位；depth约定Vulkan范围。布局和坐标约定是资源描述的一部分，单靠纹理尺寸不足以判断history兼容。
+
+不透明排序优先减少pipeline/material切换；透明按深度保序，因为混合不满足任意交换。Worker完成顺序不能变成提交顺序。若透明效果需要读取当前color又写同color，必须使用合法attachment blend或分离输入输出，不把普通storage feedback当自然合法。
+
+lighting输出线性HDR，TAA在线性颜色域混合，tone mapping生成独立可呈现输出。独立输出使presentation尾段不隐式引用history槽，避免给history管理器新增图外读者。输出编码、host图像编码与alpha模式是明确合同；baseline不擅自decode/encode宿主图像。选择线性合成策略时，转换必须作为可见功能实施并测试，不与无转换baseline混用。
+
+## 6. TAA为何要成组历史与真实producer
+
+颜色重投影通常需要前次深度验证遮挡。如果颜色取帧N、depth取N-1，texture都“有效”也不能正确判断遮挡。因此history group按同production epoch/metadata选color+depth，group所有必要写均实际提交成功后才发布。部分写接受时物理使用必须追踪，但group不能成为下一帧有效历史。
+
+“上一CPU帧”不一定是最近已提交的有效历史：帧可能取消、resize、未提交或GPU仍在途。manager返回read metadata，TAA用该生产者的view/jitter/extent/encoding做重投影；不是把当前帧减1塞进公式。未完成但已接受的producer可以通过真实token建立等待；尚未提交的producer不能伪造CompletionToken，只能通过execution依赖或选择较早有效版本。
+
+history读预留在CPU计划时就必须存在。否则帧B已决定读slot0但尚未submit，帧C会以“slot0没有GPU读者”为由复用写入。写预留同样保护未来WAW。任何取消路径解除自己的未提交预留；实际accepted部分继续等待完成，不能统一cancel全删。
+
+Resize/cut/世界切换分别触发history generation失效；旧物理版本仍等在途完成。首帧不读未初始化贴图，配置选择historyWeight=0并声明只写。预算不够时按策略禁用temporal或等待/降规格，不能偷偷覆盖GPU仍读的历史。
+
+## 7. Shader、资产容器与反射
+
+资产容器让decoder只消费本资产bytes，依赖由AssetManager统一安排。若decoder自己相对路径读文件，snapshot依赖和hotreload传播将看不见那些文件。容器表的长度/offset严格验证既是稳定性要求，也是保证失败不会在Worker访问越界的必要条件。
+
+Shader manifest表达作者意图，reflection验证实际二进制接口。只相信manifest会漏掉shader额外binding；只相信reflection又缺乏业务语义（这个texture是哪个Graph output）。两者交叉验证才可以从材质展开到canonical resource访问。Native在pipeline创建边界还要核对实际SPIR-V，不能把离线工具产生的一个JSON当不可伪造证明。
+
+GPU参数采用明确offset/stride和反射，Java对象布局不参与协议。normal矩阵专门占64bytes，是为了支持非均匀缩放并避免mat3对齐误判。所有reserved字段清0用于确定性golden与版本兼容；并非“shader不用就可写垃圾”。本执行material selection identity不能截断为u32；普通descriptor模式对象参数只携带Prepare已知的参数offset。
+
+## 8. 优化各自解决的问题
+
+FramePlanCache减少结构分析成本，保存不含本帧completion/layout/backing的模板；每次仍实例化当前外部状态。LocalCommandCache减少某executor相同输入的录制成本，key必须包含所有嵌入的地址、pipeline、binding、attachment、viewport和实现版本。两者不能合并成一个Graph prerecord bit，否则任意变化都导致全失效或漏失效。
+
+局部command buffer可复用不表示可以同时pending复用。首版禁SIMULTANEOUS_USE，命中但pending时动态录制或slot独立entry；cache持lease延长backing寿命，因此性能报告必须同时显示内存与retired峰值。缓存被驱逐只是拒绝新用户，完成前仍不能reset其command pool。
+
+并行Prepare依赖CPU provider关系；GPU读写边不能自动作为唯一调度依据。内存别名则依赖GPU happens-before，CPU完成顺序不能证明设备使用已结束。把两者都叫“Barrier”会造成错误实现，计划分别给PreparationDependency、OwnedFrameExecution中的录制完成计数与条件变量、GPU synchronization和CompletionToken。
+
+运行时特化只减少稳定调用/布局解释开销，不把动态数量和物理指针写死。JavaClassFile产物lease覆盖正在调用的helper/classloader，GPU对象lease另行管理。先建立无特化基线再生成代码，可以用等价性测试验证；没有基线时生成器与解释器互相假设正确会难以定位错误。
+
+## 9. 光追是完整资源生产链
+
+几何上传→bottom acceleration build→top instance build→shader binding table上传→trace→组合/时域处理，每一步都有真实资源和依赖。AccelerationStructure对象与存储buffer不是同一identity，但必须记录父子保活；scratch可复用性由并发build结束而非录制结束决定。refit只有在构建flag/拓扑/范围合同允许时才合法。
+
+Shader binding table包含pipeline特定group handle，pipeline热更必须失效。对齐来自设备properties，不能硬编码常见数字。GPU实际可达集合包括AS引用的几何与material，动态索引不能只声明一个顶层句柄就假装其依赖消失。
+
+RT capability从实际启用设备查询；源码编入、驱动支持扩展名、测试能创建mock，均不代表功能可交付。0.3候选协议与硬件验收独立，基础平台禁用时Prepare不生成这条分支，输出使用事先定义的无RT路径。这样保持高度定制，同时让未实现/未支持能力明确可见。

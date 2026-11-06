@@ -1,10 +1,25 @@
 # Host Image Presentation Composition Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Status reviewed 2026-11-06: D9.2 remains planned. The existing D9.1 clear implementation does
+> not yet implement this host-image path. The matrix below is a Version 1 presentation-local
+> cache, not a constraint on the dynamic world renderer. The current overall architecture is
+> [ADR-0007](../../../vibe-docs/adr/ADR-0007-DynamicFramePlanningAndUnifiedResources.md) and
+> [arch/README](../../../vibe-docs/arch/README.md). Existing Version 1 ABI contracts remain unchanged.
+
+> **Use of this plan:** Follow the current repository workflow and verify the current source
+> baseline before executing these future tasks. Checkboxes record planned work, not completed
+> dynamic-renderer functionality. This documentation revision does not execute the plan.
 
 **Goal:** Implement ADR-0006 D9 step 2 so Native presents Minecraft's complete main color target through a host-only fullscreen graphics pass with pixel-identical output.
 
-**Architecture:** Extend the existing opaque presentation runtime with detachable host-image resources while preserving the clear path and every published Version 1 ABI. Core owns the additive FFM binding, Mod prepares and tracks Minecraft target generations, and Native prerecords a fixed frame-slot by swapchain-image command matrix. Generation work occurs before takeover or at resize notification; the steady frame path is allocation-free O(1) begin/select/submit.
+**Architecture:** Extend the existing opaque presentation runtime with detachable host-image resources while preserving the clear path and every published Version 1 ABI. Core owns the additive FFM binding, Mod prepares and tracks Minecraft target generations, and Native prerecords a fixed frame-slot by swapchain-image command matrix. This host generation's stable presentation operations are allocation-free O(1) begin/select/submit. Creation, resize, and detached-host clear fallback are separate paths; the claim does not cover the complete frame's world rendering.
+
+**Legacy-path boundary:** ADR-0007 permits `Prepare`, access freezing, graph analysis,
+physical resource resolution, `BuildTasks`, and worker recording each frame. None of
+those operations is implemented or prohibited by this plan. The host matrix captures
+only fixed presentation dependencies. Dynamic world execution and `GraphOutput`
+handoff need explicit versioned interfaces, synchronization, and separate acceptance;
+they must not be added by repurposing P28 reserved fields or host-submit semantics.
 
 **Tech Stack:** C++23, Vulkan 1.2 plus `VK_KHR_dynamic_rendering`, CMake 4.4, GLSL/glslc, Catch2, Java 25 FFM, JUnit 5, Fabric Mixin, Gradle, JaCoCo.
 
@@ -12,7 +27,11 @@
 
 ## Execution Prerequisite
 
-Merge `docs/spec-host-image-presentation-abi` into `dev` through MR and full CI first. Then update `dev`, create `feature/host-image-presentation-composition` from that exact merge, and use an isolated worktree as required by the execution skill. Do not implement against the unmerged docs branch.
+Verify that the implementation base includes the approved P28 specification and the
+current ADR-0007 boundaries. The original prerequisite named
+`docs/spec-host-image-presentation-abi`; that historical branch name is not a new
+requirement to recreate or merge it. Use the current integration base and repository
+branch/review workflow when implementation is authorized.
 
 The implementation is governed by:
 
@@ -20,6 +39,9 @@ The implementation is governed by:
 - `vibe-docs/spec/FfmBinding.md` §6.7.4
 - `vibe-docs/spec/Testing.md` §4.4-§4.5
 - `vibe-docs/adr/ADR-0006-NativeOwnedMinecraftPresentation.md` D5-D10
+- `vibe-docs/adr/ADR-0007-DynamicFramePlanningAndUnifiedResources.md`
+- `vibe-docs/arch/CommandRecordingAndCaching.md`
+- `vibe-docs/arch/RHIAndBackendBoundary.md`
 
 Every commit must use the repository §5.3 body fields: `改动点`, `影响范围`, `相关文件`, `改动思路`, `功能性变化`, and `非功能性变化`.
 
@@ -135,6 +157,8 @@ struct NativeHostImagePresentationRuntimeCreateInfoVersion1 {
 
 Declare the exact P28 create, detach, and host-submit symbols from §6.7.4. Keep every old record and symbol byte-for-byte unchanged.
 The detach symbol receives the opaque address and a writable 8-byte detach result.
+No field or existing symbol gains a task-list, material, graph-access, or frame-view
+interpretation. Boundary tests must preserve these exact Version 1 semantics.
 
 - [ ] **Step 4: Rebuild and verify GREEN**
 
@@ -197,6 +221,10 @@ void main() {
 
 Use `Vulkan::glslc --target-env=vulkan1.2 -O`. The CMake script must read the generated SPIR-V as hexadecimal and emit an `alignas(std::uint32_t) inline constexpr std::array<std::byte, N>` header without `xxd`, Python, or runtime file lookup. Require `Vulkan::glslc` only inside `if(BARRIEWW_BACKEND_VULKAN)`.
 
+These build-time shader rules apply to this fixed fullscreen presentation pipeline.
+They do not define the asset shader pipeline or forbid independently managed custom
+Material shader variants.
+
 - [ ] **Step 4: Verify generated SPIR-V and backend-off isolation**
 
 Run:
@@ -213,7 +241,7 @@ Expected: both builds pass; generated Vulkan headers exist only in the Vulkan bu
 
 Commit subject: `feature/host-image-presentation-shaders` with the mandatory §5.3 body.
 
-## Task 3: Build Transactional Host-Image Resources and the Prerecorded Matrix
+## Task 3: Build Transactional Host Resources and the Presentation-Local Matrix
 
 **Files:**
 - Create: `Native/include/BarriEww/Vulkan/VulkanHostImagePresentationResources.hpp`
@@ -237,6 +265,11 @@ REQUIRE(g_recordedDrawVertexCount == 3u);
 ```
 
 Also assert `matrixIndex == frameSlotIndex * swapchainImageCount + imageIndex`.
+Assert no rerecording or descriptor mutation only within the stable-generation host
+matrix path. Exclude matrix creation, detached-host clear recording, and separate
+world recording from that assertion. Invalidate the matrix when any captured host
+image/view, descriptor, pipeline, attachment format, extent, or slot/image mapping
+changes; a world object or Material change alone is not such an invalidation.
 
 - [ ] **Step 2: Run focused tests and verify RED**
 
@@ -287,6 +320,10 @@ Rollback every partial create in strict reverse order and preserve the first raw
 When an open frame exists, omit its reset/unsubmitted fence and wait every other
 submitted slot fence before destroying host resources. A second detach is success and
 does no Vulkan call. Do not destroy the borrowed `VkImage`.
+
+GPU fence completion, not CPU task or command-recording completion, permits this
+retirement. This owner manages presentation-local objects and external host borrows;
+it is not an AssetManager, world transient allocator, or history-resource manager.
 
 - [ ] **Step 5: Run failure and success tests**
 
@@ -342,6 +379,10 @@ idempotent and writes fence-wait failure into the reusable 8-byte result without
 destroying host resources. Host submit selects the prerecorded matrix entry and
 delegates to the existing queue submit/present path.
 
+Keep this submission independent of dynamic `RenderTask` transport. Its same-queue
+host barrier is valid for the stated Minecraft ordering; it does not implement the
+world graph's cross-queue signals or cross-frame history hazards.
+
 - [ ] **Step 5: Verify all Native presentation regressions**
 
 Run:
@@ -391,6 +432,8 @@ duplicate shader source or composition logic in the test.
 - [ ] **Step 4: Run the real execution test and full CTest**
 
 Expected: exact byte equality and full Native GREEN.
+This validates the host copy only; it does not validate dynamic graph execution,
+Material binding, or world-output composition.
 
 - [ ] **Step 5: Commit GPU execution coverage**
 
@@ -455,6 +498,11 @@ symbols. Keep old `create(...)` able to load an older Native Version 1 library. 
 all post-create handles as final members tied to the confined lookup Arena; perform no
 per-frame Arena creation or symbol lookup.
 
+Those reusable segments belong to this synchronous presentation ABI. Future batched
+or asynchronous task interfaces need their own ownership and lifetime contract;
+they cannot retain these confined call segments by implication. Resolve any new
+symbols ahead of frame use and do not mark allocating or blocking work critical.
+
 - [ ] **Step 5: Run unit and real FFM rejected-input tests**
 
 Build Native first, then run:
@@ -503,6 +551,11 @@ Return `Optional<HostImagePresentationBinding>` and keep all casts to Minecraft 
 classes inside this file. `PresentationGenerationInputs` replaces the readiness boolean
 with the nonnull binding and target generation; `isReady()` requires exact extents.
 
+This is an externally owned presentation binding, not a Material texture asset or
+an implicit RenderGraph import. If a later physical-resource registry tracks it,
+retain Minecraft ownership and the detach-before-destroy obligation. Exact extent
+validation occurs after complete host resize, unlike the D9.1 clear-only check.
+
 - [ ] **Step 4: Run extractor and existing Mod tests**
 
 Expected: extractor GREEN and no Core/Native package imports of Minecraft or LWJGL.
@@ -528,7 +581,7 @@ Commit subject: `feature/minecraft-host-image-binding` with the mandatory §5.3 
 - [ ] **Step 1: Write failing state-machine tests**
 
 Pin `close old -> preparation -> create host -> begin -> clear prime -> commit`, no
-preparation after old close failure, vanilla continuation after pre-commit failure,
+preparation after old close failure, vanilla continuation after safely retired pre-commit failure,
 terminal interception after uncertain close, detach before resize publication,
 idempotent detach, clear submit after detach with an open frame, host submit while
 attached, and no taken-over/no-runtime state.
@@ -568,6 +621,12 @@ resize listener.
 The tracker supports one active surface listener, main-target identity checking,
 monotonic TAIL publication, listener removal before surface close, and no retained
 closed coordinator. Keep operations allocation-free after registration.
+
+The tracker revision identifies host target replacement, not a world frame slot or
+resource generation. World per-frame resource changes must not trigger host detach
+unless they actually change a captured presentation dependency. Keep the existing
+consumed-address rule at final shutdown; distinguish a failed drain from proven GPU
+retirement in logs and tests.
 
 - [ ] **Step 6: Run focused and full Mod unit tests**
 
@@ -679,6 +738,8 @@ $coreLibraryPath = (Resolve-Path "Core/build/libs/BarriEwwCore-0.1.0.jar").Path
 ```
 
 Expected: every command passes; Native/Core/Mod line coverage is at least 90%.
+Backend-disabled builds validate isolation, not Vulkan execution. Do not claim
+world-graph implementation or dynamic command-cache coverage from these gates.
 
 - [ ] **Step 5: Commit build and CI integration**
 
@@ -697,7 +758,9 @@ exact command and SHA-256 of the packaged Native library and remapped Mod jar.
 
 - [ ] **Step 2: Capture the original baseline**
 
-Run the pre-D9.2 `dev` build at a fixed client extent. Capture a static menu page and a
+Run the recorded original-presentation baseline at a fixed client extent. The existing
+D9.1 pure-color takeover is not a pixel-comparison baseline; use its vanilla fallback
+or a verified original-presentation build. Capture a static menu page and a
 paused real world with fixed camera, excluding cursor and window border.
 
 - [ ] **Step 3: Capture takeover output and lifecycle regressions**
@@ -717,10 +780,14 @@ capture limitation. Require no Vulkan validation error and one destroy attempt.
 
 Add a dated ADR subsection with commands, extents, sample counts/differences, hashes,
 resize/focus results, and teardown result. Do not claim automated OS-window coverage.
+Record only observed host-only behavior. This evidence does not accept `GraphOutput`,
+world rendering, dynamic task execution, or TAA history management.
 
 - [ ] **Step 6: Run final verification and inspect the diff**
 
-Run the complete Task 10 gate again, then:
+Use passing Task 10 results from the same unchanged revision; rerun affected gates
+after a code change or unresolved failure. Then inspect the actual integration-base
+diff; the following assumes it is still `origin/dev`:
 
 ```powershell
 git status --short --branch
@@ -740,21 +807,24 @@ Commit subject: `test/host-image-presentation-acceptance` with the mandatory §5
 **Files:**
 - Review every file in `git diff origin/dev...HEAD`
 
-- [ ] **Step 1: Invoke the requesting-code-review skill**
+- [ ] **Step 1: Request review through the current repository workflow**
 
 Request review against the merged design and §6.7.4, emphasizing ABI compatibility,
 borrowed-image destruction order, open-frame detach fences, barrier correctness,
-allocation-free hot path, and missing tests.
+the stable host-only allocation-free path, and missing tests. Also verify that tests
+do not impose whole-graph prerecording, forbid dynamic frame preparation, or treat
+the fixed host matrix as the new RenderGraph executor.
 
-- [ ] **Step 2: Resolve findings with receiving-code-review and TDD**
+- [ ] **Step 2: Resolve findings with targeted regression coverage**
 
-For each accepted finding, add a failing regression test, verify RED, make the minimal
-fix, verify GREEN, and create a new compliant commit. Do not amend prior commits.
+For implementation defects, add meaningful failing regression coverage where needed,
+make the fix, verify GREEN, and follow the current commit policy. Documentation-only
+findings require scope/link/format checks, not artificial implementation tests.
 
-- [ ] **Step 3: Re-run verification-before-completion**
+- [ ] **Step 3: Verify the final revision**
 
-Run all Task 10 commands and inspect final status/diff. Push the feature branch only
-after fresh evidence confirms every gate.
+Ensure every required gate covers the final revision and inspect status/diff.
+Publish only within the owner's current authorization and repository workflow.
 
 - [ ] **Step 4: Open the MR to `dev`**
 

@@ -1,0 +1,59 @@
+@startuml
+!include ArchitectureTheme.puml
+title 07 资产生命周期、材质实例与组合 GPU 表示
+top to bottom direction
+
+package "AssetSystem：CPU 内容与版本发布" {
+  rectangle "Requested → Loading → Decoded\n校验类型、依赖、schema 与 shader 接口" as Loading
+  rectangle "Published：不可变内容版本\n未来帧可取得新版本；旧帧保留旧版本" as Published
+  rectangle "Reloading 候选版本\n完整校验后原子发布\n失败保留上一完整版本" as Reloading
+  rectangle "ReleaseRequested\n长期引用撤销；共享依赖仍按引用保留\nCPU 内容与 GPU 驻留分开管理" as Release
+  Loading --> Published : 验证通过
+  Published --> Reloading : 热更新
+  Reloading --> Published : 发布新版本
+  Published --> Release : 卸载请求
+}
+
+package "共享资产与对象覆盖" {
+  rectangle "BERenderMaterial A\n参数 schema / 参数值 / 纹理通道\nshaderReference / supportedPassUsages\n内容版本 / 接口版本" as MaterialA
+  rectangle "BERenderMaterial B\n独立参数与 shader 配置" as MaterialB
+  rectangle "MaterialInstance\n继承共享材质 + 局部覆盖" as Instance
+  rectangle "RenderObject\nMaterialHandle / 实例引用\nper-object transform / 数据" as Object
+  rectangle "共享 TextureHandle\n同一 canonical Image 叶子\n资产 / 运行时 / 帧语义槽位引用" as Texture
+  rectangle "Shader 资产与用途实现\nShadow / Depth / GBuffer / Forward\n接口、variant 与通道子集" as Shader
+}
+
+rectangle "Prepare：匹配本 Pass 的用途\n合并共享值、实例与对象覆盖\n解析帧语义槽位；展开 GPU 叶子访问" as Prepare
+rectangle "RenderingDescription 资源访问\n图写入纹理、参数上传、producer 均可追踪\n只读资产域也须提供状态 / 等待 / 保活契约" as Accesses
+rectangle "Freeze → 图分析 → 物理解析 / 绑定\nGPUResourceManager + 绑定 / Pipeline 缓存\nPublishResourceView" as Resolve
+rectangle "ResolvedMaterial：只读组合视图\nMaterial / Shader / 接口版本\n参数 BufferSlice（parent + offset + size）\n解析的 Texture/View + Sampler + 绑定版本" as Resolved
+rectangle "Drawer → RenderTask\n同一 Pass 可绘制多个材质与 shader\n必须满足共同附件和输出编码契约" as Tasks
+
+Published --> MaterialA : 取得一致版本
+Published --> MaterialB
+MaterialA <-- Instance : 引用基材质
+Instance <-- Object : 实例化覆盖
+MaterialA --> Texture
+MaterialB --> Texture : 共享同一叶子，不复制纹理
+MaterialA --> Shader
+Object --> Prepare
+Shader --> Prepare
+Texture --> Prepare
+Prepare --> Accesses
+Accesses --> Resolve
+Resolve --> Resolved
+Resolved --> Tasks
+
+note right of Prepare
+  资产依赖图 ≠ GPU 访问依赖图。
+  只展开所选用途所需资源，或保守超集。
+  Material 读 Reflection 输出，也要声明图依赖。
+  不支持用途：按契约跳过、fallback 或失败。
+end note
+note bottom of Resolved
+  Material 是跨帧共享资产，不隶属于单个图执行；
+  不保存某帧局部索引、裸 RHI 句柄或永久 descriptor index。
+  CPU Published 不代表 GPU 上传完成；GPU 表示独立管理驻留与退休。
+  卸载 / 热更新不提前释放仍被旧帧、绑定或命令缓存使用的版本。
+end note
+@enduml

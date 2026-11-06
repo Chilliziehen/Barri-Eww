@@ -1,0 +1,54 @@
+@startuml
+!include ArchitectureTheme.puml
+title 15 · 资源变化、局部失效与安全退休
+top to bottom direction
+
+rectangle "变化来源\n光源数量 / resize / 材质热更新\n参数内容 / 资源驻留 / 外部状态" as ChangeSources
+rectangle "阶段边界\n修改候选版本，不原地修改在途快照" as PhaseBoundary
+rectangle "Prepare 编辑事务\n更新逻辑描述 / 集合 / 材质依赖\nMarkDirty → revision + 签名比较" as Revision
+rectangle "冻结后的变化\n排入下一次执行；必要时取消未提交计划再 Prepare\n已提交部分继续按真实 completion 保活" as AfterFreeze #FFF4DA
+
+ChangeSources --> PhaseBoundary
+PhaseBoundary --> Revision : Freeze 前
+PhaseBoundary --> AfterFreeze : Freeze 后
+AfterFreeze --> Revision : 新候选执行
+
+rectangle "按变化影响更新，不是一脏全重建\n\n|= 变化类别 |= 必要更新范围 |\n| 参数值 / 内容 | 数据与上传；布局不变可保留绑定 |\n| 集合成员 / 访问范围 | 叶子访问、依赖、生命周期 |\n| 尺寸 / 格式 / 容量 | backing 需求、附件兼容性 |\n| 物理 backing / Slice 移动 | 解析视图、Descriptor、捕获句柄的命令缓存 |\n| Shader / layout / 材质用途 | 组合 GPU 表示、Pipeline、绑定、可能的新访问 |\n| 外部状态 / completion | 本次同步和提交接续 |" as Invalidation
+Revision --> Invalidation
+
+rectangle "Freeze → 编译 FramePlan\n捕获并确认已处理 revision\n新事件继续 pending；规范化访问与初始化策略" as FramePlanning
+rectangle "GPUResourceManager · Realize\n复用兼容对象或建立新物理代际\n逻辑身份可以保持不变" as Realization
+rectangle "发布新 FrameResourceView\n只发布完整映射、绑定和 readiness\n新任务使用新版本" as NewView #E9F6ED
+rectangle "旧 FrameResourceView / Material 版本\n旧任务、已录制命令和 GPU 使用继续持有\n不被新映射覆盖" as OldView #FFF4DA
+rectangle "Retiring · 撤销未来需求\n等待全部 CPU / 命令缓存保活引用退出\n等待所有相关队列的 GPU 使用完成" as Retirement
+rectangle "安全复用 / 销毁\nOwned：归还池或销毁\nBorrowed：只释放本方引用，由外部 owner 销毁" as Release #E9F6ED
+
+Invalidation --> FramePlanning
+FramePlanning --> Realization
+Realization --> NewView : 成功，原子发布
+Realization ..> OldView : 旧版本保持有效
+OldView --> Retirement : 删除成员 / 换代 / owner 释放
+NewView --> Retirement : 本版本未来也按同一协议退出
+Retirement --> Release : 完成条件全部满足
+
+note right of Realization
+  集合 3 → 5：稳定 key 保留可复用成员，仅新增需求分配。
+  resize：新规格成功后发布；不能把旧尺寸冒充新输出。
+  材质热更新：Shader / layout / binding 完整版本一起发布。
+  分配或编译失败保留旧版本，不发布半成品。
+  未声明的新 GPU 工作须重新 Prepare，不能偷偷追加。
+end note
+
+note right of Retirement
+  dirty 清除 ≠ 内容有效 ≠ GPU 已完成。
+  CPU JobFence ≠ GPU completion。
+  同一 backing 的内容覆盖也须保护在途 readers；
+  可用分帧区间、新 backing 或合法等待 / 排序。
+  device lost 走独立设备代际 teardown。
+end note
+
+legend bottom
+  图计划、物理绑定、Pipeline、局部命令缓存分别判断有效性。
+  正确基线可每帧重编计划，同时继续复用兼容物理对象；不依赖缓存命中。
+endlegend
+@enduml

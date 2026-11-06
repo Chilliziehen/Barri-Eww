@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Barri-Eww · 总体架构图集</title>
+<style>
+:root { color-scheme: light; --ink:#16324f; --muted:#53677b; --line:#dce5ee; --paper:#fff; }
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; scroll-padding-top:24px; }
+body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:#f3f6fa; line-height:1.65; }
+a { color:#245f98; text-decoration:none; }
+a:hover { text-decoration:underline; }
+aside { position:fixed; inset:0 auto 0 0; width:260px; padding:28px 20px; background:#fff; border-right:1px solid var(--line); overflow:auto; }
+.brand { font-size:21px; font-weight:700; margin-bottom:4px; }
+.status { font-size:12px; color:var(--muted); margin-bottom:22px; }
+nav a { display:flex; gap:12px; padding:8px 6px; font-size:13px; border-radius:6px; }
+nav a:hover { background:#edf4fc; text-decoration:none; }
+nav span { color:#8295a7; font-variant-numeric:tabular-nums; }
+main { margin-left:260px; padding:40px 32px; max-width:1560px; }
+h1 { font-size:32px; line-height:1.25; margin:0 0 14px; }
+.intro { max-width:900px; margin-bottom:32px; }
+.intro p { color:var(--muted); margin:10px 0; }
+.badges { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0; }
+.badges span { border:1px solid var(--line); border-radius:20px; padding:4px 12px; background:#fff; font-size:12px; }
+.diagram { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:24px; margin:24px 0; overflow:hidden; }
+.diagram:target { border-color:#5d8db8; box-shadow:0 0 0 3px #dfeafa; }
+.diagram header { display:flex; align-items:flex-start; gap:14px; }
+.number { font-size:25px; line-height:1.3; color:#7b92a9; }
+h2 { font-size:21px; line-height:1.4; margin:0; }
+.diagram header p { color:var(--muted); margin:6px 0; font-size:14px; }
+.check { padding:10px 14px; background:#f3f7fc; border-radius:6px; font-size:14px; margin:14px 0; }
+.check strong { margin-right:8px; }
+.links { display:flex; flex-wrap:wrap; gap:18px; font-size:13px; margin:14px 0 24px; }
+.preview { display:flex; justify-content:center; background:#fff; }
+.preview img { display:block; width:100%; max-height:800px; object-fit:contain; object-position:top center; }
+footer { color:var(--muted); font-size:13px; padding:12px 0 32px; }
+@media(max-width:850px) { aside { position:static; width:auto; border-right:0; border-bottom:1px solid var(--line); } nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } main { margin:0; padding:24px 16px; } h1 { font-size:26px; } .diagram { padding:16px; } }
+@media print { aside,.links { display:none; } main { margin:0; padding:0; } body { background:#fff; } .diagram { break-before:page; border:0; padding:0; } .preview img { max-height:none; } .intro { margin:0; } }
+</style>
+</head>
+<body>
+<aside><div class="brand">Barri-Eww</div><div class="status">总体架构 · 2026-11-06<br>16 张本地编译的 PlantUML 图</div><nav aria-label="架构图目录"><a href="#ArchitectureOverview"><span>01</span>总体渲染架构</a>
+<a href="#ModuleBoundaries"><span>02</span>模块与呈现边界</a>
+<a href="#FrameLifecycle"><span>03</span>完整帧时序</a>
+<a href="#FrameStateMachine"><span>04</span>帧状态与失败分区</a>
+<a href="#ResourceModel"><span>05</span>RenderGraph 资源模型</a>
+<a href="#ResourceRealization"><span>06</span>统一资源映射与退休</a>
+<a href="#MaterialAssets"><span>07</span>资产与材质</a>
+<a href="#HistoryLifecycle"><span>08</span>TAA 跨帧资源</a>
+<a href="#BindingsAndPipelines"><span>09</span>绑定与 Pipeline</a>
+<a href="#TaskScheduling"><span>10</span>任务调度与同步</a>
+<a href="#CommandCaching"><span>11</span>独立缓存与失效</a>
+<a href="#RenderingPipeline"><span>12</span>渲染流程与资源依赖</a>
+<a href="#DynamicShadows"><span>13</span>动态光源与阴影</a>
+<a href="#ObjectDrawing"><span>14</span>物体、材质与 Drawer</a>
+<a href="#ResourceChanges"><span>15</span>动态变化与 dirty</a>
+<a href="#ExtensionContracts"><span>16</span>用户扩展契约</a></nav></aside>
+<main>
+<div class="intro">
+<h1>总体架构图集</h1>
+<p>从整体分层到资源、任务与具体场景。建议先看 01 总览、05 资源模型、03 完整帧时序，再按模块检查。</p>
+<p>所有图均为 ADR-0007 批准的目标设计。图中的概念接口不是已经实现的新 ABI；现有实现与迁移差距以架构文档为准。</p>
+<div class="badges"><span>16 个源文件</span><span>16 SVG + 16 PNG</span><span>PlantUML 1.2026.9</span><span>本地渲染</span></div>
+<p>页面先显示适合浏览的缩略全图；点击图片或“打开 SVG”可查看完整尺寸并缩放。<a href="README.md">编译说明与检查清单</a> · <a href="../README.md">完整设计文档</a></p>
+</div>
+<section id="ArchitectureOverview" class="diagram">
+  <header><div class="number">01</div><div><h2>总体渲染架构</h2><p>模块分层与逻辑、物理、执行之间的数据流</p></div></header>
+  <p class="check"><strong>检查重点</strong> 资源定义与执行策略是否保持分层，统一物理层是否覆盖所有资源来源。</p>
+  <div class="links"><a href="rendered/ArchitectureOverview.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/ArchitectureOverview.png" target="_blank" rel="noopener">PNG</a><a href="ArchitectureOverview.puml">PlantUML 源码</a><a href="../ArchitectureOverview.md">设计文档</a></div>
+  <a class="preview" href="rendered/ArchitectureOverview.svg" target="_blank" rel="noopener" aria-label="打开总体渲染架构完整 SVG"><img src="rendered/ArchitectureOverview.svg" alt="01 总体渲染架构" loading="eager"></a>
+</section>
+<section id="ModuleBoundaries" class="diagram">
+  <header><div class="number">02</div><div><h2>模块与呈现边界</h2><p>Core / Native / Mod / Editor、RHI 与 Presentation</p></div></header>
+  <p class="check"><strong>检查重点</strong> Native 是设备对象的物理权威；世界图输出与 swapchain 呈现分工是否清晰。</p>
+  <div class="links"><a href="rendered/ModuleBoundaries.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/ModuleBoundaries.png" target="_blank" rel="noopener">PNG</a><a href="ModuleBoundaries.puml">PlantUML 源码</a><a href="../RHIAndBackendBoundary.md">设计文档</a></div>
+  <a class="preview" href="rendered/ModuleBoundaries.svg" target="_blank" rel="noopener" aria-label="打开模块与呈现边界完整 SVG"><img src="rendered/ModuleBoundaries.svg" alt="02 模块与呈现边界" loading="lazy"></a>
+</section>
+<section id="FrameLifecycle" class="diagram">
+  <header><div class="number">03</div><div><h2>完整帧时序</h2><p>Prepare → Freeze → Compile → Realize → BuildTasks → Submit → Retire</p></div></header>
+  <p class="check"><strong>检查重点</strong> 访问冻结与物理映射发布是否分开；提交成功后才登记 producer / lastUse。</p>
+  <div class="links"><a href="rendered/FrameLifecycle.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/FrameLifecycle.png" target="_blank" rel="noopener">PNG</a><a href="FrameLifecycle.puml">PlantUML 源码</a><a href="../FrameLifecycle.md">设计文档</a></div>
+  <a class="preview" href="rendered/FrameLifecycle.svg" target="_blank" rel="noopener" aria-label="打开完整帧时序完整 SVG"><img src="rendered/FrameLifecycle.svg" alt="03 完整帧时序" loading="lazy"></a>
+</section>
+<section id="FrameStateMachine" class="diagram">
+  <header><div class="number">04</div><div><h2>帧状态与失败分区</h2><p>未提交取消、部分提交失败、完成与退休</p></div></header>
+  <p class="check"><strong>检查重点</strong> 首次提交之前和之后，能取消的工作与必须保留的资源是否正确。</p>
+  <div class="links"><a href="rendered/FrameStateMachine.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/FrameStateMachine.png" target="_blank" rel="noopener">PNG</a><a href="FrameStateMachine.puml">PlantUML 源码</a><a href="../FrameLifecycle.md">设计文档</a></div>
+  <a class="preview" href="rendered/FrameStateMachine.svg" target="_blank" rel="noopener" aria-label="打开帧状态与失败分区完整 SVG"><img src="rendered/FrameStateMachine.svg" alt="04 帧状态与失败分区" loading="lazy"></a>
+</section>
+<section id="ResourceModel" class="diagram">
+  <header><div class="number">05</div><div><h2>RenderGraph 资源模型</h2><p>Pass、RenderingDescription、ResourceNode、ResourceAccess 与 helper</p></div></header>
+  <p class="check"><strong>检查重点</strong> 读写列表与 helper 平级，列表只持逻辑访问，集合有唯一编辑者和稳定成员键。</p>
+  <div class="links"><a href="rendered/ResourceModel.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/ResourceModel.png" target="_blank" rel="noopener">PNG</a><a href="ResourceModel.puml">PlantUML 源码</a><a href="../RenderGraph.md">设计文档</a></div>
+  <a class="preview" href="rendered/ResourceModel.svg" target="_blank" rel="noopener" aria-label="打开RenderGraph 资源模型完整 SVG"><img src="rendered/ResourceModel.svg" alt="05 RenderGraph 资源模型" loading="lazy"></a>
+</section>
+<section id="ResourceRealization" class="diagram">
+  <header><div class="number">06</div><div><h2>统一资源映射与退休</h2><p>资产 / 持久 / 临时 / 导入资源到 RHI 物理表示</p></div></header>
+  <p class="check"><strong>检查重点</strong> 逻辑身份保持稳定时，旧帧和新帧能否各自使用不同物理代际。</p>
+  <div class="links"><a href="rendered/ResourceRealization.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/ResourceRealization.png" target="_blank" rel="noopener">PNG</a><a href="ResourceRealization.puml">PlantUML 源码</a><a href="../GPUResourceManager.md">设计文档</a></div>
+  <a class="preview" href="rendered/ResourceRealization.svg" target="_blank" rel="noopener" aria-label="打开统一资源映射与退休完整 SVG"><img src="rendered/ResourceRealization.svg" alt="06 统一资源映射与退休" loading="lazy"></a>
+</section>
+<section id="MaterialAssets" class="diagram">
+  <header><div class="number">07</div><div><h2>资产与材质</h2><p>BERenderMaterial、实例覆盖、Shader 用途、共享纹理与复合表示</p></div></header>
+  <p class="check"><strong>检查重点</strong> 不同物体的 Shader 如何选择；Material 展开后仍保留共享资源身份。</p>
+  <div class="links"><a href="rendered/MaterialAssets.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/MaterialAssets.png" target="_blank" rel="noopener">PNG</a><a href="MaterialAssets.puml">PlantUML 源码</a><a href="../MaterialSystem.md">设计文档</a></div>
+  <a class="preview" href="rendered/MaterialAssets.svg" target="_blank" rel="noopener" aria-label="打开资产与材质完整 SVG"><img src="rendered/MaterialAssets.svg" alt="07 资产与材质" loading="lazy"></a>
+</section>
+<section id="HistoryLifecycle" class="diagram">
+  <header><div class="number">08</div><div><h2>TAA 跨帧资源</h2><p>读租约、写预留、producer、有效性和跨帧冲突</p></div></header>
+  <p class="check"><strong>检查重点</strong> 尚未提交的读者是否也阻止覆盖；帧取消和尺寸变化是否破坏历史有效性。</p>
+  <div class="links"><a href="rendered/HistoryLifecycle.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/HistoryLifecycle.png" target="_blank" rel="noopener">PNG</a><a href="HistoryLifecycle.puml">PlantUML 源码</a><a href="../PersistentResourceManager.md">设计文档</a></div>
+  <a class="preview" href="rendered/HistoryLifecycle.svg" target="_blank" rel="noopener" aria-label="打开TAA 跨帧资源完整 SVG"><img src="rendered/HistoryLifecycle.svg" alt="08 TAA 跨帧资源" loading="lazy"></a>
+</section>
+<section id="BindingsAndPipelines" class="diagram">
+  <header><div class="number">09</div><div><h2>绑定与 Pipeline</h2><p>声明上传、绑定计划、DescriptorPool、Worker 私有绑定</p></div></header>
+  <p class="check"><strong>检查重点</strong> Descriptor 分配与纹理上传是否分开；Worker 是否遵守已经发布的资源映射。</p>
+  <div class="links"><a href="rendered/BindingsAndPipelines.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/BindingsAndPipelines.png" target="_blank" rel="noopener">PNG</a><a href="BindingsAndPipelines.puml">PlantUML 源码</a><a href="../BindingAndPipeline.md">设计文档</a></div>
+  <a class="preview" href="rendered/BindingsAndPipelines.svg" target="_blank" rel="noopener" aria-label="打开绑定与 Pipeline完整 SVG"><img src="rendered/BindingsAndPipelines.svg" alt="09 绑定与 Pipeline" loading="lazy"></a>
+</section>
+<section id="TaskScheduling" class="diagram">
+  <header><div class="number">10</div><div><h2>任务调度与同步</h2><p>CPU 并行录制、GPU 依赖、跨队列提交与完成跟踪</p></div></header>
+  <p class="check"><strong>检查重点</strong> CPU fence、GPU barrier / semaphore 和完成 token 是否各司其职。</p>
+  <div class="links"><a href="rendered/TaskScheduling.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/TaskScheduling.png" target="_blank" rel="noopener">PNG</a><a href="TaskScheduling.puml">PlantUML 源码</a><a href="../TaskSchedulingAndSynchronization.md">设计文档</a></div>
+  <a class="preview" href="rendered/TaskScheduling.svg" target="_blank" rel="noopener" aria-label="打开任务调度与同步完整 SVG"><img src="rendered/TaskScheduling.svg" alt="10 任务调度与同步" loading="lazy"></a>
+</section>
+<section id="CommandCaching" class="diagram">
+  <header><div class="number">11</div><div><h2>独立缓存与失效</h2><p>图分析缓存、绑定 / Pipeline 缓存、执行器局部命令缓存</p></div></header>
+  <p class="check"><strong>检查重点</strong> 关闭命令缓存仍能正确执行；命中计划缓存也必须接入本次跨帧同步。</p>
+  <div class="links"><a href="rendered/CommandCaching.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/CommandCaching.png" target="_blank" rel="noopener">PNG</a><a href="CommandCaching.puml">PlantUML 源码</a><a href="../CommandRecordingAndCaching.md">设计文档</a></div>
+  <a class="preview" href="rendered/CommandCaching.svg" target="_blank" rel="noopener" aria-label="打开独立缓存与失效完整 SVG"><img src="rendered/CommandCaching.svg" alt="11 独立缓存与失效" loading="lazy"></a>
+</section>
+<section id="RenderingPipeline" class="diagram">
+  <header><div class="number">12</div><div><h2>渲染流程与资源依赖</h2><p>Shadow / GBuffer / Lighting / 可选 RT / TAA / Presentation</p></div></header>
+  <p class="check"><strong>检查重点</strong> Pass 顺序是否来自实际读写依赖；无依赖的 Shadow 与 GBuffer 可并行。</p>
+  <div class="links"><a href="rendered/RenderingPipeline.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/RenderingPipeline.png" target="_blank" rel="noopener">PNG</a><a href="RenderingPipeline.puml">PlantUML 源码</a><a href="../RenderingScenarios.md">设计文档</a></div>
+  <a class="preview" href="rendered/RenderingPipeline.svg" target="_blank" rel="noopener" aria-label="打开渲染流程与资源依赖完整 SVG"><img src="rendered/RenderingPipeline.svg" alt="12 渲染流程与资源依赖" loading="lazy"></a>
+</section>
+<section id="DynamicShadows" class="diagram">
+  <header><div class="number">13</div><div><h2>动态光源与阴影</h2><p>光源 → 阴影视图 → 逻辑集合 → 物理资源 → Drawer</p></div></header>
+  <p class="check"><strong>检查重点</strong> 光源数、阴影视图数、物理 image 数是否解耦；元数据是否足以寻址。</p>
+  <div class="links"><a href="rendered/DynamicShadows.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/DynamicShadows.png" target="_blank" rel="noopener">PNG</a><a href="DynamicShadows.puml">PlantUML 源码</a><a href="../RenderingScenarios.md">设计文档</a></div>
+  <a class="preview" href="rendered/DynamicShadows.svg" target="_blank" rel="noopener" aria-label="打开动态光源与阴影完整 SVG"><img src="rendered/DynamicShadows.svg" alt="13 动态光源与阴影" loading="lazy"></a>
+</section>
+<section id="ObjectDrawing" class="diagram">
+  <header><div class="number">14</div><div><h2>物体、材质与 Drawer</h2><p>场景快照、候选集合、Shader 匹配、排序和批次</p></div></header>
+  <p class="check"><strong>检查重点</strong> 不同 Shader 是否可共享同一 Pass 的附件契约；透明顺序是否独立于 Worker 完成顺序。</p>
+  <div class="links"><a href="rendered/ObjectDrawing.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/ObjectDrawing.png" target="_blank" rel="noopener">PNG</a><a href="ObjectDrawing.puml">PlantUML 源码</a><a href="../SceneDataAndDrawers.md">设计文档</a></div>
+  <a class="preview" href="rendered/ObjectDrawing.svg" target="_blank" rel="noopener" aria-label="打开物体、材质与 Drawer完整 SVG"><img src="rendered/ObjectDrawing.svg" alt="14 物体、材质与 Drawer" loading="lazy"></a>
+</section>
+<section id="ResourceChanges" class="diagram">
+  <header><div class="number">15</div><div><h2>动态变化与 dirty</h2><p>变化分类、冻结边界、重映射和安全退休</p></div></header>
+  <p class="check"><strong>检查重点</strong> 是否只使必要的计划、绑定和局部缓存失效；dirty 不能充当 GPU fence。</p>
+  <div class="links"><a href="rendered/ResourceChanges.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/ResourceChanges.png" target="_blank" rel="noopener">PNG</a><a href="ResourceChanges.puml">PlantUML 源码</a><a href="../ResourcesAndAccess.md">设计文档</a></div>
+  <a class="preview" href="rendered/ResourceChanges.svg" target="_blank" rel="noopener" aria-label="打开动态变化与 dirty完整 SVG"><img src="rendered/ResourceChanges.svg" alt="15 动态变化与 dirty" loading="lazy"></a>
+</section>
+<section id="ExtensionContracts" class="diagram">
+  <header><div class="number">16</div><div><h2>用户扩展契约</h2><p>注册、Prepare / BuildTasks、能力校验、失败与卸载</p></div></header>
+  <p class="check"><strong>检查重点</strong> 自定义能力是否足够，同时保持访问、资源生命周期和统一提交可验证。</p>
+  <div class="links"><a href="rendered/ExtensionContracts.svg" target="_blank" rel="noopener">打开 SVG / 放大查看</a><a href="rendered/ExtensionContracts.png" target="_blank" rel="noopener">PNG</a><a href="ExtensionContracts.puml">PlantUML 源码</a><a href="../ExtensionContracts.md">设计文档</a></div>
+  <a class="preview" href="rendered/ExtensionContracts.svg" target="_blank" rel="noopener" aria-label="打开用户扩展契约完整 SVG"><img src="rendered/ExtensionContracts.svg" alt="16 用户扩展契约" loading="lazy"></a>
+</section>
+<footer>图的来源为同目录 PlantUML 文件，共用 ArchitectureTheme.puml；修改后须重新编译。业务实现代码未在本次图集工作中修改。</footer>
+</main>
+</body>
+</html>

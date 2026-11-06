@@ -1,0 +1,74 @@
+@startuml
+!include ArchitectureTheme.puml
+title 04 · 帧状态机：未提交与部分提交的失败分区
+top to bottom direction
+
+state "尚无 GPU 提交\n可取消候选执行" as BeforeSubmit {
+  [*] --> Created
+  state "Created\n取得执行身份与可用 slot" as Created
+  state "Preparing\n资源请求 / Helper 配置" as Preparing
+  state "Frozen\n固定逻辑需求 / 访问 / 集合成员\n材质版本与 Drawer 配置" as Frozen
+  state "Planned\n依赖 / 生命期 / 同步计划" as Planned
+  state "Resolved\nPublishResourceView 完成" as Resolved
+  state "BuildingTasks\n实际访问不得超出 Frozen" as BuildingTasks
+  state "Recording\nCPU Worker 录制命令" as Recording
+  state "ReadyToSubmit\n命令齐备；依赖闭包有效" as ReadyToSubmit
+  Created --> Preparing : 固定输入快照
+  Preparing --> Frozen : 校验并发布声明
+  Frozen --> Planned : 图分析 / 兼容计划复用
+  Planned --> Resolved : 物理解析并发布只读映射
+  Resolved --> BuildingTasks : 取得资源租约
+  BuildingTasks --> Recording : 发布批次；允许受控流水化
+  Recording --> ReadyToSubmit : CPU 终态全部成功
+}
+
+state "CancelledBeforeSubmit\n停止发布 / 取消排队任务" as Cancelled
+state "ReleasedAfterCpuUse\n释放未提交引用与候选预留" as CpuReleased
+state "已有至少一个成功提交\nGPU 事实不可回滚" as AfterSubmit {
+  state "Submitted\n记录每个成功批次的 token" as Submitted
+  state "Completed\n全部相关 GPU token 已完成" as Completed
+  state "FailedAfterSubmit\n取消未提交部分；保留在途部分" as Failed
+  state "RetiredWhenCompletionIsKnown\n已提交 GPU 使用完成后退休" as FailureRetired
+  Submitted --> Completed : 后续提交正常；GPU 完成
+  Submitted --> Failed : 后续提交 / 执行不可恢复失败
+  Failed --> FailureRetired : 全部已提交 GPU 使用完成已知
+}
+state "Retired\nCPU / GPU 均无使用\n允许归还池与 frame slot" as Retired
+state "DeviceGenerationIsolated\n停止新提交 / 失效设备代际\n退出 CPU 回调后按后端协议清理\n旧设备资源不得归还可用池" as DeviceLost
+
+[*] --> BeforeSubmit
+BeforeSubmit --> Cancelled : 任意阶段失败 / 用户取消\n或首次 submit 未成功
+Cancelled --> CpuReleased : 所有已接受 CPU 任务通知终态\nCPU 引用已释放
+CpuReleased --> [*]
+ReadyToSubmit --> Submitted : 首次 submit 成功\n才发布 producer / lastUse
+Completed --> Retired : CPU 引用也已结束
+FailureRetired --> Retired : 无待退休 CPU / GPU 使用
+Retired --> [*]
+BeforeSubmit --> DeviceLost : 设备丢失
+Submitted --> DeviceLost : 设备丢失
+Failed --> DeviceLost : 确认设备丢失
+DeviceLost --> [*] : 独立 teardown\n不等待失效设备的普通帧 token
+
+note right of BeforeSubmit
+Freeze 后热更新只影响新候选。
+需要新增访问：取消此候选并重新 Prepare，
+不能在 BuildTasks / Record 偷加资源。
+end note
+
+note right of AfterSubmit
+每批提交成功后分别发布使用记录。
+不能让消费者等待未成功提交的 token。
+失败 / 未完整定义的输出不得成为有效 history。
+Present 失败不能抹掉已成功图提交。
+end note
+
+note bottom of Cancelled
+已 acquire 的宿主帧仍须由 Presentation
+按协议清色 / 回退并完成，不能遗失 open frame。
+end note
+
+legend bottom
+CPU TaskGroup 完成 ≠ GPU 完成；失败与取消也必须发出 CPU 终态。
+目标状态机；不表示当前 Version 1 已实现动态任务与恢复接口。
+endlegend
+@enduml

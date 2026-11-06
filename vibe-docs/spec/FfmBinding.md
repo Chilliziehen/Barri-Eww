@@ -1,7 +1,8 @@
 # §6 Panama / FFM 绑定层规约
 
 > 适用范围：`Core/` 中一切经 Java Panama (FFM API, JEP 454) 调用 `Native/` 的代码，
-> 及 IR 中对 native 调用的标注；`Mod/` 只负责加载 Core 产物和挂接游戏生命周期。
+> 及 IR 中对 native 调用的标注；`Mod/` 负责加载 Core 产物、宿主生命周期及场景/设备交接
+> 适配，复用 Core 的绑定与错误处理，不另造 FFM 编译器或物理资源所有权系统。
 > 这是 Java↔Native 边界，**项目风险最高处**。服务 T0[1] (性能) 与 T0[2] (可维护)。
 > 本规约与 §2.3 (`@note ThreadSafety` / `@warning MemoryOwnership`) 互为落地。
 
@@ -11,16 +12,19 @@
 
 ### §6.1.1 生成热路径
 
-- 生成热路径的 downcall `MethodHandle` 在图编译期 (JIT codegen) 解析完成，不在执行期解析。
+- 生成热路径的 downcall `MethodHandle` 在相应代码生成/绑定创建阶段解析完成，先于该调用点
+  发布执行。它不随每帧 FramePlan 编译或资源换代重新解析，也不要求全部动态场景在初始
+  图加载时已经确定。
 - 解析结果**以常量方式嵌入生成字节码**：通过 `invokedynamic` + 常量 bootstrap
   (`ConstantBootstraps` / `condy`) 绑定，**保证调用点单态 (monomorphic)**，便于
   HotSpot C2 内联。
-- 执行期热路径**禁止**出现 handle 查表、反射、`Linker` 二次解析。
+- 执行期热路径**禁止**出现 native symbol / downcall handle 查表、反射、`Linker` 二次解析。
+  本条不禁止 Prepare 中的逻辑资源查找或从已冻结 FrameResourceView 解析资源句柄。
 - 生成代码对 native 函数的每个调用点，其 `FunctionDescriptor` 在编译期确定并作为常量。
 
-### §6.1.2 手写 load/init 慢路径
+### §6.1.2 手写 binding 创建期与复用
 
-在 IR/codegen 尚未参与的手写 load/init binding 中，允许在 binding 实例创建时解析一次
+在手写 binding 中（包括动态帧任务提交所需的未来入口），允许在 binding 实例创建时解析一次
 native symbol 并创建一次 `MethodHandle`，随后以该实例的不可变成员保存。每次业务调用中
 禁止重复 symbol lookup、`Linker` 解析或 `FunctionDescriptor` 构造；handle 不得放入全局
 static cache，且生命周期不得超过持有 lookup 的有界 `Arena`。
@@ -32,7 +36,7 @@ static cache，且生命周期不得超过持有 lookup 的有界 `Arena`。
 
 | 类别         | 判据                                   | JDK 25 处理                                        | 示例                                  |
 | ------------ | -------------------------------------- | -------------------------------------------------- | ------------------------------------- |
-| critical     | 高频、非阻塞、不涉及 driver 同步       | `Linker.Option.critical(boolean allowHeapAccess)`  | `vkCmdBindPipeline`, `vkCmdDraw`      |
+| critical     | 经证明执行有界、短时、非阻塞、无分配且不涉及 driver 同步 | `Linker.Option.critical(boolean allowHeapAccess)` | 已证明满足判据的固定标量查询 |
 | non-critical | 会阻塞、涉及 driver 同步、分配或长耗时 | **省略** `Linker.Option.critical(...)`             | module validation, `vkQueueSubmit`    |
 
 - **误标 non-critical 为 critical 会导致 JVM 安全点/GC 交互异常**，属严重缺陷。
@@ -48,13 +52,21 @@ static cache，且生命周期不得超过持有 lookup 的有界 `Arena`。
 
 | 场景                              | 分配方 | 释放方 | Arena 归属 / 生命周期约束                     |
 | --------------------------------- | ------ | ------ | -------------------------------------------- |
-| Java 传 `MemorySegment` 给 Native | Java   | Java   | 由调用侧 `Arena` 持有；调用期间不得关闭 Arena |
+| Java 同步借用 `MemorySegment` 给 Native | Java   | Java   | 调用侧 `Arena` 覆盖整次调用；返回后 Native 不保留引用 |
 | Native 返回指针给 Java            | Native | Native | Java 侧仅借用；不得 `free`；生命周期由 Native 侧对象界定 |
-| 编译期常量资源 (init 阶段建立)    | —      | init 慢路径释放 | 与 pipeline 生命周期一致，`CompiledRenderPipeline` 关闭时统一回收 |
+| 长期编译产物关联资源 | 明确的资源 owner | 对应 owner 的退休路径 | pipeline 关闭停止新工作；引用它的 CPU/GPU 工作完成后才释放 |
+| 每帧批次/资源视图 | 帧 owner / 分配器 | 帧退休路径 | native 若异步保留内容，须有显式 lease；调用返回不等于允许复用 |
 
 - `Arena` 生命周期必须显式且可推理：优先 `Arena.ofConfined` (单线程) 或有界作用域，
   避免 `Arena.global` 泄漏。跨线程共享须用 `Arena.ofShared` 并在注释标明。
 - **禁止将短生命周期 Arena 关联的 `MemorySegment`/`MethodHandle` 逃逸到更长生命周期。**
+- 动态录制不改变此约束：同步复制的命令字节在复制返回后可归还；Native 仍要读取的异步
+  任务数据必须保留至 CPU 消费完成；被 GPU 直接读取的 buffer/映射内容保留至对应 GPU 完成。
+  两种完成点须分别注明，不得用“录制任务结束”代替 GPU 退休。
+- 命令字节、槽表与资源映射从校验发布到 Native 消费完成保持不可变。输入 lease 在任务
+  进入异步队列前取得；只有提交成功才把相应资源使用移交 GPU completion 记录。取消或
+  部分提交失败必须分别释放未提交 CPU 引用和保留已提交 GPU 引用，不能关闭整帧 Arena
+  来代替区分实际消费者。
 - P19 module validation 是同步借用：Java 拥有 module 与 status segment；Native 仅在调用期间
   读取/写入，不保留 pointer/view。lookup Arena 由 binding 实例拥有，status Arena 每次调用
   单独创建并在返回后关闭。
@@ -62,7 +74,9 @@ static cache，且生命周期不得超过持有 lookup 的有界 `Arena`。
 ## §6.4 异常与错误跨边界 (对齐 §7)
 
 - **禁止 Java 异常穿越 FFM 边界**；upcall (若有) 内部必须捕获所有异常并转为错误码/状态。
-- **Native 以错误码 / 状态返回**表达失败，Java 侧在慢路径转译为受检异常 (见 §7)。
+- **Native 以错误码 / 状态返回**表达结果。现有 API 已固化的 Java 异常映射保持兼容；
+  静态加载/初始化等失败可在 Java 慢路径转译为受检异常。未来动态 Prepare/Resolve/任务
+  API 的预期未就绪、预算不足、重规划或取消使用显式状态，不能每帧全部转成异常 (见 §7)。
 - Native C ABI wrapper 必须捕获全部 C++ 异常并转为固定的 internal-failure 状态。
 - 热路径的 native 调用不做异常控制流。
 
@@ -70,7 +84,9 @@ static cache，且生命周期不得超过持有 lookup 的有界 `Arena`。
 
 - 每个 Panama 调用点/包装方法的注释**首行**必须标出所调 Native 侧的并发安全性
   (是否可并发录制、是否需外部同步)，与 `Native/` 侧对应函数的 `@note ThreadSafety` 一致。
-- 多线程指令录制 (见 `THREADED_RECORDING`) 的 lane 划分假设必须在两侧注释对齐。
+- 多线程指令录制 (见 `THREADED_RECORDING`) 的 lane/任务批次归属、命令池与 descriptor 池
+  隔离、输入快照生命周期必须在两侧注释对齐。Prepare/BuildTasks 与 Worker 并行录制的设计
+  见 [TaskSchedulingAndSynchronization](../arch/TaskSchedulingAndSynchronization.md)。
 
 ## §6.6 P19 CommandStream module validation Version 1 ABI
 
@@ -78,7 +94,7 @@ P19 只建立 BECM container 与内嵌 BECS lane 的真实 FFM 校验边界，�
 schema validation、Vulkan materialization、command-buffer recording、opaque native owner、
 `CompiledRenderPipeline` 或 ClassLoader。接口名必须使用 validation 语义，不得宣称完整 load。
 
-Native shared library target 固定为 `BarriEwwNativeFfm`，唯一 Version 1 entry point 为：
+Native shared library target 固定为 `BarriEwwNativeFfm`，P19 增量的唯一 Version 1 entry point 为：
 
 ```cpp
 enum class NativeCommandStreamModuleValidationOperationResult : std::uint32_t {
@@ -119,10 +135,31 @@ barriEwwValidateCommandStreamModuleVersion1(
 
 ## §6.7 Presentation execution Version 1 ABI（P21/P23）
 
+本节记录**已批准的 Version 1 规格与目标契约**，不表示所有列举的 symbol 都已导出。
+其中 loaded module owner 与 presentation 局部预录设计不构成对动态世界图的限制；
+ADR-0007 并不赋予已发布 symbol 接受 FramePlan/RenderTask 的新语义。动态提交入口、
+owner、批次容量与异步 lease 须另行定义版本化接口并验证。
+
+实现状态（2026-11-06，代码核对）：
+
+| 范围 | 当前状态 |
+| --- | --- |
+| 创建/销毁 runtime、begin、单 command-buffer submit、clear/present、前次完成帧 metrics | 已有 Native/Core 边界；实际 symbol 以 `NativePresentationRuntimeBoundary.hpp` 为准 |
+| `submitAndPresentFrame` | 当前接收单个 `VkCommandBuffer`；未实现多 primary span 提交 |
+| clear 路径 | 每帧调用 `recordClearCommandBuffer`，reset 后以 `ONE_TIME_SUBMIT` 录制；不是已实现的局部预录矩阵 |
+| 完整 loaded module owner FFM、映射参数查询、GraphOutput 查询、独立 recreate 等列举能力 | 完整边界尚未全部落地；已有底层组件不等于已有对应 FFM symbol |
+| 世界图/presentation 多 primary 组合、局部预录矩阵、P28 host-image 合成与 detach | 已批准设计，尚未完整实现；不得作为当前 clear 路径行为描述 |
+
+核对入口：[Native 边界](../../Native/include/BarriEww/Interoperability/NativePresentationRuntimeBoundary.hpp)、
+[呈现运行时](../../Native/src/Vulkan/VulkanPresentationRuntime.cpp)、
+[Core binding](../../Core/src/main/java/barrieww/core/interoperability/NativePresentationRuntime.java)。
+后续落地须保持已导出 Version 1 接口原义；尚未实现的设计能力也不能借名称相同悄悄扩展旧 record。
+
 ### §6.7.1 Ownership 与 symbol 集合
 
-Java 创建并拥有 Vulkan bootstrap handles；Native presentation runtime 只借用它们，并通过
-versioned C ABI 拥有 swapchain/frame/module resources。Version 1 固定提供语义完整的：
+Java 创建并拥有 Vulkan bootstrap handles；Native presentation runtime 只借用它们。已批准的
+完整设计由 Native 经 versioned C ABI 管理 swapchain/frame/module resources；module owner
+部分仍须按上述实现状态落地。目标操作集合为：
 
 - create/destroy presentation runtime；
 - load/destroy one BECS module owner；
@@ -139,7 +176,7 @@ struct 或 Java object identity。Native owner 以 opaque address 返回，由 J
 再关闭 Java Arena。
 
 所有 create/load/begin/submit/present/recreate/destroy 都是 non-critical downcall；只允许经证明
-bounded/nonblocking 的 scalar query 使用 `Linker.Option.critical(false)`。每个 handle 与
+满足 §6.2 全部判据的 scalar query 使用 `Linker.Option.critical(false)`。每个 handle 与
 `FunctionDescriptor` 在 binding 创建期解析一次，不得进入 frame path。
 
 ### §6.7.2 Frame status
@@ -166,6 +203,10 @@ metrics 表示**已完成 frame**：`beginFrame` 在复用一个 slot 时返回�
 
 ADR-0006 D9 第 2 步以 additive Version 1 ABI 导入并采样宿主 color image。该路径属于
 presentation interoperability，不进入 BECS、P22 或图模块。
+
+本小节的 record、symbol 与行为是**已批准但尚待实现的 P28 规格**。当前 clear runtime
+不导入宿主图像，不提供这里的 create/detach/host-image-submit 能力。下列固定布局与规则
+保留为实现依据；不能根据文档里出现函数声明就认定二进制已经导出该函数。
 
 presentation 中立 format 固定为：
 
@@ -241,8 +282,27 @@ barriEwwSubmitAndPresentHostImageFrameVersion1(
 6. create、detach 与 submit 涉及分配、driver synchronization 或 queue operation，FFM downcall固定
    non-critical；binding 构造期解析一次 handle，frame path 不做 symbol lookup。
 7. submit 要求已有 open frame 且 host resources 仍 attached，并以该 frame 的固定 slot/image
-   index 选择预录 command；
+   index 选择该 presentation 路径的局部预录 command；这一 Version 1 约束不要求世界图预录；
    operation/result/exception containment 与既有 presentation Version 1 规则一致。
 8. 旧 clear/standalone create binding 不得为普通 runtime 强制解析新增 host-image symbols；
    只有 host-image factory 在构造对应 binding 时解析并固定持有新增 create/detach/submit handles。
    因此旧 Core → 新 Native 与新 Core clear path → 旧 Native 均保持可用。
+
+
+## §6.8 动态帧计划的边界要求（设计契约，尚无新增 ABI）
+
+1. Core 的逻辑 Material/Texture/Buffer 句柄不是 native address。跨界表示必须使用固定宽度、
+   带 owner/generation 校验的类型化标识；不得传 Java 对象地址或把资产标识强转为 RHI 句柄。
+2. Prepare 的资源与访问变化先被归入不可变 FramePlan，再解析为 FrameResourceView；Native
+   收到工作时必须能确定其对应计划/物理 generation，不得按可变的“最新资源表”临时猜测。
+3. 资源分配、批量录制、潜在阻塞的任务消费和提交均不能仅因高频就标 critical。需要遍历
+   不定长批次的边界默认为 non-critical，任何例外须有上述有界证明。
+4. 失败状态须区分未提交工作与已经提交的 work；已经提交的引用不得按失败回滚直接释放。
+5. 动态路径继续使用批量边界。不得通过本次架构修订增加未版本化 symbol、复用旧 reserved
+   字段或扩大既有 record。现有 ABI、测试数据与兼容性承诺保持不变。
+6. 稳定的 FrameResourceView 表示映射已经确定，不表示 GPU 上传或 producer 已完成；外部
+   readiness、跨队列等待与资源状态交接必须由提交契约携带。CPU 任务完成回执和 GPU
+   completion 不能共用含义不明的一个“完成”状态。
+7. 动态资源版本与 `graphHash` 分开管理；相同图定义可以产生不同命令及资源代际。旧
+   Version 1 loaded owner 保持其既有内容/绑定生命周期，不能原位变成可任意重绑的全局
+   registry。新动态 owner 的建立、取消、保活、提交和退休须在实现前完整定义并测试。

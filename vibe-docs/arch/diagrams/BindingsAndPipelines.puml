@@ -1,0 +1,62 @@
+@startuml
+!include ArchitectureTheme.puml
+title 09 绑定计划、参数上传与 Pipeline 缓存
+top to bottom direction
+
+rectangle "Prepare + Shader 反射 / 用途选择\nMaterial / Pass / Object 数据与资源通道\n验证类型、布局、范围及访问需求" as Prepare
+rectangle "冻结访问 → 图分析 → 物理解析\nFrameResourceView：Image/View / BufferSlice / 版本\nPublishResourceView 后只读" as FrameView
+
+package "内容传输：独立 GPU 数据流" {
+  rectangle "CPU 参数 / Texture 像素\n参数布局与更新范围已确定" as CpuData
+  rectangle "Upload / Host-write 可见性\nstaging / copy / flush 等后端操作\n先声明访问，再生成上传工作" as Upload
+  rectangle "参数 BufferSlice / Image 内容\nproducer 与消费者依赖\n在途区间不能被无序覆盖" as Contents
+  CpuData --> Upload
+  Upload --> Contents
+}
+
+package "Native：绑定与 Pipeline 对象" {
+  rectangle "稳定 BindingPlan\nlayout + 资源身份 + range + backing 版本\n按 frame / pass / material / object 分频" as BindingPlan
+  rectangle "共享 BindingView\n默认在任务发布前解析\n引用稳定 descriptor / index 与资源" as SharedBindings
+  rectangle "Worker 私有 BindingContext\n可按已验证计划物化 task-local BindingView\n私有分配域；容量和同步受控" as WorkerBindings
+  rectangle "Descriptor 存储 / 缓存\n普通 descriptor set 或 bindless 表\nPool 分配存储；不上传纹理 / 参数" as Descriptors
+  rectangle "Pipeline 请求与缓存\nshader + layout + geometry + render state\n附件 format/sample + backend 能力\nMissing → Building → Ready / Failed" as Pipeline
+}
+
+rectangle "RenderTask → Worker 录制\n记录 pipeline / descriptor / draw / dispatch\n只引用计划允许的资源和稳定对象" as Recording
+rectangle "GPU 提交 / 执行 → 完成记录\nshader 在 GPU 执行\n资源、descriptor、pipeline 按实际使用保活" as Execution
+rectangle "安全退休 / 复用\n全部 CPU / 命令缓存引用释放 + GPU 完成\n才可 reset pool、复用 slot、销毁旧 pipeline" as Retirement
+
+Prepare --> FrameView
+Prepare --> CpuData
+Prepare --> Pipeline : Prepare / 预热 / 资源实现阶段请求
+FrameView --> BindingPlan
+FrameView --> Contents : 稳定目标区间
+BindingPlan --> SharedBindings
+BindingPlan --> WorkerBindings : 可选局部路径
+SharedBindings --> Descriptors : 物化 / 缓存命中
+WorkerBindings --> Descriptors : worker-local 分配域
+SharedBindings --> Recording
+WorkerBindings --> Recording
+Pipeline --> Recording : Ready 或已声明兼容 fallback
+Contents --> Execution : 图内 producer 或外部 completion 等待
+Recording --> Execution
+Execution --> Retirement
+Descriptors --> Retirement
+Pipeline --> Retirement
+
+note right of WorkerBindings
+  不修改资源集合、不回写 FrameResourceView；
+  不覆写在途 descriptor，不在逐 draw 首次编译 Pipeline。
+  新局部绑定进入同一录制 / 提交保活协议。
+end note
+note right of Descriptors
+  缓存键覆盖 layout、物理 View / backing 版本、
+  BufferSlice 范围及 sampler。
+  bindless index 绑定表与代际，不是永久资产身份；
+  shader 可达资源仍须登记访问或保守集合。
+end note
+note bottom of Retirement
+  参数值变化、绑定变化、Pipeline 变化、命令缓存失效分别判断；
+  dirty 不要求全部重建，任何缓存未命中都有正常录制路径。
+end note
+@enduml

@@ -1,0 +1,57 @@
+@startuml
+!include ArchitectureTheme.puml
+title 02 · Core / Native / Mod / Editor 与呈现边界
+top to bottom direction
+
+component "Minecraft 宿主\n场景 / 窗口 / device / GUI" as Host #FFF2E2
+
+package "Mod · 薄接入层" {
+  component "场景提取 / 生命周期适配\n冻结为 SceneSnapshot" as Adapter
+  component "设备协商 / 借用资源交接\n装载 Core 与 Native" as Integration
+}
+
+package "Editor · 图与资产配置" {
+  component "Graph / Material 编辑\n扩展类型 ID + 配置 schema\n输出可校验的纯数据" as Editor
+}
+
+package "Core · 上层语义" {
+  component "GraphDefinition / FramePlan\nPrepare / BuildTasks 编排\nhelper / Drawer 宿主接口" as CoreGraph
+  component "逻辑资产 / 材质 / history\n统一资源描述与执行身份" as CoreResources
+  component "BECS 写侧 / FFM 绑定\n稳定部分可选 JIT 特化" as Transport
+}
+
+package "Native · 设备对象的单一物理权威" {
+  component "GPUResourceManager 物理侧\n分配 / 映射 / generation / lease\nDescriptor / Pipeline" as Physical #F0EEFA
+  component "RHI / Vulkan 后端\n命令录制 / 提交 / 完成 / 退休" as Backend #F0EEFA
+  component "Presentation\nacquire / swapchain / GUI 合成\nGraphOutput → 固定尾段 → present" as Presentation #FFF2E2
+}
+
+Host --> Adapter : 场景与帧输入
+Host --> Integration : 交接协议
+Adapter --> CoreGraph : SceneSnapshot
+Editor --> CoreGraph : 图与扩展配置
+Editor --> CoreResources : 资产引用
+CoreGraph --> CoreResources : 需求与逻辑访问
+CoreGraph --> Transport : 经验证的批量工作
+CoreResources --> Physical : 描述 / 版本 / 计划
+Transport --> Backend : 版本化运输与 owner 契约
+Physical --> Backend : RHI 对象及有效期
+Integration --> Presentation : 借用对象 / 生命周期
+Backend --> Presentation : GraphOutput + 状态 / 提交关系
+Presentation --> Backend : 尾段命令与有序提交
+
+note right of Physical
+  Core 与 Native 协调同一套资源身份；
+  不建立两套独立物理分配真相源。
+  引擎不能销毁宿主借用的底层 image。
+end note
+
+legend bottom
+  图为目标分工，未冻结新的 FFM / 插件 ABI；现有 BECS 与 presentation Version 1 编码保持有效。
+  新命令字节需要本次校验及明确的 CPU / GPU 存活期。
+  ----
+  世界图拥有输出契约，presentation 拥有 swapchain。
+  当前 clear 路径逐帧录制，提交接口为单 command buffer。
+  多 primary 拼接、host-image 合成和局部预录矩阵是目标能力。
+endlegend
+@enduml

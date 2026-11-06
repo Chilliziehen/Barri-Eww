@@ -1,8 +1,14 @@
 # Host Image Presentation Composition Design
 
+> Status reviewed 2026-11-06: D9.2 remains a planned presentation increment; the existing D9.1
+> clear path does not yet implement host-image composition. This Version 1 design's command
+> matrix is a presentation-local optimization. The current overall architecture and migration rules are
+> [ADR-0007](../../../vibe-docs/adr/ADR-0007-DynamicFramePlanningAndUnifiedResources.md) and
+> [arch/README](../../../vibe-docs/arch/README.md). Existing Version 1 ABI contracts remain unchanged.
+
 ## Scope
 
-This increment implements ADR-0006 D9 step 2. Minecraft continues rendering the
+This increment specifies ADR-0006 D9 step 2. Minecraft continues rendering the
 world, hand, HUD, and GUI into its complete main color target. Native presentation
 borrows that color image, samples it in one fullscreen graphics pass, writes the
 Native-owned swapchain image, and presents it. The visible client area must match
@@ -20,11 +26,16 @@ the composition pass to the task abstraction or BECS.
   Submission order plus an explicit memory barrier makes the complete host color
   target visible to the fragment shader without semaphore exchange.
 - ADR-0006 D8 requires exact host, graph-output, and swapchain extents and prohibits
-  MVP scaling and color-space conversion.
-- T0 requires generation work at load/reconfigure time. The successful frame path
-  performs one begin downcall, O(1) prerecorded command-buffer selection, one submit
-  downcall, and no symbol lookup, descriptor update, command recording, allocation,
-  or logging.
+  MVP scaling and color-space conversion. This host-only increment checks host and
+  swapchain extents; a later `GraphOutput` consumer must additionally check graph
+  output and explicitly implement that handoff.
+- This Version 1 host-only path prepares its fixed presentation command matrix at
+  generation creation. Its stable-generation presentation operations perform one
+  begin downcall, O(1) matrix selection, one submit downcall, and no symbol lookup,
+  descriptor update, command recording, allocation, or logging. This is a local
+  cache contract, not a T0 restriction on the complete frame. Reconfiguration and
+  detached-host clear fallback are separate paths. ADR-0007 permits dynamic world
+  preparation, graph analysis, task building, and recording each frame.
 - The existing clear presentation ABI remains source- and binary-compatible. Host
   image composition is an additive Version 1 capability and does not repurpose any
   reserved field in a published record.
@@ -89,6 +100,11 @@ presentation can block. It requires an open frame with attached host resources a
 submits the prerecorded primary for that frame's fixed slot/image pair. Existing
 create, clear-submit, and standalone symbols retain their exact layouts and semantics.
 
+The host submit symbol has no dynamic task list or frame-resource-view argument.
+Future world graph execution must use its own versioned contracts and hand off a
+declared `GraphOutput`; neither that work nor its resources may be smuggled into
+reserved fields, the host-image record, or the fixed host command matrix.
+
 Core resolves all three host-image downcall handles once per host-image binding
 instance and retains them as immutable members of the lookup Arena owner. The ordinary
 clear/standalone factory does not require those additive symbols, preserving its use
@@ -120,7 +136,8 @@ transition as follows:
 
 The callback is never invoked if old-generation retirement fails. A preparation or
 candidate failure before commit leaves that configure invocation uncancelled, allowing
-Minecraft to create and own its original swapchain.
+Minecraft to create and own its original swapchain, provided any candidate Native
+state was also safely retired. An uncertain retirement retains terminal interception.
 
 A render-thread-only main-target tracker observes `RenderTarget.resize` and publishes
 a monotonically increasing generation at TAIL. A cancellable `GameRenderer.resize`
@@ -143,6 +160,12 @@ stale binding.
 The tracker listener is registered by the one Minecraft Vulkan surface and removed at
 surface close. It must not retain a closed coordinator or cross the Mod class-loader
 lifetime.
+
+The tracker generation identifies the borrowed host binding. It is independent of
+the world graph's frame index, frame slot, material revision, and logical-resource
+generation. A world resource change alone does not detach this fixed presentation
+binding. A host replacement does invalidate every cached presentation command that
+captures its view or descriptor, even if its extent is unchanged.
 
 ## Host Binding Validation
 
@@ -181,16 +204,22 @@ dependent descriptor and image-view resources before Minecraft may close that im
 Shader modules are temporary pipeline-creation objects and are destroyed immediately
 after successful or failed pipeline creation.
 
+These are presentation-owned objects and borrowed host dependencies, not Material
+assets or transient RenderGraph resources. Future integration with the unified
+physical-resource registry must preserve that external owner and retirement rule;
+it must not transfer ownership of Minecraft's image to `GPUResourceManager`.
+
 The fixed vertex and fragment GLSL sources use PascalCase filenames under
 `Native/src/Vulkan/Shaders`. CMake locates `Vulkan::glslc`, compiles them for Vulkan
 1.2 during the build, and converts the resulting SPIR-V into a build-tree `constexpr`
 byte header linked into the Native library. Minecraft exposes dynamic rendering through
 `VK_KHR_dynamic_rendering`, so recording uses KHR entry points rather than Vulkan 1.3
-core aliases. The released library performs no runtime shader compilation or file
-lookup. Linux Vulkan CI installs `glslc`; Vulkan-disabled Windows matrix cells do not
+core aliases. This fixed presentation pipeline performs no runtime shader compilation
+or file lookup. It does not constrain the separate asset/shader pipeline used by
+custom materials. Linux Vulkan CI installs `glslc`; Vulkan-disabled Windows matrix cells do not
 require it.
 
-## Prerecorded Command Flow
+## Version 1 Presentation-Local Prerecorded Command Flow
 
 Every matrix entry records the following fixed sequence:
 
@@ -215,6 +244,13 @@ frame's slot and acquired image index, submits it on the borrowed Minecraft grap
 queue, and presents. Queue submission order and the first barrier establish the D6
 dependency without semaphores shared with Minecraft.
 
+The matrix is reusable because its pipeline, attachments, descriptor, extent, and
+slot/image mapping are fixed for that host generation. Those captured dependencies
+must remain alive until the last referencing GPU submission completes. CPU recording
+completion is not a retirement condition. This same-queue host protocol does not
+replace the dynamic graph's access analysis, task dependencies, barriers, cross-queue
+signals, or cross-frame history synchronization.
+
 ## Error Handling
 
 Host validation and candidate creation occur before takeover commit. Unsupported host
@@ -230,13 +266,17 @@ frames perform no logging.
 
 ## Testing
 
-Implementation follows test-driven development.
+Implementation is planned to follow test-driven development. These are required
+future tests; this document revision does not claim that D9.2 or the dynamic world
+architecture has been implemented or accepted.
 
 Native Catch2 tests cover neutral format mapping, requested format selection and
 rejection, null image and extent validation, every resource-creation failure cleanup
 edge, descriptor and pipeline configuration, exact barrier fields, command-matrix
-indexing, open-frame detach fence selection, idempotent detach, no steady-state command
-recording, boundary result mapping, and exception containment.
+indexing, open-frame detach fence selection, idempotent detach, no command rerecording
+inside the stable-generation host matrix path, boundary result mapping, and exception
+containment. The recording assertion excludes generation creation, clear fallback,
+and any separate world graph recording.
 
 Core JUnit tests pin every new record offset, size, and alignment; eager symbol
 resolution; non-critical handle construction; exact argument transfer; result mapping;
@@ -249,6 +289,12 @@ retirement failure, resize listener registration and removal, complete-resize
 cancellation after detach failure, handle comparison, host-resource detachment with
 clear fallback, and one-attempt teardown. Mixin and remapped-jar tests pin target
 descriptors and packaged classes.
+
+Compatibility review verifies that all Version 1 record layouts and clear-path
+semantics remain unchanged, that host-cache invalidation follows captured host
+dependencies, and that no test imposes a global prohibition on dynamic preparation,
+resource changes, or command recording. `GraphOutput` integration requires its own
+implementation and tests; passing host-copy tests is not evidence for it.
 
 The release gate runs the staged Native operating-system and threaded-recording matrix,
 Native coverage at 90 percent or higher, Core unit and real FFM integration coverage
@@ -272,3 +318,7 @@ focus away/back. It checks the first frame after each generation, validation out
 and single-attempt teardown. ADR-0006 D9.2 records the complete command, packaged
 Native library hash, screenshot and log hashes, and empirical results. Build outputs,
 screenshots, and runtime logs remain untracked evidence.
+
+This acceptance establishes the host-only presentation copy and lifecycle. It does
+not establish material rendering, world graph resource allocation, per-frame task
+execution, or TAA history behavior.

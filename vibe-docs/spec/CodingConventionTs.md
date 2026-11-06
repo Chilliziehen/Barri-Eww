@@ -9,9 +9,9 @@
 
 ---
 
-## §1T.0 语言基线与"编译期优先"落地 (服务 T0[1])
+## §1T.0 语言基线与阶段契约 (服务 T0[1])
 
-TypeScript 的类型系统即"编译期契约"，是本模块贯彻 T0[1] 的核心手段：
+TypeScript 的类型系统提供编译期契约；它不能验证尚未到达的设备状态、帧计划或 IPC 数据：
 
 - **源码全部为 `.ts` / `.tsx`**，编译到 ES2023 + ESM。**禁止 `.js` 源文件** (生成产物除外)。
 - **`tsconfig.json` 开启 `strict: true`** 全家桶，并额外开启：
@@ -22,7 +22,8 @@ TypeScript 的类型系统即"编译期契约"，是本模块贯彻 T0[1] 的核
   并附英文理由注释)；禁用非空断言 `!` (用显式收窄/校验替代，边界处例外须注释)。
 - **强制 ESLint (`@typescript-eslint`) + Prettier**：承担 C++/Java 里"编译器 + 规范"的
   强约束角色 (命名、未用符号、禁 `var`、禁浮空 Promise 等)；二者在 CI 中为硬门槛。
-- 本可静态决定的差异不写运行时探测分支；构建期差异走构建配置 (§3.4)。
+- 构建时已知的实现差异走构建配置 (见 §3 的模块归属与配置约定)；运行中的图编辑、材质修改、资源集合预览和
+  backend 诊断是动态输入，需按 P30 在对应阶段验证，不要求编辑器预枚举所有资源数量。
 
 ---
 
@@ -32,10 +33,10 @@ TypeScript 的类型系统即"编译期契约"，是本模块贯彻 T0[1] 的核
 | -------------------------- | ------------------ | ------ | ------------------------------------ |
 | 文件名                     | 大驼峰 PascalCase  | —      | `RenderGraphCanvas.ts`               |
 | 类 / 接口 / 类型别名 / 枚举 | 大驼峰            | —      | `RenderGraphCanvas` / `GraphNode`    |
-| 实例成员字段               | 小驼峰             | `m_`   | `this.m_selectedNode`                |
-| 私有实例字段 (语言级私有)  | 小驼峰             | `#m_`  | `this.#m_internalState`              |
-| 静态字段                   | 小驼峰             | `s_`   | `RenderGraphCanvas.s_instanceCount`  |
-| 模块级全局变量             | 小驼峰             | `g_`   | `g_activeDocument`                   |
+| 实例成员字段               | 小写下划线         | `m_`   | `this.m_selected_node`                |
+| 私有实例字段 (语言级私有)  | 小写下划线         | `#m_`  | `this.#m_internal_state`              |
+| 静态成员（含类常量）       | 小写下划线         | `m_`   | `RenderGraphCanvas.m_instance_count`  |
+| 模块级全局变量             | 小写下划线         | `g_`   | `g_active_document`                   |
 | 局部变量                   | 小驼峰             | —      | `selectedNode`                       |
 | 函数 / 方法名              | 小驼峰             | —      | `serializeGraphToJson`               |
 | 函数形参 (声明处与实现处)  | 小驼峰、语义完整   | —      | `graphDocument`                      |
@@ -44,14 +45,15 @@ TypeScript 的类型系统即"编译期契约"，是本模块贯彻 T0[1] 的核
 
 严格规则 (同 §1.1.2，无例外)：
 
-- **禁止任何缩写 / 语义缩减**：`context` 不写 `ctx`，`document` 不写 `doc`，
+- **除局部变量外禁止自有标识符缩写 / 语义缩减**：`context` 不写 `ctx`，`document` 不写 `doc`，
   `configuration` 不写 `config` (标识符层面；`package.json`/`tsconfig.json` 等生态既定
   文件名不受此限)。
 - **泛型参数也须语义完整**：写 `TGraphNode`、`TPayload`，禁止裸单字母。
 - 形参使用语义完整小驼峰；接口/实现的形参名必须一致。
 - 布尔量用 `is` / `has` / `should` / `can` 前缀。
-- 公认缩写豁免沿用 §1.1.2，另增 TS/前端生态既定名：`json`、`html`、`css`、`url`、
-  `dom`、`ipc`、`api`、`id`、`props`、`ref`。
+- P31 替代新自有命名的旧行业缩写豁免；框架规定的属性、协议键及第三方 API 原样保留。
+  自有类型/namespace/包目录使用 PascalCase，npm 包元数据遵守生态的合法名称约束；
+  不为满足源码命名而修改 `package.json` / `tsconfig.json` 等外部固定名称。
 - **接口不加 `I` 前缀** (与项目 PascalCase 一致；用领域名区分，如 `GraphNode` 而非 `IGraphNode`)。
 
 ---
@@ -71,6 +73,9 @@ TypeScript 的类型系统即"编译期契约"，是本模块贯彻 T0[1] 的核
 
 图布局、拓扑校验、序列化/反序列化、撤销栈 diff 等关键算法，其实现处注释须给出
 **算法原理 + 语义完整的英文伪代码** (伪代码标识符禁缩写)。
+
+编辑器对 GraphDefinition 的静态校验不能冒充当前帧已冻结访问的完整校验；运行时
+FramePlan、物理资源视图和诊断通过版本化数据模型展示，不向图 JSON 写入裸 RHI 句柄或代码闭包。
 
 ---
 

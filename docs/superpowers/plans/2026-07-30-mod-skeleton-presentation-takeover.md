@@ -1,12 +1,29 @@
 # Mod Skeleton and Presentation Takeover Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Status reviewed 2026-11-06: D9.1 is implemented. This is its historical implementation sequence
+> and current regression reference, with source-map and lifecycle corrections below. Its fixed
+> presentation contract does not constrain the dynamic world graph. The current architecture is
+> [ADR-0007](../../../vibe-docs/adr/ADR-0007-DynamicFramePlanningAndUnifiedResources.md) and
+> [arch/README](../../../vibe-docs/arch/README.md). Existing Version 1 ABI contracts remain unchanged.
+
+> **Use of this plan:** Follow the current repository workflow when changing this path. The
+> checkboxes and RED/GREEN steps preserve the original development sequence; they do not
+> indicate that existing files or APIs are absent today. Do not recreate or move implemented
+> files merely to replay this plan. Commit examples are historical, not current branch commands.
 
 **Goal:** Build the independent Fabric `Mod/` module and complete ADR-0006 D9 step 1 by replacing Minecraft's Vulkan backend acquire/blit/present operations with a Native-owned pure-color swapchain path.
 
 **Architecture:** Keep Minecraft/Fabric/LWJGL host knowledge in `Mod/`, move the host-neutral presentation FFM binding into Core main, and add one additive Native Version 1 clear-submit entry point. A thin `VulkanGpuSurfaceMixin` preserves the outer `GpuSurface` state machine while a testable coordinator owns generation readiness, resize, delayed fallback, and teardown.
 
-**Tech Stack:** C++23, Vulkan 1.3, CMake 4.4, Catch2, Java 25 FFM, Gradle 9.6.1, JUnit 5, fabric-loom 1.17, Fabric Loader 0.19.3, Fabric API 0.153.0+26.2, Mixin, Minecraft 26.2.
+**Legacy-path boundary:** The binding promotion and clear-submit API already exist.
+The fixed coordinator's allocation-free Java frame path does not prohibit Core's
+per-frame `Prepare -> Freeze -> graph analysis -> resource resolution -> BuildTasks`
+or worker recording. Native clear submission itself records a clear for each acquired
+frame. No step here adds world rendering, Material management, task submission, or a
+`FrameResourceView` argument. Future dynamic execution uses separately defined APIs
+and hands `GraphOutput` to presentation without changing Version 1 layouts.
+
+**Original milestone toolchain:** C++23, Vulkan 1.3, CMake 4.4, Catch2, Java 25 FFM, Gradle 9.6.1, JUnit 5, fabric-loom 1.17, Fabric Loader 0.19.3, Fabric API 0.153.0+26.2, Mixin, Minecraft 26.2. Use current build files and platform setup documentation for a new run; the Windows paths below are historical invocation examples.
 
 ---
 
@@ -22,10 +39,10 @@
 
 **Core binding**
 
-- Move five host-neutral classes from `Core/src/demo/java/barrieww/core/interoperability/` to `Core/src/main/java/barrieww/core/interoperability/`.
-- Move two binding tests from `Core/src/demoTest/java/barrieww/core/interoperability/` to `Core/src/test/java/barrieww/core/interoperability/`.
+- Completed: host-neutral presentation classes now live in `Core/src/main/java/barrieww/core/interoperability/`.
+- Current unit/binding tests live in `Core/src/test/java/barrieww/core/interoperability/`; the Vulkan presentation integration test remains in `Core/src/demoTest/java/barrieww/core/interoperability/`.
 - Modify `Core/src/main/java/barrieww/core/interoperability/NativePresentationRuntime.java`: resolve the new symbol once and provide reusable status-only frame storage.
-- Modify `Core/build.gradle.kts`: keep visible-demo tests separate while running presentation FFM integration from the main test source set.
+- Verify `Core/build.gradle.kts`: `nativeIntegrationTest` runs tagged backend-neutral `src/test` tests; `demoTest` runs Vulkan presentation integration from `src/demoTest` with the real library.
 
 **Mod build and loading**
 
@@ -39,8 +56,9 @@
 
 - Create `Mod/src/main/java/barrieww/mod/VulkanDeviceCapabilityState.java`: one-device capability result.
 - Create `Mod/src/main/java/barrieww/mod/mixin/VulkanBackendMixin.java`: `vkCreateDevice`-time BDA feature augmentation.
+- Current split: `Mod/src/main/java/barrieww/mod/VulkanDeviceFeatureNegotiation.java` implements negotiation policy; `Mod/src/main/java/barrieww/mod/mixin/VulkanBackendMixin.java` publishes the resulting capability at the outer `createDevice` RETURN hook; `VulkanDeviceMixin` clears it at device close.
 - Create `Mod/src/main/java/barrieww/mod/mixin/GpuDeviceAccessor.java`: lazy backend accessor.
-- Create `Mod/src/main/java/barrieww/mod/MinecraftPresentationGenerationInputs.java`: validate and flatten borrowed handles.
+- Current split: `Mod/src/main/java/barrieww/mod/MinecraftVulkanBootstrapHandles.java` extracts borrowed handles; `Mod/src/main/java/barrieww/mod/PresentationBootstrapHandlesValidation.java` validates scalar inputs; `Mod/src/main/java/barrieww/mod/MinecraftClearTakeoverReadiness.java` checks the host texture without importing it.
 - Create `Mod/src/test/java/barrieww/mod/VulkanDeviceCapabilityStateTests.java`: capability state tests.
 
 **Mod takeover policy and hooks**
@@ -60,6 +78,11 @@
 - Modify `vibe-docs/adr/ADR-0006-NativeOwnedMinecraftPresentation.md`: close D2 with verified backend-layer hooks and preserved wrapper state.
 
 ### Task 1: Split Native Clear Submission and Extend the Version 1 Boundary
+
+**Legacy-path contract:** This is the existing fixed clear-submit operation. Keep its
+non-critical FFM classification and per-acquired-frame recording. Do not add dynamic
+world tasks or resource bindings to this Version 1 symbol, and do not require global
+prerecording as a condition of using it.
 
 **Files:**
 - Modify: `Native/tests/NativePresentationRuntimeBoundaryTests.cpp`
@@ -223,8 +246,9 @@ cmake --build Native/build --target BarriEwwNativeTests --config Release
 & "Native/build/tests/Release/BarriEwwNativeTests.exe"
 ```
 
-Expected: all presentation tests pass; the full suite reports at least the existing
-61 test cases and 3064 assertions plus the new assertions.
+Expected: all current presentation and full-suite tests pass. The original 61 cases
+and 3064 assertions were a historical baseline; record fresh totals rather than
+treating those numbers as the current suite size.
 
 - [ ] **Step 6: Commit the Native additive interface**
 
@@ -252,16 +276,16 @@ feature/presentation-clear-submission
 ### Task 2: Promote and Extend the Core Presentation Binding
 
 **Files:**
-- Move: `Core/src/demo/java/barrieww/core/interoperability/*.java` listed in the file map
-- Move: `Core/src/demoTest/java/barrieww/core/interoperability/*.java` listed in the file map
+- Verify completed promotion: `Core/src/main/java/barrieww/core/interoperability/`
 - Modify: `Core/src/main/java/barrieww/core/interoperability/NativePresentationRuntime.java`
 - Modify: `Core/src/test/java/barrieww/core/interoperability/PresentationRuntimeBindingTests.java`
-- Modify: `Core/src/test/java/barrieww/core/interoperability/NativePresentationRuntimeIntegrationTests.java`
+- Modify: `Core/src/demoTest/java/barrieww/core/interoperability/NativePresentationRuntimeIntegrationTests.java`
 - Modify: `Core/build.gradle.kts`
 
-- [ ] **Step 1: Move the host-neutral types and tests without changing packages**
+- [ ] **Step 1: Verify the completed host-neutral promotion without changing packages**
 
-Use `apply_patch` move operations for these exact files:
+The following production files now belong to `main`; the binding test belongs to
+`test`. Preserve those locations when maintaining the completed increment:
 
 ```text
 NativePresentationRuntime.java
@@ -270,11 +294,12 @@ PresentationBeginFrame.java
 PresentationBootstrapHandles.java
 PresentationClearFrame.java
 PresentationRuntimeBindingTests.java
-NativePresentationRuntimeIntegrationTests.java
 ```
 
 Do not move `VisibleClearDemo.java`; it remains in the `demo` source set and compiles
-against Core main output.
+against Core main output. `NativePresentationRuntimeIntegrationTests.java` remains
+in `demoTest` because it resolves the Vulkan presentation symbols. Do not move it
+into the backend-neutral integration suite, whose Native library may omit Vulkan.
 
 - [ ] **Step 2: Add failing Core assertions for the new binding surface**
 
@@ -367,11 +392,12 @@ public PresentationFrameStatus submitAndPresentClearFrame(
 Keep every FFM method's first documentation line as `@note ThreadSafety` and include
 `@warning MemoryOwnership`. Preserve `presentClearFrame` behavior and demo metrics.
 
-- [ ] **Step 5: Wire main-source integration testing**
+- [ ] **Step 5: Preserve the two integration-test responsibilities**
 
-Change `nativeIntegrationTest` to continue using `sourceSets.test` and move the tagged
-test there. Keep `demoTest` only for demo-specific classes. No task may silently skip
-when `barriewwNativeLibraryPath` is supplied.
+`nativeIntegrationTest` uses `sourceSets.test` and selects `nativeIntegration` tags.
+`demoTest` includes the real presentation FFM tests and requires a Vulkan-enabled
+Native library. Both tasks validate `barriewwNativeLibraryPath`; neither silently
+skips required tests. Backend-disabled CI runs only the backend-neutral suite.
 
 - [ ] **Step 6: Run Core unit and real FFM tests**
 
@@ -399,7 +425,7 @@ feature/core-presentation-binding
 相关文件:
   - Core/src/main/java/barrieww/core/interoperability/NativePresentationRuntime.java — 提供可复用 frame storage 与新调用
   - Core/src/main/java/barrieww/core/interoperability/PresentationBootstrapHandles.java — 提升到主产物
-  - Core/src/test/java/barrieww/core/interoperability/NativePresentationRuntimeIntegrationTests.java — 验证真实新 symbol
+  - Core/src/demoTest/java/barrieww/core/interoperability/NativePresentationRuntimeIntegrationTests.java — 验证真实 presentation symbol
   - Core/build.gradle.kts — 调整 source set 测试归属
 改动思路:
   - 让 Mod 只消费 Core API，并保持 symbol lookup 与 status mapping 在 Core
@@ -532,7 +558,7 @@ feature/mod-skeleton
 ### Task 4: Negotiate BDA and Extract Borrowed Vulkan Handles
 
 **Files:**
-- Create: capability state, backend mixin, accessor, and generation-input files from the file map
+- Maintain: capability state, negotiation helper, backend/device mixins, accessor, borrowed-handle validation, and clear-readiness files from the current file map
 - Modify: `Mod/src/main/resources/barrieww.mixins.json`
 - Test: `Mod/src/test/java/barrieww/mod/VulkanDeviceCapabilityStateTests.java`
 
@@ -566,8 +592,10 @@ the verified MC 26.2 `createDevice` descriptor:
 2. copy the incoming `Set<VulkanFeature>`;
 3. add the feature only when supported;
 4. replace argument 2 with the copied set;
-5. record the result after the logical `VkDevice` is available at the existing
-   `createVma` injection seam.
+5. publish the result after the logical `VkDevice` is available through
+   the outer `VulkanBackendMixin.createDevice` RETURN hook. `VulkanDeviceMixin` only clears the matching capability at device close. The implemented split delegates feature policy to
+   `VulkanDeviceFeatureNegotiation`; do not add the obsolete planned `createVma`
+   seam to duplicate capability publication.
 
 Dynamic rendering must only be verified in the incoming feature set because Minecraft
 already requires it. Do not add a second runtime mode.
@@ -581,21 +609,28 @@ already requires it. Do not add a second runtime mode.
 GpuDeviceBackend barrieww$getBackend();
 ```
 
-`MinecraftPresentationGenerationInputs.create` returns `Optional.empty()` unless the
+`MinecraftVulkanBootstrapHandles.extractBorrowedHandles` returns `Optional.empty()` unless the
 RenderSystem backend is the same `VulkanDevice` owned by the surface, the capability
 state matches its logical device address, graphics/present queue addresses and family
-indices are identical, all handles are nonzero, and the main target color texture:
+indices are identical, and all handles are nonzero. Scalar validation is delegated
+to `PresentationBootstrapHandlesValidation`. Separately,
+`MinecraftClearTakeoverReadiness` checks the main target color texture, including:
 
 ```java
 texture.getFormat().hasColorAspect()
-        && texture.getWidth(0) == framebufferWidth
-        && texture.getHeight(0) == framebufferHeight
+        && texture.getWidth(0) > 0
+        && texture.getHeight(0) > 0
         && (texture.usage() & GpuTexture.USAGE_COPY_SRC) != 0
         && (texture.usage() & GpuTexture.USAGE_TEXTURE_BINDING) != 0
 ```
 
+Also require a live full view of that texture, positive view dimensions, one layer,
+one mip, and base mip zero. D9.1 does not sample the host texture: its readiness must
+not compare the old target extent with the pending configure extent, because MC
+resizes the main target later. D9.2 adds exact extent matching after complete resize.
 On success return primitive handles in `PresentationBootstrapHandles` and no retained
-Minecraft object.
+Minecraft object. There is no implemented `MinecraftPresentationGenerationInputs`
+class; the responsibilities above replaced that original planned aggregate.
 
 - [ ] **Step 5: Build tests and launch the non-destructive probe**
 
@@ -615,7 +650,9 @@ feature/mod-vulkan-bootstrap
 相关文件:
   - Mod/src/main/java/barrieww/mod/mixin/VulkanBackendMixin.java — 注入 capability negotiation
   - Mod/src/main/java/barrieww/mod/mixin/GpuDeviceAccessor.java — 访问 active backend
-  - Mod/src/main/java/barrieww/mod/MinecraftPresentationGenerationInputs.java — 校验并扁平化 handles
+  - Mod/src/main/java/barrieww/mod/MinecraftVulkanBootstrapHandles.java — 扁平化借用 handles
+  - Mod/src/main/java/barrieww/mod/MinecraftClearTakeoverReadiness.java — 独立校验 clear 路径的 host readiness
+  - Mod/src/main/java/barrieww/mod/mixin/VulkanDeviceMixin.java — device close 时清理匹配的 capability
   - Mod/src/main/java/barrieww/mod/VulkanDeviceCapabilityState.java — 记录匹配 logical device 的结果
 改动思路:
   - 在 vkCreateDevice 唯一窗口追加 feature，之后只借用已创建对象
@@ -651,13 +688,15 @@ public interface PresentationRuntime extends AutoCloseable {
 Write independent tests proving:
 
 - unready inputs return `false` and never call the factory;
-- ready initial configure returns `true` and creates exactly once;
-- ready resize closes the old runtime before creating the replacement;
-- replacement creation failure returns `false` so vanilla configure continues;
+- ready initial configure creates once, primes a clear frame, then returns `true`;
+- ready resize safely retires the old runtime before creating and priming the replacement;
+- replacement creation or priming failure returns `false` only after safe candidate retirement;
 - successful acquire followed by present calls begin before clear submit;
 - blit interception is permitted only while taken over;
 - recreate/suboptimal status requests reconfiguration;
 - checked frame failure permanently disables takeover for the next configure;
+- the failed generation remains intercepted and retains its runtime until retirement;
+- failed retirement preserves terminal interception and never creates a second swapchain;
 - close is idempotent and closes Native exactly once.
 
 - [ ] **Step 2: Run focused tests and verify RED**
@@ -677,17 +716,26 @@ private static final int s_framesInFlightCount = 2;
 
 private final PresentationRuntimeFactory m_runtimeFactory;
 private PresentationRuntime m_runtime;
+private boolean m_isTakenOver;
 private boolean m_isFrameOpen;
 private boolean m_requiresReconfiguration;
-private boolean m_isPermanentlyDisabled;
+private boolean m_isTakeoverPermanentlyDisabled;
+private boolean m_isGenerationFatal;
+private boolean m_isTerminallyIntercepting;
+private NativePresentationRuntimeException m_primaryFrameFailure;
 ```
 
-`configure` closes the old runtime first, rejects any false readiness bit or permanent
-disable, creates the replacement, and only then returns `true`. `beginFrame` and
-`present` catch checked Core exceptions, close runtime, set reconfiguration plus
-permanent disable, and never throw through the Minecraft backend hook. `present`
-submits only when begin returned `SUCCESS` or `SUBOPTIMAL`. All successful methods are
-allocation-free and silent.
+The excerpt shows lifecycle flags; the implemented coordinator also stores its
+logger and configured extent. `configure` safely retires the old runtime first,
+rejects unready inputs or permanent disable, then creates and primes the replacement
+before committing takeover. An uncertain close returns interception rather than
+allowing vanilla configure. `beginFrame` and `presentFrame` contain checked Core
+failures, mark the generation fatal, request reconfiguration, and retain runtime
+state until the next safe retirement. They do not close immediately or enter vanilla
+in that generation. `presentFrame` submits only after `SUCCESS` or `SUBOPTIMAL` begin.
+Successful steady-state coordinator methods are allocation-free and silent; candidate
+creation and failure handling are slow paths. These rules do not constrain world
+graph preparation or worker command recording.
 
 - [ ] **Step 4: Implement the Core adapter and production factory**
 
@@ -746,29 +794,40 @@ feature/presentation-takeover-coordinator
 
 - [ ] **Step 1: Add exact backend-only Mixin hooks**
 
-Shadow the final `VulkanDevice device`, final `long surface`, and mutable
-`swapchainSuboptimal`. Create one coordinator at constructor TAIL. Implement:
+Shadow Minecraft's final `device`, final `surface`, and mutable `swapchainSuboptimal`
+using the implemented aliases `m_device`, `m_surface`, and `m_swapchainSuboptimal`.
+Create a coordinator at constructor TAIL only when Native extraction succeeded.
+The following abbreviated hook bodies preserve the required policy:
 
 ```java
 @Inject(method = "configure", at = @At("HEAD"), cancellable = true)
 private void barrieww$configure(GpuSurface.Configuration configuration,
                                 CallbackInfo callbackInformation) {
-    Optional<PresentationGenerationInputs> generationInputs =
-            MinecraftPresentationGenerationInputs.create(
-                    this.device, this.surface, configuration.width(),
-                    configuration.height());
-    if (generationInputs.isPresent()
-            && this.barrieww$m_presentationTakeoverCoordinator.configure(
-                    generationInputs.get())) {
+    PresentationTakeoverCoordinator coordinator =
+            this.barrieww$m_presentationTakeoverCoordinator;
+    if (coordinator == null) {
+        return;
+    }
+    Optional<PresentationBootstrapHandles> bootstrapHandles =
+            MinecraftVulkanBootstrapHandles.extractBorrowedHandles(
+                    this.m_device, this.m_surface);
+    PresentationGenerationInputs generationInputs = new PresentationGenerationInputs(
+            bootstrapHandles.orElse(null), configuration.width(),
+            configuration.height(), true,
+            MinecraftClearTakeoverReadiness.isMinecraftColorTextureReady());
+    boolean shouldCancel = coordinator.configure(generationInputs);
+    this.m_swapchainSuboptimal = coordinator.requiresReconfiguration();
+    if (shouldCancel) {
         callbackInformation.cancel();
     }
 }
 
 @Inject(method = "acquireNextTexture", at = @At("HEAD"), cancellable = true)
 private void barrieww$acquireNextTexture(CallbackInfo callbackInformation) {
-    if (this.barrieww$m_presentationTakeoverCoordinator.isTakenOver()) {
+    if (this.barrieww$m_presentationTakeoverCoordinator != null
+            && this.barrieww$m_presentationTakeoverCoordinator.isTakenOver()) {
         this.barrieww$m_presentationTakeoverCoordinator.beginFrame();
-        this.swapchainSuboptimal =
+        this.m_swapchainSuboptimal =
                 this.barrieww$m_presentationTakeoverCoordinator
                         .requiresReconfiguration();
         callbackInformation.cancel();
@@ -779,16 +838,18 @@ private void barrieww$acquireNextTexture(CallbackInfo callbackInformation) {
 private void barrieww$blitFromTexture(CommandEncoderBackend commandEncoder,
                                       GpuTextureView textureView,
                                       CallbackInfo callbackInformation) {
-    if (this.barrieww$m_presentationTakeoverCoordinator.isTakenOver()) {
+    if (this.barrieww$m_presentationTakeoverCoordinator != null
+            && this.barrieww$m_presentationTakeoverCoordinator.isTakenOver()) {
         callbackInformation.cancel();
     }
 }
 
 @Inject(method = "present", at = @At("HEAD"), cancellable = true)
 private void barrieww$present(CallbackInfo callbackInformation) {
-    if (this.barrieww$m_presentationTakeoverCoordinator.isTakenOver()) {
+    if (this.barrieww$m_presentationTakeoverCoordinator != null
+            && this.barrieww$m_presentationTakeoverCoordinator.isTakenOver()) {
         this.barrieww$m_presentationTakeoverCoordinator.presentFrame();
-        this.swapchainSuboptimal =
+        this.m_swapchainSuboptimal =
                 this.barrieww$m_presentationTakeoverCoordinator
                         .requiresReconfiguration();
         callbackInformation.cancel();
@@ -796,8 +857,14 @@ private void barrieww$present(CallbackInfo callbackInformation) {
 }
 ```
 
-At `close` HEAD, close the coordinator without cancelling vanilla. Do not inject into
-`GpuSurface`, `Minecraft.renderFrame`, or `VulkanCommandEncoder`.
+Always pass explicitly unready inputs to an existing coordinator on configure so it
+can retire the previous generation; an empty extraction result must not bypass that
+lifecycle. At the existing non-cancellable `close` HEAD, detach the coordinator and
+attempt close once before vanilla surface teardown. The current hook logs a checked
+close failure and continues teardown; this final-shutdown behavior must not be
+reported as successful GPU retirement. Future dynamic-resource integration needs an
+explicit failure contract here. Do not inject this increment into `GpuSurface`,
+`Minecraft.renderFrame`, or `VulkanCommandEncoder`.
 
 - [ ] **Step 2: Pass exact artifacts from both root scripts**
 
@@ -822,7 +889,8 @@ Change D2 from open implementation detail to decided implementation detail. Reco
 3. outer `GpuSurface.blitFromTexture` sets `hasBlittedTexture`, satisfying its own
    `present` precondition;
 4. both `Minecraft.renderFrame` `isAcquired()` checks therefore remain true;
-5. configure is cancelled only after replacement Native generation creation succeeds.
+5. configure commits takeover only after replacement creation and priming succeed;
+   terminal interception also cancels configure when retirement ownership is uncertain.
 
 Do not alter D7 or add D9 steps 2-4.
 
@@ -833,7 +901,7 @@ Run:
 ```powershell
 cmake --build Native/build --target BarriEwwNativeTests --config Release
 & "Native/build/tests/Release/BarriEwwNativeTests.exe"
-& "Core/gradlew.bat" -p Core clean test nativeIntegrationTest `
+& "Core/gradlew.bat" -p Core clean test nativeIntegrationTest demoTest `
   -PbarriewwNativeLibraryPath="D:/Repositories/ComputerGraphics/Barri-Eww/Native/build/ffm/BarriEwwNativeFfm.dll" `
   --no-daemon
 & "Mod/gradlew.bat" -p Mod clean test jacocoTestCoverageVerification remapJar `
@@ -842,8 +910,9 @@ cmake --build Native/build --target BarriEwwNativeTests --config Release
   --no-daemon
 ```
 
-Expected: Native reports at least 61 cases/3064 assertions plus new cases; Core and
-Mod report no failed tests; Mod coverage is at least 90%; remapped jar succeeds.
+Expected: all current Native, Core, and Mod tests pass; record fresh totals. Mod
+coverage is at least 90%; remapped jar succeeds. `demoTest` requires a Vulkan-enabled
+library and is not part of a backend-disabled run.
 
 - [ ] **Step 5: Run the visible D9 step 1 acceptance**
 
@@ -891,15 +960,19 @@ feature/mod-presentation-takeover
 
 - [ ] **Step 1: Verify repository state and commit boundaries**
 
-Run `git status --short --branch`, `git diff dev...HEAD --check`, and
-`git log --oneline dev..HEAD`. Expected: only intended files changed, no whitespace
-errors, and design plus six focused implementation commits are present.
+Inspect the current working tree, the actual integration-base diff, and commit
+history. Expected: only intended files changed and no whitespace errors. The six
+commit templates above describe the original milestone, not a requirement to
+recreate six commits or use an obsolete branch for maintenance.
 
 - [ ] **Step 2: Run the owner-requested exact regression commands once more**
 
-Run the exact Release Native build/executable and `Core/gradlew test` commands from
-the handoff, then Mod `test remapJar`. Record the exact Native case/assertion totals
-and Java/Mod test totals from fresh output.
+For implementation changes, run required current regression commands and record
+Native case/assertion totals and Java/Mod totals from fresh output. Reuse successful
+results from the same unchanged revision instead of repeating suites solely because
+this historical checklist says “once more.” A documentation-only correction checks
+document links, scope consistency, and whitespace and does not claim new runtime
+acceptance.
 
 - [ ] **Step 3: Prepare the report without pushing or merging**
 
@@ -908,7 +981,15 @@ Report:
 - what changed and why for each increment;
 - Native case/assertion totals and Core/Mod test totals;
 - visible pure-color, resize, alt-tab, and clean-exit observations;
-- branch `feature/mod-skeleton-presentation-takeover`;
+- actual branch (the original milestone used `feature/mod-skeleton-presentation-takeover`);
 - every commit hash in order.
 
-Do not push, merge, or open an MR without a new explicit owner instruction.
+Use the owner's current publication authorization and repository workflow.
+
+**Architecture compatibility acceptance:** Confirm that this increment still owns
+only the clear presentation tail; Version 1 ABI blocks remain unchanged; Native
+clear recording remains legal; no validation imposes whole-graph prerecording or
+forbids per-frame resource/task preparation. Presentation retirement waits for GPU
+completion, independently of a future world frame's CPU task completion. Dynamic
+world execution and `GraphOutput` composition require separate implementation and
+acceptance; the clear-color demonstration is not evidence that they exist.

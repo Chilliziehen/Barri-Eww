@@ -29,12 +29,14 @@
 
 ## §2.3 自定义规约 (※本项目强制※)
 
-因项目涉及 C++/Vulkan 多线程指令录制与调度、Java/C++ 的 JIT 编译，
+因项目涉及动态帧准备、C++/Vulkan 多线程录制/提交、资源映射与可选 JIT 特化，
 以下两条自定义标签为**强制**：
 
 ### `@note ThreadSafety` —— 线程安全显式说明 (**必须在注释首行标出**)
 
 - 说明该 Panama 调用的 C++ 库/函数**是否支持并发**、在何种约束下并发安全。
+- helper、Drawer、registry 与任务接口还须说明允许阶段、是否可跨帧并发、读取的快照和
+  可变状态归属。线程安全不能仅由“按 lane 分区”推断，还需覆盖 command/descriptor pool。
 - **位置要求：该说明必须是文档注释的首行内容** (紧随功能描述之前或作为首个标签，
   确保调用者第一眼即可见)。
 
@@ -43,6 +45,8 @@
 - 明确 C++ 返回的指针 / Java 传入的 `MemorySegment` **由谁负责释放**，
   以及 `Arena` 的生命周期由谁管理。
 - 凡跨 Java↔Native 边界传递内存的函数，此标签**必填**。
+- 异步录制/提交接口必须说明借用持续到调用返回、CPU 消费完成还是 GPU 完成；资源解析
+  接口应区分逻辑 handle、借用 View、物理版本与使用租约。dirty 清除不是释放条件。
 
 ---
 
@@ -58,17 +62,18 @@
 
 ```cpp
 /**
- * @note ThreadSafety: Concurrency-safe. A single CommandRecorder instance may be
- *       called concurrently by multiple recording threads; state is lane-partitioned
- *       with no shared mutable data. No cross-instance synchronization is required.
+ * @note ThreadSafety: Concurrent calls require distinct command buffers and recording
+ *       contexts. Callers provide exclusive access to each command buffer and satisfy
+ *       the external synchronization requirements of its command pool.
  * @brief Records one prebuilt draw primitive into the command buffer of a given lane.
  *        Edge case: when vertexCount is 0 this is a no-op and returns true.
- * @param commandBuffer Target command buffer handle (caller guarantees recording state)
- * @param vertexCount   Number of vertices, range [0, UINT32_MAX]
- * @param firstVertex   Offset of the first vertex
+ * @param VkCommandBuffer commandBuffer Target handle in recording state
+ * @param uint32_t vertexCount Number of vertices, range [0, UINT32_MAX]
+ * @param uint32_t firstVertex Offset of the first vertex
  * @return bool True on successful recording; false when the handle is invalid.
  * @warning MemoryOwnership: Ownership of commandBuffer stays with the caller; this
- *          function neither releases it nor extends its lifetime.
+ *          function neither releases it nor extends its lifetime. The caller keeps
+ *          the command buffer and referenced resources alive until their GPU uses end.
  */
 bool recordDrawCommand(VkCommandBuffer commandBuffer,
                        uint32_t vertexCount,

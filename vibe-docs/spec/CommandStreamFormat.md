@@ -1,8 +1,12 @@
 # §9 BECS 命令流格式
 
 > 本文是 BECS（Barri-Eww Command Stream）模块容器、typed handle tables 与跨语言 ABI
-> 的规范性定义。它落实 ADR-0002 的 D1/D2/D5/D6；opcode catalog 与总体执行模型仍以
-> `vibe-docs/adr/ADR-0002-CommandStreamFormat.md` 和 ADR-0003 为架构依据。
+> 的规范性定义。它落实 ADR-0002 的编码与版本决策；总体执行模型以
+> [ADR-0007](../adr/ADR-0007-DynamicFramePlanningAndUnifiedResources.md) 为准。
+> 本次架构修订不改变任何已发布字段、offset、opcode、section type 或 ABI version。
+> “已固化格式/契约”不等于“所有消费者已实现”。现有表校验/物理化/录制组件与完整
+> loaded module owner FFM、GraphOutput 呈现交接、host-image 合成的实现状态分别判断，
+> 详见 [FFM 规约 §6.7](FfmBinding.md) 与 [迁移清单](../arch/MigrationAndValidation.md)。
 
 ---
 
@@ -13,18 +17,45 @@
   `u32` slot 间接引用。
 - 每张 handle table 都是独立模块 section；不同资源类型不得复用或扩展另一个表的 entry
   layout。
-- Java writer 在 bake path 对能独立判断的 authoring errors fail-fast；Native validator
-  在 load path 验证完整的单表结构；依赖两张表或具体 backend 的规则在 materialization
-  时验证。
-- Native materialization 成功后必须把资源保存为 dense slot-indexed native array。回放热
-  路径不得重新解析 BECS、创建资源、进行 hash lookup 或 lazy materialization。
+- Java writer 在生成阶段对能独立判断的 authoring errors fail-fast；Native validator 在
+  交付/load 阶段验证完整单表结构，跨表或 backend 规则在物理化时验证。load 在本文表示
+  装载/物理化阶段，不宣称完整 module owner FFM 已存在；动态批次必须先建立对应的
+  版本化交付契约，已经发布接口的生命周期不变。
+- Native materialization 成功后把资源保存为 dense slot-indexed native array。录制路径可以
+  顺序消费已验证 BECS opcode；不得重复解析模块目录/资源描述、创建资源或 lazy materialization。
+  资源查找与分配在进入该批录制前完成，录制只读取冻结槽表。
+
+### §9.1.1 动态命令与验证范围
+
+- BECS 是批量命令运输格式，允许用于静态缓存段或每帧生成的段，不要求整图预录制。
+- 一次校验只覆盖那一份不可变字节和经检查的绑定兼容性。修改命令、槽表或绑定 generation
+  后必须重新做受影响的检查，不能以 `graphHash` 相同为理由沿用旧验证结论。
+- 本文其余 load-time 描述表示 v0.1 规格的装载/物理化阶段；动态后端需要先明确如何取得
+  同等已验证输入、稳定 owner 与退休时机，不能跳过校验直接让 Worker 读取可变流。
+- 本文“materialization/材质化”表示命令模块与资源表物理化，不等同于 BERenderMaterial
+  资产加载。Material 的组合表示和引用需先解析为受支持的资源/绑定；现行 v0.1 不因此
+  自动获得完整材质、descriptor、纹理数组或 Ray-Tracing 编码。
+
+### §9.1.2 图身份、槽位与执行代际
+
+- `graphHash` 保持为规范化图定义的稳定哈希，与 §8 生成类命名同源；同一模块内各 lane
+  必须与模块头一致。它不是模块字节的内容哈希，也不是 FramePlan、材质、物理 backing
+  或绑定的版本。同一图定义可以在不同帧生成不同资源表、barrier、attachment 和命令内容。
+- typed slot 是**本次不可变模块及其绑定 owner 内**的局部索引，不是全局逻辑资源句柄。
+  编码层将 FrameResourceView 中允许的逻辑资源映射到槽表；不得把逻辑 handle 的整数值
+  直接当作槽位，也不得跨 owner 使用数值碰巧相同的槽位。
+- 编译器/扩展版本、完整命令内容、资源描述及绑定代际的兼容性单独验证。图哈希相同不
+  证明缓存可用，物理 backing 变化也不要求把 graphHash 改成资源版本。目标动态交付所需
+  execution/owner/generation/completion 信息由后续版本化边界明确承载，不占用旧 reserved 字段。
+- 模块目录、表、lane 字节与已解析引用在一次交付/录制期间保持一致且不可变。旧模块仍被
+  消费或其命令仍在途时，新帧构造新的交付版本，不能原位改写旧 owner 的槽表或绑定。
 
 ---
 
 ## §9.2 ImageViewHandleTable v0.1
 
 `ImageViewHandleTable` 的 section type 为 `0x0004`。它描述从一个
-`ImageHandleTable` source slot 派生的静态 image view；它不携带 `VkImageView` 或其他
+`ImageHandleTable` source slot 派生、在本次模块交付内固定的 image view；它不携带 `VkImageView` 或其他
 backend handle。
 
 ### §9.2.1 Table layout
@@ -64,7 +95,14 @@ part of the stable v0.1 ABI.
   exactly one in v0.1. v0.1 has no array/cube view kind and must not infer an array
   view type from a layer count.
 
-### §9.2.3 Native load-time materialization
+### §9.2.3 Native materialization（v0.1 装载/物理化阶段）
+
+The v0.1 materialization contract prepares validated resource tables before recording;
+the existing native table materializers implement this part of the pipeline. This does
+not claim that a complete loaded-module-owner FFM API exists, or require all future
+frame resources to be created at application startup. Dynamic deliveries must provide
+the same validated, immutable inputs and explicit ownership through a separately
+specified boundary.
 
 A backend materializer receives only a validated ImageViewHandleTable view and a
 materialized source image table. Before creating a native view it must validate:
@@ -79,22 +117,29 @@ materialized source image table. Before creating a native view it must validate:
 For Vulkan, the materializer maps a validated entry to explicit
 `VkImageViewCreateInfo` fields, creates a `VkImageView` on the load path and owns it
 through RAII. It must destroy every view before destruction of the source
-`VulkanImageTable`. An unbound imported source image is a stable materialization error;
-this version does not define imported-image host binding.
+`VulkanImageTable`. An unbound imported source image is a stable materialization error.
+The view table itself carries no imported-image binding record; that binding contract
+is defined separately in §9.15. A view of a borrowed image must retire before the
+external owner destroys that image; the view owner does not acquire image ownership.
 
 ### §9.2.4 v0.1 exclusions
 
 The following are deliberately not part of this version: format reinterpretation,
-component swizzle, array/cube views, `VK_REMAINING_*` sentinels, graphics command
-consumers, rendering/descriptor templates and imported-image host binding. Additions
-must preserve existing field values and follow the command-stream minor-version policy.
+component swizzle, array/cube views and `VK_REMAINING_*` sentinels. The view table does
+not itself encode graphics consumers, rendering/descriptor templates or host binding.
+Rendering consumers and imported binding have separate contracts in §9.10, §9.14 and
+§9.15; reserved descriptor facilities are not made implemented by this separation.
+Further additions must preserve existing field values and follow the command-stream
+minor-version policy.
 
 ---
 
 ## §9.3 Lane stream 与命令头
 
-A lane stream is the flat, straight-line command tape a compiler emits for one
-recording lane (ADR-0002 D3). The version pair is shared across the whole format family
+A lane stream is the flat, straight-line command tape a compiler or task encoder emits
+for one recording lane (ADR-0002 D3). Lane membership is fixed within a delivered module;
+the format does not require the same lane count or command sequence across all frames.
+The version pair is shared across the whole format family
 (`versionMajor = 0`, `versionMinor = 1` in v0.1).
 
 ```text
@@ -122,7 +167,7 @@ The stream carries no handles — commands reference resources by slot (§9.11).
 
 ## §9.4 Module container (BECM)
 
-A module is the bake artifact handed to the native side once per graph: a header, a
+A module is an immutable delivery unit (including existing bake artifacts): a header, a
 section directory, then the section byte ranges (ADR-0002 D2). Handle/barrier/template
 tables and per-lane streams are all sections.
 
@@ -203,8 +248,14 @@ Rules: assigned kind/format; sample count in `{1,2,4,8}`; all extents and counts
 positive; a 3D image (`imageKindValue == 3`) has exactly one array layer; usage mask
 assigned; a CREATED entry has a non-empty usage mask. Descriptive fields are valid for
 both shapes so the host can verify a bound imported image against them. CREATED images
-are device-local, optimally tiled, initial layout Undefined — the compile-time barrier
+are device-local, optimally tiled, initial layout Undefined — the applicable frame-plan barrier
 pass owns the first transition.
+
+The initial-layout rule describes a newly created image, not every later use of a cached
+or pooled backing. A reused physical image must enter the current execution with its
+actual tracked state and an explicit preserve/discard policy. Reusing a slot number or
+matching description does not initialize its contents or prove that an old barrier batch
+is valid for the new execution.
 
 ---
 
@@ -252,8 +303,12 @@ GraphicsPipelineTable (§9.14).
 
 ## §9.9 BarrierBatchTable v0.1
 
-Section type `0x0010`. The compile-time barrier pass emits one batch per
-ExecuteBarrierBatch site. Header `{batchCount u32, reservedFlags u32}`, `batchCount`
+Section type `0x0010`. The synchronization planner emits one batch per
+ExecuteBarrierBatch site before that delivery is recorded. For dynamic execution, the
+planner uses the frozen accesses and current resource/queue state; stable batches may
+be cached only when all relevant entry-state and binding conditions still hold. Graph
+compilation does not require these values to be fixed once at bake/load time.
+Header `{batchCount u32, reservedFlags u32}`, `batchCount`
 24-byte directory records, then the barrier record region (global records first, buffer
 records next, image records last per batch). Barrier masks are synchronization2 stage /
 access masks; the v0.1 recorder maps them to legacy `vkCmdPipelineBarrier` and therefore
@@ -303,12 +358,22 @@ carry assigned layouts, a usable aspect mask, and non-zero mip/layer counts (sen
 allowed). Barrier regions may be shared between batches. Buffer/image slot ranges and
 bind state are record-time checks against the materialized tables.
 
+The table describes resource barriers, not CPU task completion or the complete queue
+submission graph. Cross-queue waits, queue-family ownership handling and external
+readiness must use a supported backend/submission contract; v0.1 records must not be
+silently reinterpreted to carry fields they do not define. A reused logical FramePlan
+still needs current entry-state and cross-frame dependency instantiation before emission.
+
 ---
 
 ## §9.10 RenderingTemplateTable v0.1
 
-Section type `0x0011`. The compile-time output for one BeginRendering site (dynamic
-rendering, no render passes — ADR-0003 / MC 26.2). Header
+Section type `0x0011`. The rendering configuration for one BeginRendering site
+(dynamic rendering, no render-pass object in this format). Attachment selection,
+extent, load/store and clear values are fixed for the delivered template before recording;
+they may be derived from the current frame's RenderingDescription rather than a single
+application-wide bake. This follows ADR-0007's Prepare/plan/resolve/record separation.
+Header
 `{templateCount u32, reservedFlags u32}`, `templateCount` 40-byte directory records,
 then per-template attachment regions (color records first, then one depth record when
 present).
@@ -338,6 +403,11 @@ positive render area and a positive layer count; every attachment record carries
 assigned layout, load op and store op. Attachment regions may be shared between
 templates. Image-view slot existence and format/layout compatibility are record-time
 checks.
+
+Resize or attachment replacement produces a new compatible template/table/binding
+delivery as needed; it does not mutate a template still used by a recorder or cached
+command buffer. Load/store and clear semantics must also agree with the graph's
+initialization and resource-access declarations, including the zero-draw case.
 
 ---
 
@@ -388,7 +458,7 @@ a record-time cross-table check per ADR-0002 D5.
 
 DrawIndirect is the GPU-driven draw: its arguments (one 16-byte VkDrawIndirectCommand
 per draw) live in the referenced buffer and are typically produced by a compute stage
-in the same stream — the CPU prerecords the command without ever knowing the workload
+in the same stream — the CPU records the command without ever knowing the workload
 (ADR-0001). It obeys every Draw recording rule above, and additionally requires the
 Indirect usage bit on the buffer, a 4-aligned `bufferOffset`, and
 `bufferOffset + drawCount * 16` inside the buffer. v0.1 recorders accept only
@@ -400,13 +470,20 @@ gated on the device's multi-draw capability.
 buffer TransferSource, bound image TransferDestination, assigned/compatible layout and
 aspect, nonzero copy extent, valid mip/layer ranges, and a tightly packed texel range
 `bufferByteOffset + width*height*depth*layerCount*texelByteSize` inside the buffer. v0.1
-fixes `bufferRowLength=0` and `bufferImageHeight=0`; the compiler emits barriers before and
-after the copy. Swapchain usage must advertise `VK_IMAGE_USAGE_TRANSFER_DST_BIT`; absence
-is an explicit unsupported-surface failure, never a silent storage-image fallback.
+fixes `bufferRowLength=0` and `bufferImageHeight=0`; the synchronization plan supplies
+required dependencies and transitions around the copy. In the P24 presentation path,
+the destination swapchain usage must advertise `VK_IMAGE_USAGE_TRANSFER_DST_BIT`;
+absence is an explicit unsupported-surface failure, never a silent storage-image fallback.
+That local presentation rule does not make swapchain images ordinary world-graph entries
+or require every CopyBufferToImage destination to be a swapchain image (§9.16).
 
-Payload decoding is the load-time point where slot ranges, bind state, usage bits and
-copy/subresource ranges are validated against the materialized tables (ADR-0002 D5);
-device addresses are resolved and baked at record time. Assigned opcodes that a recorder
+Payload decoding before/at recording is where slot ranges, bind state, usage bits and
+copy/subresource ranges are validated against that delivery's materialized tables
+(ADR-0002 D5). Existing native validation/recording components perform these checks; a new
+dynamic delivery must establish its own validation rather than inherit an older stream's
+result. Device addresses are resolved and captured at record time; commands capturing
+an old address retain its backing or become invalid for new use when that mapping changes.
+Assigned opcodes that a recorder
 does not yet implement fail loudly rather than being skipped. Opcodes present in the
 ADR-0002 catalog but absent above are reserved for later increments.
 
@@ -431,13 +508,24 @@ Rules:
 5. acquire image index 是 runtime selection，不进入 BECS；presentation runtime 可内聚管理其
    swapchain images，但通用 imported entry 必须遵守相同 metadata/ownership 规则。
 
+此处 `swapchainGeneration` 是现有 P22 记录的既定字段与使用契约，不能改作任意资产内容版本或
+全局逻辑资源 generation。通用动态导入若需要独立资源代际/完成令牌，应另行定义边界。旧绑定
+set 不得原位重绑来服务新帧；录制和缓存引用必须与其实际绑定 owner 匹配。该节只给出图像绑定
+机制，不覆盖外部 producer 的 GPU 完成和入口状态交接，消费者还须满足图/提交的同步契约。
+
 ---
 
 ## §9.16 Presentation runtime 与 BECS 边界
 
 Swapchain mode/format/extent/image index、semaphore/fence rotation 与 present result 只在运行期
-可知，属于 ADR-0003 D3 microkernel，不新增每帧 graph/pass 数据。BECS 仍只在 load/recreation
-消费；presentation primary 按 `(frameSlot, swapchainImage)` 预录并 O(1) 选择。
+可知，属于 presentation runtime。世界图目标架构按 ADR-0007 动态生成 FramePlan/任务，
+允许逐批消费 BECS；已批准的呈现设计可按 `(frameSlot, swapchainImage)` 选择局部预录
+primary，但该矩阵尚不是当前 clear 路径的实现。当前 clear 每帧重新录制，通用 submit
+只接收单个 command buffer；多 primary 和 GraphOutput 组合仍待实现。
+
+局部缓存策略不限制世界图命令的生成时机。动态世界图提交必须提供冻结命令序列与 output
+契约，其新增 ABI 另行定义，既不能改变已发布 symbol，也不能把尚未落地的 loaded module
+owner 目标直接写成当前已可调用的能力。
 
 图与 presentation 之间只有**一个交接点**：图产出的 output image（§9.17）。swapchain image 与
 宿主 GUI/UI 纹理**不进入 BECS**，由 presentation 侧独立持有并发出其固定 barrier 集合
@@ -455,6 +543,9 @@ descriptor table 是不必要的（ADR-0006 D4.5）。
 Section type `0x0008`。声明图与 presentation 的交接契约：图每帧槽产出一张 output color image，
 presentation 侧只读它并自行完成后续合成与呈现。Header 16 字节，其后每帧槽一条 8 字节记录；
 精确尺寸 `16 + outputCount * 8`。
+
+本节是已批准的 P27 格式与消费者目标。GraphOutput 查询、loaded owner 的完整交付，以及
+世界图/呈现多 primary 组合尚未完整落地；下列规则不能作为当前 clear runtime 已读取本表的证明。
 
 ```text
 GraphOutputTableHeader (16 bytes):
@@ -474,7 +565,8 @@ Rules:
    不匹配即失败。每帧槽独立 output 是必需的：相邻帧可同时在飞，共用一张 output 会让后一帧的
    图写入与前一帧的合成读取相撞。
 2. 每个 `outputImageSlot` 必须存在于 ImageHandleTable，且为 **created** 条目（非 imported）——
-   output image 由 RDG 分配并拥有（ADR-0006 D3）。
+   output image 由 RDG 逻辑拥有，经统一 GPUResourceManager 分配/解析与退休（ADR-0006 D3）。
+   统一物理管理不改变 v0.1 的 created-entry 要求，也不把 output 的所有权转给 presentation。
 3. 全部 output 的 format/extent/mips/layers/samples 必须一致；presentation 侧按单一套参数建立
    合成资源。
 4. `finalLayoutValue` 为 assigned layout；图的录制必须以该布局收尾，barrier 编译器据此生成尾部
@@ -482,16 +574,28 @@ Rules:
 5. output 必须携带合成实现所需的 usage 位；具体位由 presentation 侧的合成方式决定
    （采样式合成需 Sampled，blit 式合成需 TransferSource），同样在 load 期校验。
 6. `outputImageSlot` 互不相同。
-7. presentation 侧**只读**该 image：不拥有、不销毁、不改其 owned memory。跨提交的可见性由
-   presentation 侧的固定 barrier 集合保证。
+7. presentation 侧**只读**该 image：不拥有、不销毁、不改其 owned memory。同一队列的
+   跨提交可见性由 presentation 固定 barrier 集合保证；来自其他队列的 output 必须先由
+   提交系统建立 semaphore 和必要的 ownership transfer，再进入此交接路径。
 8. 无 GraphOutputTable 的模块是合法的（纯离屏/计算模块），此时该模块不可用于 presentation。
+
+本节的 load、固定 frame-slot 数和 created-entry 规则限定已批准的 P27/Version 1 交接，不等于
+output 的物理对象在整个应用生命期内永久不变。resize、格式改变或 backing 换代时，应建立
+新的兼容模块/资源绑定及依赖其句柄的 presentation 局部命令；旧 owner 和旧命令引用在 CPU
+消费及 GPU 使用完成后退休，不能原位改写仍在途的 output slot。
+
+目标动态路径可以每次交付不同的世界命令，但必须继续交接本次对应的 output、描述、最终状态
+及有效提交关系。具体动态 owner/交接 API 未由此表定义，不能给现有 Version 1 submit symbol
+补入未规定的新语义。`finalLayoutValue` 是该计划的出口要求；只有写入和转换确实成功提交后，
+后续才能按其 producer 依赖接续，不以“录制结束”冒充 GPU 已到达该布局。
 
 ---
 
 ## §9.12 Neutral encodings v0.1
 
-All resource attributes are backend-neutral; each backend maps them at load time (Vulkan
-mappings are the reference). Unassigned values are rejected at load.
+All resource attributes are backend-neutral; each backend validates and maps them when
+preparing that delivery for recording (v0.1 calls this the load/materialization stage;
+Vulkan mappings are the reference). Unassigned values are rejected before consumption.
 
 ```text
 BufferUsage (bit flags):   TransferSource 0x1, TransferDestination 0x2, Vertex 0x4,
@@ -535,9 +639,12 @@ validators agree (§4 staged integration gate).
 
 ## §9.14 GraphicsPipelineTable v0.1
 
-Section type `0x0007`. Fixed graphics pipeline state, fully determined at compile time
-(T0[1]); the load path materializes each record into one `VkGraphicsPipeline` against
-dynamic rendering (`VkPipelineRenderingCreateInfo`, no render passes). Appended after
+Section type `0x0007`. Fixed graphics pipeline state, fully determined for the selected
+pipeline before recording. Static shader/layout inputs are resolved early; current
+attachment formats and material/Pass choices can determine which compatible pipeline
+is requested during frame preparation (T0[1] / ADR-0007). The v0.1 materialization path
+materializes each record into one `VkGraphicsPipeline` against dynamic rendering
+(`VkPipelineRenderingCreateInfo`, no render passes). Appended after
 §9.13 to keep earlier section numbering stable. Header `{pipelineCount u32,
 reservedFlags u32}` then fixed 80-byte records; exact size `8 + pipelineCount * 80`.
 
@@ -581,3 +688,10 @@ channels written, no stencil state, viewport and scissor dynamic (§9.11).
 Blending, multisampling, stencil, tessellation/geometry stages, specialization
 constants, pipeline caches and derivatives, and classic vertex input are all excluded;
 each lands as its own additive extension when a consumer exists.
+
+Here “pipeline caches” refers to facilities not encoded or promised by this v0.1
+graphics-pipeline format. The target architecture may cache compatible Pipeline objects
+as described in [BindingAndPipeline](../arch/BindingAndPipeline.md), but that design does
+not add cache-control fields or unsupported state to this record. Pipeline creation and
+compatibility checks precede the recording inner loop; optional local command caching
+is a separate policy and is not required by this section.

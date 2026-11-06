@@ -1,0 +1,89 @@
+@startuml
+!include ArchitectureTheme.puml
+title 03 · 完整帧时序：从动态需求到 GPU 完成
+hide footbox
+autonumber
+
+participant "帧协调器\nFrameCoordinator" as Frame
+participant "自定义 Helper / Drawer\n场景与资产快照" as Extension
+participant "RenderGraph\n图分析 / FramePlan" as Graph
+participant "GPUResourceManager\n绑定 / 持久资源" as Resources
+participant "TaskScheduler\nCPU Workers" as Workers
+participant "SubmissionCoordinator\nPresentation" as Submit
+participant "GPU 队列\n执行与完成" as GPU
+
+group 当前执行输入与访问声明
+Frame -> Frame : 取得可复用 execution slot\n确认旧 CPU 引用与 GPU 使用均结束
+Frame -> Extension : 固定 Scene / Asset / Material 版本
+Frame -> Extension : Prepare\n(FrameContext, DescriptionEditor)
+Extension -> Resources : 声明逻辑资源需求 / history 读写预留
+Extension -> Graph : ResourceAccess + Drawer 配置\n集合成员、范围、用途、排序约束
+Frame -> Graph : Freeze / Validate
+note right of Graph
+Freeze 固定逻辑需求、访问与准备结果：
+集合成员、材质版本选择及 Drawer 配置。
+物理映射稍后解析并发布。
+新增上传 / fallback 依赖也须先声明。
+之后新增访问必须退出并重新 Prepare。
+end note
+end
+
+group 图计划与物理视图发布
+Graph -> Graph : Compile 或复用兼容分析结果\n依赖、生命周期、队列、同步计划
+Graph --> Frame : 本次执行的 FramePlan
+Frame -> Resources : Realize(FramePlan)
+Resources -> Resources : 解析 backing / views / bindings\n接入外部 producer 与 history 依赖
+Resources --> Frame : PublishResourceView\n只读 FrameResourceView + 租约
+note over Resources,Workers
+映射已稳定 ≠ GPU 内容已经就绪。
+尚未完成的 producer 必须由计划中的等待连接。
+Worker 按固定 BindingPlan 创建局部绑定，
+不能换资源代际。
+end note
+end
+
+group 任务构建与 CPU 并行录制
+Frame -> Extension : BuildTasks\n(PreparedPass, ResolvedPassContext)
+Extension -> Workers : 按 range / batch 发布 RenderTask
+note over Extension,Workers
+实际访问 ⊆ 冻结访问；任务数量可变化。
+有界队列提供背压；每个接受的任务都有成功 / 失败 / 取消终态。
+end note
+Workers -> Workers : 等待 CPU 数据依赖；并行编码 / 录制
+Workers --> Frame : Recorded 结果 + TaskGroup 终态
+note right of Workers
+Worker 在 CPU 录命令。
+Shader 只在 GPU 执行时运行。
+录制完成顺序不是提交顺序。
+end note
+end
+
+group 统一提交与实际使用登记
+Frame -> Submit : FramePlan + Recorded 批次 + GraphOutput 交接信息
+Submit -> Submit : 检查依赖闭包 / 稳定排序\n预留 token 与使用记录
+loop 按 GPU 依赖提交各批次
+Submit -> GPU : Submit(commands, waits, signals, barriers)
+alt 本批提交成功
+GPU --> Submit : 提交接受
+Submit -> Resources : 提交使用记录；发布 producer / lastUse
+else 提交失败
+GPU --> Submit : 失败 / device-lost 状态
+Submit -> Submit : 停止受影响的后续提交\n保留已成功批次的真实 token
+end
+end
+Submit -> Submit : 按宿主协议完成 Presentation\nPresent 失败与图提交失败分别记录
+end
+
+group GPU 完成与退休
+GPU -> GPU : 执行 Shader / Copy 等 GPU 工作
+GPU --> Submit : 各相关队列 completion token 达到
+Submit -> Resources : 更新完成事实；推进退休
+Resources --> Frame : CPU 租约结束且全部 GPU 使用完成\n才可回收资源、池与 frame slot
+end
+
+legend bottom
+目标协议；不是现有 Version 1 ABI 的调用列表。
+不同帧可重叠执行；frameSequence、executionIdentifier、frameSlotIndex 相互独立。
+未提交失败与部分提交失败的回收分区见 04；缓存不影响本动态基线路径的正确性。
+endlegend
+@enduml

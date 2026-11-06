@@ -1,0 +1,73 @@
+@startuml
+!include ArchitectureTheme.puml
+title 14 · 场景对象、材质用途与批次绘制
+top to bottom direction
+
+package "Prepare · 先确定本帧可访问的范围" {
+  rectangle "SceneSnapshot\nRenderObject：Geometry / Material handles\n变换、可见性、对象覆盖" as SceneSnapshot
+  rectangle "Asset / Material Snapshot\nBERenderMaterial + Shader 版本\n共享参数 / Texture 通道 / 用途实现" as MaterialSnapshot #FFF4DA
+  rectangle "PassExecutionHelper\n选择候选对象与材质用途\nShadow / GBuffer / Forward ..." as Preparation
+  rectangle "RenderingDescription\n附件配置 + canonical 叶子 ResourceAccess\n纹理 / 几何 / 参数 / 形变 / indirect 等真实依赖" as Description
+  SceneSnapshot --> Preparation
+  MaterialSnapshot --> Preparation
+  Preparation --> Description : 保守覆盖稍后可能绘制的集合
+}
+
+rectangle "Freeze → 图分析 → Realize\n发布只读 FramePlan / FrameResourceView / ResolvedMaterial" as FrozenContext
+Description --> FrozenContext
+
+package "BuildTasks · 用户自定义 Drawer" {
+  rectangle "GBufferDrawer\n遍历并进一步剔除候选对象\n读取本帧已选 GBuffer 材质实现" as GBufferDrawer
+  rectangle "透明 / ForwardDrawer\n按视图决定深度顺序与混合语义" as TransparentDrawer
+  rectangle "Fullscreen / ComputeDrawer\n可不遍历对象\n产生全屏 Draw 或 Dispatch" as FullscreenDrawer
+
+  rectangle "DrawPacket A\n对象 A / Shader A / Pipeline A\nMaterial 参数 + per-object 数据" as PacketA #E9F6ED
+  rectangle "DrawPacket B\n对象 B / Shader B / Pipeline B\nMaterial 参数 + per-object 数据" as PacketB #E9F6ED
+
+  GBufferDrawer --> PacketA
+  GBufferDrawer --> PacketB
+}
+
+FrozenContext --> GBufferDrawer
+FrozenContext --> TransparentDrawer
+FrozenContext --> FullscreenDrawer
+
+rectangle "排序 / 分批 / 生成 RenderTask\n不透明：按兼容 Pipeline / Material / Geometry 优化\n透明：保留既定绘制序；全屏：无需对象批次" as TaskBuilding
+PacketA --> TaskBuilding
+PacketB --> TaskBuilding
+TransparentDrawer --> TaskBuilding
+FullscreenDrawer --> TaskBuilding
+
+rectangle "Worker 并行录制\n线程私有 command / descriptor 工作区\n可选 RenderExecutor 编码或局部命令缓存" as Workers
+rectangle "统一提交与 rendering scope\n按计划拼接命令、安排 GPU 同步\nclear / load / store 由作用域统一组织" as Submission
+rectangle "GBuffer 共享附件\n同一组颜色 / Depth / Velocity images\n不同 Shader 写相同约定的属性编码" as SharedAttachments #E9F6ED
+rectangle "其他 Pass 的已声明输出\nForward 颜色 / 全屏结果 / Compute buffer ..." as OtherPassOutputs #E9F6ED
+TaskBuilding --> Workers : 任务粒度独立于对象数
+Workers --> Submission : 已录制工作 + 使用租约
+Submission --> SharedAttachments : GBuffer 工作在此作用域执行
+Submission --> OtherPassOutputs : 按各自 Pass 的作用域执行
+
+note right of GBufferDrawer
+  BuildTasks 可缩小候选集合、改变任务数量。
+  不得新增隐藏访问或读取“最新”材质版本。
+  缺少用途实现时采用已声明 fallback、跳过或报错。
+end note
+
+note right of PacketB
+  Shader 不同可以共用一个 Pass。
+  必须兼容 MRT 槽位、格式、深度/采样条件、
+  属性编码及 Lighting 对这些输出的解释。
+end note
+
+note right of TaskBuilding
+  一个对象可拆成多个 packet；一个 task 可含多个对象。
+  task ≠ command buffer ≠ queue submit。
+  Worker 完成顺序不能改变透明绘制顺序。
+end note
+
+legend bottom
+  Material 属于资产；其本帧 GPU 表示是参数 BufferSlice + 纹理 / sampler / binding 的组合。
+  多对象可共享材质；对象覆盖保持独立。图追踪的是需要同步和生命周期分析的叶子资源。
+  各 Drawer 在自己的 Pass 访问契约内扩展；图示不表示 Forward / Compute 都写入 GBuffer。
+endlegend
+@enduml

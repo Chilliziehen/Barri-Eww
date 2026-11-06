@@ -1,27 +1,38 @@
 # Mod Skeleton and D9 Step 1 Design
 
+> Status reviewed 2026-11-06: D9.1 is the implemented clear-presentation increment. This document
+> describes that Version 1 path and its regression contract, not the complete renderer. The current
+> overall architecture and migration rules are
+> [ADR-0007](../../../vibe-docs/adr/ADR-0007-DynamicFramePlanningAndUnifiedResources.md) and
+> [arch/README](../../../vibe-docs/arch/README.md). Existing Version 1 ABI contracts remain unchanged.
+
 ## Scope
 
-This increment creates the independent `Mod/` Fabric module and implements only
+This increment established the independent `Mod/` Fabric module and implements only
 ADR-0006 D9 step 1: Native owns the Minecraft surface swapchain, clears every
 acquired image to one compile-time fixed color, and presents it. Minecraft world,
 hand, HUD, and GUI rendering continue unchanged. The Minecraft blit is suppressed,
 so none of that content reaches the window in this step.
 
-The increment does not import or composite the host color texture, cancel world
+This legacy-path scope does not import or composite the host color texture, cancel world
 rendering, materialize a graph module, create a presentation graphics pipeline, or
 resolve Native symbols in `Mod/`.
 
 ## Governing Decisions
 
-- T0 and ADR-0003 keep all frame work to fixed state transitions and O(1) Native
-  calls. The successful frame path performs no graph interpretation, symbol lookup,
-  Java heap allocation, or logging.
-- `Mod/` is the only module that references Fabric, Minecraft, Mixin, or LWJGL host
-  types. Core owns FFM binding and Native status translation. Native owns the
+- This fixed clear-presentation coordinator uses fixed state transitions and O(1)
+  Native calls. Its successful steady-state Java path performs no graph
+  interpretation, symbol lookup, Java heap allocation, or logging. This local
+  performance contract does not prohibit the dynamic Core frame work specified by
+  ADR-0007: `Prepare`, access freezing, graph analysis, resource resolution,
+  `BuildTasks`, and command recording. FFM symbols are still resolved ahead of use.
+- `Mod/` is the production integration module that references Fabric, Minecraft,
+  Mixin, and Minecraft-owned LWJGL host types; the standalone Core demo has its own
+  host bootstrap. Core owns FFM binding and Native status translation. Native owns the
   swapchain and frame synchronization.
 - ADR-0006 D1 and D10 make takeover a generation-level commitment. A generation is
-  intercepted only after all readiness checks and Native runtime creation succeed.
+  intercepted only after all readiness checks, Native runtime creation, and a
+  successful priming clear frame succeed.
   Once intercepted, the same generation never calls Minecraft swapchain methods.
 - The D9 increment uses the ADR-0006 D6 independent-submit model. Native submits on
   the exact graphics queue borrowed from Minecraft and presents on that same queue.
@@ -52,9 +63,12 @@ deleted while the process is alive.
 
 ## Core and Native Interface Extension
 
-The host-neutral presentation binding currently in Core's `demo` source set moves
-to Core `main`; the standalone demo keeps the same imports and observable behavior.
-No Fabric or Minecraft type enters Core.
+The host-neutral presentation binding is in Core `main`; moving it from `demo` was
+part of this increment. The standalone demo retains its imports and observable
+behavior. No Fabric or Minecraft type enters Core. Unit and binding tests live in
+`src/test`; the real Native presentation integration test remains in `src/demoTest`
+and runs through `demoTest`. `nativeIntegrationTest` separately runs the tagged
+backend-neutral tests in `src/test`.
 
 `VulkanPresentationRuntime` gains
 `submitAndPresentClearFrame(const float clearColor[3])`. It requires an open frame,
@@ -74,6 +88,13 @@ Mod's hot path, Core owns reusable fixed-layout begin/metrics/submit segments in
 runtime's confined Arena. `beginFrameStatus` and `submitAndPresentClearFrame` return
 enum singletons and do not create a per-frame Arena, record, or `Optional`. Existing
 metrics-bearing methods remain available for the standalone demo.
+
+This Version 1 clear path records its fixed clear command for the acquired frame;
+it is not a whole-graph prerecorded-command mechanism. Its runtime address and
+submit result do not carry a `FramePlan`, `RenderTask`, material table, or arbitrary
+resource accesses. Future dynamic world submission needs an explicit versioned
+interface and the `GraphOutput` handoff described by ADR-0007 and ADR-0006; it must
+not reinterpret this entry point's established contract.
 
 ## Device Capability Negotiation and Handle Extraction
 
@@ -115,8 +136,9 @@ forging private wrapper state.
 `VulkanGpuSurfaceMixin` delegates policy to one
 `PresentationTakeoverCoordinator` and applies these backend hooks:
 
-- `configure` HEAD: prepare a complete Native generation. Cancel Minecraft's method
-  only after successful creation.
+- `configure` HEAD: prepare and prime a complete Native generation. Cancel
+  Minecraft's method only after that generation is committed, or while a failed
+  retirement requires terminal interception to preserve exclusive ownership.
 - `acquireNextTexture` HEAD: when taken over, call Core `beginFrameStatus` and cancel
   the Minecraft backend acquire.
 - `blitFromTexture` HEAD: when taken over, cancel as an empty backend operation. The
@@ -153,16 +175,20 @@ add exact imported-texture extent validation after target resize or an equivalen
 generation notification; this staged rule does not weaken ADR-0006 D8.2 composition.
 
 On initial configuration there is no Minecraft swapchain. On resize, the coordinator
-first closes the old Native runtime, then attempts to create the replacement from the
-new configuration extent. Success cancels Minecraft `configure`; failure allows that
-same invocation to continue, so Minecraft creates the replacement swapchain and owns
-the new generation.
+first safely retires the old Native runtime, then creates a candidate for the new
+extent, acquires and submits a priming clear frame, and commits takeover only after
+that succeeds. A candidate failure permits Minecraft to own the replacement
+generation only after all Native state has been safely retired. If close/drain fails
+and ownership is uncertain, the coordinator retains terminal interception rather
+than allowing both owners to use the same surface.
 
 `SurfaceUnavailable` and `RecreateRequired` mark the backend suboptimal and skip the
 unavailable frame as allowed by ADR-0006 D10. An unrecoverable post-takeover failure
 stores its complete context, requests reconfiguration, and sets delayed fallback. At
-the next `configure`, the coordinator closes Native state and does not intercept, so
-Minecraft resumes its original presentation path. Successful frames do not log.
+the next `configure`, the coordinator retires Native state before allowing Minecraft
+to resume. It retains the failed runtime until that retirement; it does not invoke
+the vanilla acquire, blit, or present methods in the failed Native generation.
+Retirement failure keeps interception active. Successful frames do not log.
 
 The clear color is a compile-time constant chosen to be visually distinct from
 Minecraft loading and menu backgrounds. It is not a runtime option.
@@ -183,9 +209,20 @@ Teardown order is:
 3. let `VulkanGpuSurface.close` destroy Minecraft semaphores and surface;
 4. let Minecraft later destroy device and instance.
 
+Generation replacement requires successful retirement; uncertain ownership keeps
+terminal interception. Final application shutdown currently differs: the existing
+non-cancellable close hook logs a checked close failure, consumes the address once,
+and allows Minecraft teardown to continue. It does not prove GPU completion after a
+failed drain. Future dynamic integration must explicitly handle this failure before
+claiming safe retirement of shared world resources; it must not silently reinterpret
+Version 1 destroy or retry its consumed address. This presentation generation is
+separate from a world frame slot, logical-resource generation, and descriptor epoch.
+
 ## Testing and Acceptance
 
-Implementation follows test-driven development.
+The original implementation used test-driven development. The following is its
+regression and visible-acceptance contract; this documentation revision does not
+claim a new execution of these suites or acceptance of the dynamic world renderer.
 
 Native Catch2 coverage adds exact assertions for clear submission with and without an
 open frame, fixed color recording, successful delegation, every new boundary error
@@ -198,8 +235,9 @@ integration task invokes the new entry point with rejected arguments and asserts
 exact operation result.
 
 Mod JUnit coverage uses a fake runtime factory to verify the readiness truth table,
-initial takeover, backend method ordering, resize success, resize failure returning to
-Minecraft, delayed fallback, non-Vulkan lazy behavior, and teardown order. Mixin
+initial priming before takeover, backend method ordering, resize success, safely
+retired resize failure returning to Minecraft, delayed fallback, terminal retirement
+failure, non-Vulkan lazy behavior, and teardown order. Mixin
 classes remain thin so policy coverage resides in ordinary Java classes.
 
 Regression commands include the Release Native test target and executable, Core
@@ -212,5 +250,7 @@ Fabric client acceptance checks:
 4. normal client exit produces no crash, Vulkan validation failure, or leaked-runtime
    diagnostic.
 
-ADR-0006 D2 is updated in the implementation commit with the verified backend-layer
-interception and preserved outer `GpuSurface` state-machine result.
+These tests may assert that this fixed clear coordinator has no graph module; they
+must not assert that the complete renderer performs no per-frame graph work or
+command recording. ADR-0006 D2 records the backend-layer interception and preserved
+outer `GpuSurface` state-machine result.

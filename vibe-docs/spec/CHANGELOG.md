@@ -6,6 +6,51 @@
 
 ---
 
+## 2026-11-06
+
+- [修改] 所有者明确批准 P31：Java 保持25，类型/包/namespace使用PascalCase，实例与静态成员
+  使用m_small_snake，方法/参数使用完整camelCase，新自有非局部标识符不缩写。外部API和
+  已发布ABI保留兼容。同步§1/§1T、CLAUDE与spec-guard，存量代码改名列入实施计划。
+- [新增] `vibe-docs/implementation-plan/`：按文件、类型、字段、方法、生命周期、算法、失败恢复
+  和验收拆解的实施设计及独立设计思路；仅文档，不宣称已实现新增接口。
+
+- [修改] 按所有者“把需要更新的旧文档全部更新”的要求，继续全面落实已批准 P30，
+  复核 README、项目指引、仓库 spec-guard、全部旧 ADR/细分规约及 4 份呈现增量设计/计划。
+- [修改] T0、CodingConvention、CodingConventionTs、BuildSystem —— 明确构建实现开关与
+  当前设备/场景/资源动态输入的区别；SSA/JIT 为采用时才要求验证的优化，不是动态图前置。
+- [修改] Testing、ErrorHandlingAndLogging、CommentConvention —— 完整跨语言验收不再只限
+  ASM 路径；补充冻结访问、物理代际、history 预留、任务失败、CPU/GPU 生命周期和纯文档检查。
+- [修改] §6/§8/§9 —— 修正剩余 compile-time/load-time 的全局措辞、graphHash/槽位/代际
+  混用风险和 ImageView 早期范围说明；保留原有二进制编码、数值表与 ABI 示例。
+- [修改] ADR-0003 整理为已替代决策记录，不再在当前正文保留整块失效禁令；ADR-0001/0002/
+  0004/0005/0006 及呈现计划逐节同步阶段、缓存范围和实现状态，已批准目标与可调用接口分开。
+- [修正] README 与相关架构文档的当前状态：现有 clear 路径逐帧录制，Native 当前提交入口
+  仅收单个 command buffer；多 primary/GraphOutput 查询/host-image 矩阵及细粒度换代仍需落地。
+- [修改] CLAUDE/spec-guard 与 ProposedExtensions —— 已批准 P30 直接执行，废止规则不得
+  触发重复确认；P25/P26 和受限 TA DSL 扩展继续按原状态管理。本轮仍仅修改文档。
+
+---
+
+## 2026-11-05
+
+- [新增] [ADR-0007](../adr/ADR-0007-DynamicFramePlanningAndUnifiedResources.md) 与
+  [arch 设计目录](../arch/README.md) —— 所有者批准 P30：详细固化动态帧计划、资源与执行策略
+  平级的 RenderingDescription、自定义 helper/Drawer、Prepare/BuildTasks、任务录制与提交。
+- [修改] [总纲 T0[1]](../spec.md) —— 由整图提前确定改为按输入最早可用阶段特化；允许每帧
+  资源/图计划/任务变化，解除 RenderGraph 强制预录和运行时无图调度约束。录制内层性能要求保留。
+- [新增] 资产与 BERenderMaterial、持久 history、统一 GPUResourceManager、逻辑句柄到物理
+  组合表示、FrameResourceView、跨帧租约与退休契约；明确图计划缓存和局部命令缓存相互独立。
+- [修改] ADR-0001～0006、§6 FfmBinding、§8 GeneratedArtifacts、§9 CommandStreamFormat ——
+  修订旧执行模型冲突；动态 BECS 新内容必须重新验证/冻结，现有 wire 字段、布局、版本和
+  presentation Version 1 契约不变。ADR-0003 原强制约束保留为明确失效的历史记录。
+- [修改] README、CLAUDE 架构指引及呈现增量计划的适用范围说明；区分目标设计与现有实现，
+  保留 ADR-0006 GraphOutput/presentation 边界和局部预录优化。
+- [修正] 总纲与 BuildSystem 中根构建脚本的相对链接，保证文档导航可达；构建行为不变。
+- [修改] [ProposedExtensions](ProposedExtensions.md) 登记所有者已批准的 P30；P25/P26 仍待裁决。
+  本轮仅文档，未修改实现代码、构建或已发布 ABI。
+
+---
+
 ## 2026-08-02
 
 - [新增] §6.7.4 [FfmBinding.md](FfmBinding.md) —— 所有者裁决并提升 P28：固化

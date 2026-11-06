@@ -1,15 +1,19 @@
 # ADR-0006: Native-owned Minecraft presentation
 
-- **状态**: Accepted (2026-07-31，所有者逐项裁决 D1–D6、D8–D10)
+- **状态**: Accepted (2026-07-31，所有者逐项裁决 D1–D6、D8–D10)；
+  D3/D4 的图侧静态预录与一次性查询假设于 2026-11-05 被
+  [ADR-0007](ADR-0007-DynamicFramePlanningAndUnifiedResources.md) 部分取代，详见对应修订。
   - **D2 接管点**：D9 第 1 步的实现细节已定案为仅注入 `VulkanGpuSurface` 后端；
     保留外层 `GpuSurface` 状态机自然满足两个 `isAcquired()` 门控与 blit 后 present 前置条件。
   - **D7 GUI alpha**：`待实测`，由 D9 第 3 步给出答案；**D8.4 的混合公式在其定案前不完备**，
     实现时不得自行假定。
-  - 除上述两项外，本 ADR 条款为已批准决策。
+  - 除上述待实测项及 ADR-0007 明确修订的范围外，本 ADR 条款保持已批准状态。
+- **整理日期**: 2026-11-06。D9.1 是已记录的清色接管验收；D9 后续合成/世界图步骤及
+  多 primary 动态接入仍是目标，不得从 Accepted 状态推断已全部实现。
 - **决策者**: 项目所有者 (Chilliziehen)、Claude
 - **关系**: 把 ADR-0004 的 Native-owned presentation 模型延伸到 Minecraft 宿主，
-  **不引入第二种 presentation 模式**；沿用 ADR-0003 的执行期微内核约束与 P22
-  ImportedImageBinding 契约。与 ADR-0005(场景数据/DSL)正交。
+  **不引入第二种 presentation 模式**。图侧执行遵守 ADR-0007；宿主纹理按 D5.2 借用，
+  不依赖 P22 BECS ImportedImageBinding。与 ADR-0005(场景数据/DSL)正交。
 
 ---
 
@@ -19,8 +23,9 @@ ADR-0004 已固化 standalone 形态：宿主(Java/GLFW)拥有 window/instance/s
 queues，Native 拥有 swapchain、image views、per-frame 同步与 generation。
 
 Minecraft 26.2 的现实是 `com.mojang.blaze3d.vulkan.VulkanGpuSurface` 自行持有 surface、
-swapchain、swapchain images、acquire/present semaphores 与 present queue。一个 surface 上
-不允许同时存在两个活动 swapchain，因此必须二选一。
+swapchain、swapchain images、acquire/present semaphores 与 present queue。本项目要求
+一个 surface 的呈现由单一 owner 协调，不能让宿主和 Native 各自独立驱动 swapchain；
+由同一 owner 按后端规则创建 replacement 并退休旧 generation 不属于双重接管。
 
 曾评估的替代方案 **Minecraft-hosted presentation**(Blaze3D 保留 swapchain，Barri-Eww
 只替换世界渲染)已被否决。否决理由**不是**"避免图像跨 API 回传 Java"——两种方案都不
@@ -28,12 +33,12 @@ swapchain、swapchain images、acquire/present semaphores 与 present queue。�
 
 1. 单一 presentation 模型，ADR-0004 的运行时直接适用，不必长期维护双宿主模式；
 2. 完整掌握 present，为 HDR/PQ、frame pacing、frame generation、latency marker 预留空间，
-   将来落地不需要再次改动架构；
-3. 帧循环不从属于 Minecraft 的提交时机。
+   具体功能及接口仍须各自设计和验证；
+3. 我方掌握最终提交与呈现，宿主 GUI 的数据就绪仍受其提交时机约束，接入时点见 D6。
 
 需要明确记录的是：**Native 完全接管并不能消除跨边界的图像共享，只是把方向反转**。
 Minecraft-hosted 是我方写入 MC 拥有的图；Native-owned 是 MC 的 GUI 图交由我方合成。
-两者的导入机制与 P22 契约完全一致。
+两者都需要明确借用所有权与同步；本路径的具体机制按 D5.2，不使用 P22 的 BECS 导入记录。
 
 ### 实测依据(2026-07-26 反编译 MC 26.2)
 
@@ -52,10 +57,11 @@ Minecraft.runTick()
 └─ windowSurface.present()                                   VulkanGpuSurface.java:404
 ```
 
-四项关键事实：
+六项历史版本事实（源码位置属于上述反编译版本）：
 
 1. **acquire 先于 render**(`Minecraft.java:1245`)。`imageIndex` 在图执行前已知，
-   O(1) 选择预录命令缓冲成立，执行期无需任何录制。
+   允许 presentation 按 imageIndex 选择局部预录命令；这不证明世界图命令可预录，也不禁止
+   本帧世界图任务生成与录制。
 2. **`mainRenderTarget` 句柄按 generation 稳定**：`GameRenderer` 的
    `private final RenderTarget mainRenderTarget`，构造期 `new MainTarget(w, h)`
    (`GameRenderer.java:163`)，此后仅 `resize()`(`GameRenderer.java:296`)。
@@ -79,7 +85,8 @@ Minecraft.runTick()
 
 ### D1. Presentation 所有权：Native 完全接管 `已裁决`
 
-- Minecraft 不得在 surface 上创建或驱动 swapchain。
+- 已成功接管的 surface generation 中，Minecraft 不再创建或驱动 swapchain；未接管及
+  已安全交还的 generation 仍由宿主处理，符合 D2/D10 的 readiness 与回退协议。
 - **Native 拥有**：swapchain 与 image views、acquire/present、per-frame 同步对象、
   frame slot、presentation generation 与 recreation。
 - **Minecraft 保留**：`VkInstance`、physical device、`VkDevice`、queues、`VkSurfaceKHR`
@@ -133,7 +140,7 @@ Native runtime 始终使用本次 `GpuSurface.Configuration` 的新 extent。D9 
 
 | 归属 | 内容 |
 | ---- | ---- |
-| **RDG(编译期)** | 图内资源、barrier 计算、命令录制；**分配并拥有 output image**(每帧槽一张) |
+| **RDG / 世界图执行侧** | 声明图内资源、计算本帧依赖/同步并组织任务；**逻辑拥有 output image**(每帧槽一张)，通过统一 GPUResourceManager 分配、解析与退休物理资源 |
 | **Presentation runtime(宿主特定)** | swapchain 与 image views、宿主 GUI 纹理导入、合成 pipeline 及其固定 barrier 集合、acquire/present、fence/semaphore、frame slot、generation、recreation |
 
 交接契约固化于 **§9.17 GraphOutputTable**：format/extent/final layout/帧槽多重性。
@@ -144,8 +151,8 @@ swapchain image 与宿主 GUI 纹理**不进入 BECS**。
 本 ADR 初稿曾以「barrier 必须编译期计算，故这两个资源必须进 RDG 体系」为决定性理由。
 **该论证不成立，特此订正**：presentation 的 barrier 是封闭集合(swapchain image 只有
 `UNDEFINED`/`PRESENT_SRC` → 写入布局 → `PRESENT_SRC`；宿主 GUI 纹理只有「宿主写完 → 我方读」)，
-不随图拓扑变化，硬编码于 C++ 同样是编译期确定的，T0 两种方案均满足。需要编译器计算 barrier
-的是**拓扑可变**的图内部，不是固定的收尾段。
+其转换策略可以预定义，但本帧选择的物理对象、入口状态、宿主交接与等待条件仍须正确
+实例化。T0 不要求这些未知输入在加载时猜定；世界图与固定呈现尾段按各自职责分析同步。
 
 #### 真实理由：图的可移植性
 
@@ -154,16 +161,18 @@ swapchain image 与宿主 GUI 纹理**不进入 BECS**。
 测试须伪造宿主纹理，或图按宿主分叉。本项目的正确性建立在 GPU 级测试之上，该代价将长期偿付。
 
 次要理由：presentation 的 barrier 集合封闭，手写一次、验证一次即可长期稳定；RDG 编译器
-不必处理 swapchain image 的多重性展开；与 ADR-0004 已建成的实现一致，改动最小。
+不必处理 swapchain image 的多重性展开；复用 ADR-0004 的 ownership 和帧循环基础。
+这不表示宿主纹理合成、多命令序列和细粒度 generation 退休已经全部实现。
 
 已评估并否决的替代方案：**全进 RDG**(swapchain image 与 GUI 纹理作为 imported resource
 进图、合成为图的尾段)——牺牲图的可移植性，且迫使纯离屏模块也携带 presentation 尾段。
 
 #### 零拷贝取舍
 
-「全进 RDG」理论上允许世界直接写入 swapchain image，省去一次全屏读写。该优势被判定为不成立：
-任何带后处理(tone mapping / bloom / TAA)的真实管线本就需要中间图像，无法直接写 swapchain；
-仅「无后处理且不显示 UI」这一边缘场景可受益，不足以支撑第二条代码路径。
+图直接写 swapchain 在部分管线中可以省去最终一次读写；带后处理也不必然排除最后一个
+Pass 直接输出。当前项目仍选择 GraphOutput 交接，以保持世界图可移植并集中处理宿主 GUI。
+这是已批准的产品取舍，不依赖“后处理一定不能直接写 swapchain”的绝对化前提。性能若
+成为实际瓶颈，再独立评估接口变更，不据此悄悄增加第二条呈现路径。
 
 #### 可能的演进方向（非承诺）
 
@@ -172,15 +181,16 @@ swapchain image 与宿主 GUI 纹理**不进入 BECS**。
 两者由同一 RDG 编译器编译)。**此为备选方向，非既定演进路径**——presentation 图化的需求是否
 真实出现尚不确定，不得据此提前引入图组合机制。
 
-### D4. 预录矩阵与查询面 `已裁决`
+### D4. 图提交契约与 presentation 局部预录矩阵 `已裁决，2026-11-05 修订`
 
-#### D4.1 图工作载体：多 primary 同批提交，不使用 secondary
+#### D4.1 图工作交接：primary 提交序列（已批准目标）
 
-**修正 ADR-0004 D4**：图工作不录入 secondary command buffer，而是与 presentation primary
-一同作为多个 **primary** 提交：
+世界图对 presentation 交付 primary 序列，与 presentation primary 按计划顺序提交。
+此边界不要求 secondary + `vkCmdExecuteCommands` 交接；Worker 内部若使用 secondary，
+须先在图侧完成合法的作用域/继承配置并汇入可提交 primary。示意如下：
 
 ```text
-graphPrimary[frameSlot][lane]          图编译产物，与 imageIndex 无关
+graphPrimary[frameSlot][lane]          本次图执行的冻结命令，可新录制或复用，与 imageIndex 无关
 presentationPrimary[frameSlot][imageIndex]
 
 vkQueueSubmit(queue, { graphPrimary[frameSlot][*], presentationPrimary[frameSlot][imageIndex] })
@@ -190,19 +200,25 @@ vkQueueSubmit(queue, { graphPrimary[frameSlot][*], presentationPrimary[frameSlot
 
 1. **现有实现已产出 primary**。`CommandBufferRecorder` 的 begin 路径不设
    `VkCommandBufferInheritanceInfo` 亦不设 `RENDER_PASS_CONTINUE`，测试夹具按
-   `VK_COMMAND_BUFFER_LEVEL_PRIMARY` 分配；截至本 ADR 已有 61 个用例、3000+ 断言建立其上。
+   `VK_COMMAND_BUFFER_LEVEL_PRIMARY` 分配；原 2026-07-26 决策记录为 61 个用例、3000+ 断言。
    改用 secondary 需改动 recorder begin 路径与全部夹具，并重新验证 dynamic rendering 在
    secondary 中的行为。
-2. **排序机制与 D6 同源**：同批内命令缓冲按 submission order 执行，presentation primary
-   起始的 barrier 覆盖同批更早的命令，无需 `vkCmdExecuteCommands`，亦无 inheritance info。
+2. **排序机制与 D6 同源**：同批内命令缓冲具有明确 submission order，presentation primary
+   起始的 barrier 覆盖同队列更早的相关命令并建立依赖；顺序本身不等于 GPU 工作全部串行
+   完成。无需 `vkCmdExecuteCommands`，亦无 inheritance info。
 3. **所有权更清晰**：图拥有自己的 primary，presentation 拥有自己的 primary，提交仅为数组
    拼接；任一方都不录制对方的命令。
 
-代价：`VulkanPresentationRuntime::submitAndPresentFrame` 的参数由单个 `VkCommandBuffer`
-改为 `std::span<const VkCommandBuffer>`。该改动同样使 standalone 侧天然支持多 lane。
+实施需要让内部提交接口接受命令序列，例如 `std::span<const VkCommandBuffer>`。
+当前代码仍是单个 `VkCommandBuffer` 参数，本段不是已完成修改的记录。内部 C++ 接口
+可以随实现演进，跨 FFM 的现有 Version 1 symbol/布局必须保持原语义，新增动态批次
+owner 与生命周期需独立版本化。
 
 图的 primary 与 `imageIndex` 无关，因此世界渲染命令不随 swapchain image 数量(2–4)复制；
-只有 presentation primary 按 `imageIndex` 展开。
+只有 presentation primary 按 `imageIndex` 展开。图的 lane/批次数可以随 FramePlan 变化，
+上例的二维索引是归属示意，不保证命令数组在整个 graph generation 中恒定。实际提交使用
+本次执行冻结的序列；跨队列工作还须由提交系统显式安排 semaphore 与 ownership transfer，
+本节的同一 graphics queue 拼接示例不能替代这些同步。
 
 #### D4.2 presentation primary 的固定构成
 
@@ -215,10 +231,19 @@ barrier swapchainImage → PRESENT_SRC
 timestamp end
 ```
 
-#### D4.3 查询面
+#### D4.3 世界图交接查询面（目标接口）
 
-presentation 对已材质化模块的查询**全部发生在装载期**，结果快照进 presentation 自有的
-定长数组；每帧仅按 `frameSlot` 索引，无查询、无分配。
+**静态模块适配**：对于已物理化且输出稳定的模块，适配器可以在装载期查询输出与命令，
+为后续提交提供稳定视图。它描述静态路径可采用的接入方式，不表示当前 clear runtime
+已经实现完整 loaded-module owner 或下面所有访问器。
+
+**动态图目标接口（ADR-0007）**：世界图在 BuildTasks/录制完成后提供本次提交的不可变
+命令序列、output 物理 generation、final layout 和完成依赖。presentation 每帧接受该描述，
+不重走图遍历，不把本次动态命令数组当作装载期常量。输出 generation 未变时仍复用 sampled
+view、descriptor 与局部 presentation 缓存；变化时先重建并安全退休旧绑定。
+
+下面访问器是静态 owner 的设计示意；动态 FramePlan 必须提供对应执行身份与稳定租约，
+不能将新动态列表直接写入旧 owner 的缓存或修改既有 Version 1 FFM 布局。
 
 采用普通 C++ 访问器（`std::span` 传递命令缓冲序列），不做定长 POD ABI 记录——该接口位于
 Native 内部两个子系统之间，既不跨 FFM 也不跨版本边界：
@@ -237,15 +262,17 @@ outputFormat() / outputExtent()
 #### D4.4 output 的 sampled view 由 presentation 构造
 
 §9.17 只暴露 image slot。图为渲染进 output 自有 color-attachment view；合成所需的 sampled
-view 由 presentation 自行创建并拥有，销毁时机随 presentation generation。理由：view 开销
-极低，且避免让图为自身不使用的用途声明 view。
+view 由 presentation 自行创建并拥有，缓存身份必须包含 output 物理 generation，不能只
+包含 swapchain generation。图输出重建或宿主换代时，使相关 view/Descriptor/命令缓存
+失效，等待所有使用完成再退休；避免让世界图声明只供宿主尾段使用的 view。
 
 #### D4.5 合成为图形 pass；presentation 不受 §9.8 约束
 
 `vkCmdBlitImage` 无法进行 alpha 混合，而世界在下、宿主 GUI 在上必须混合，故合成必须是
 一次全屏图形 pass（采样两张图像并 blend）。
 
-采样图像必须经 descriptor set（buffer device address 无法取得 sampled image）。**合成管线
+本合成方案经 descriptor set 采样图像，buffer device address 不替代 sampled-image
+绑定。**合成管线
 不在图内**（D3 的直接后果），属 presentation 侧手写实现，不经 BECS，因此**不受 §9.8
 「v0.1 管线布局仅 push constants、资源经 device address 到达着色器」的约束**，可自由使用
 descriptor set。为支持合成而向 BECS ABI 增加 descriptor table 是不必要的。
@@ -267,7 +294,7 @@ descriptor set。为支持合成而向 BECS ABI 增加 descriptor table 是不�
 
 | 资源 | 归属 | 进入 BECS |
 | ---- | ---- | --------- |
-| graph output image | RDG 创建并拥有；image table 内的 **created** 条目 | 是（§9.17） |
+| graph output image | RDG 逻辑拥有，统一物理层创建/管理；现行 image table 内的 **created** 条目 | 是（§9.17） |
 | swapchain images | presentation 拥有 | 否 |
 | 宿主 GUI 纹理 | presentation **借用** | 否 |
 
@@ -292,27 +319,28 @@ Screenshot.takeScreenshot(this.mainRenderTarget, ...);         // GameRenderer.j
 即进入未定义行为，且症状（截图花屏、后处理异常）与渲染主线索无关，极难定位。保持 GENERAL
 使之**构造上安全**，而非依赖「记得转回」的约定。D10 的延迟回退路径同样受益。
 
-代价：GENERAL 下的采样在部分硬件上略逊于 `SHADER_READ_ONLY_OPTIMAL`。该代价为一次全屏
-采样，可忽略。
+GENERAL 与只读优化布局的性能差异取决于设备，合成成本应实测；保留 GENERAL 的
+主要依据是宿主资源状态契约，不以“开销必然可忽略”代替验证。
 
 **禁止**以 `VK_IMAGE_LAYOUT_UNDEFINED` 作为 `oldLayout`——那将丢弃图像内容，GUI 随之消失。
 
 #### D5.4 Generation 触发：hook `resize()` + 句柄比对兜底
 
-- **主路径**：Mod 侧 mixin 钩住 `RenderTarget.resize()`，通知 presentation 换代。
-  无每帧开销。
+- **主路径（D9 第 2 步接入时实现）**：Mod 侧 mixin 钩住宿主 target resize，通知
+  presentation 换代；具体 HEAD/TAIL 与 detach 顺序见下文。当前第 1 步不导入宿主纹理。
 - **兜底**：generation 校验时比对 `VkImage` 句柄（指针比较，开销可忽略），防止宿主在
   未钩住的路径上重建纹理。
-- 换代时重建导入绑定、sampled view 与依赖其句柄的预录命令缓冲；沿用 ADR-0004 D3 的
+- 换代时重建导入绑定、sampled view 与依赖其句柄的 presentation 局部预录命令缓冲；沿用 ADR-0004 D3 的
   old-swapchain 与 generation 退休策略，不依赖全局 `vkDeviceWaitIdle`。
-- 句柄在一个 generation 内不变（Context 事实 2），故可被预录命令缓冲直接引用。
+- 引用宿主图像的局部缓存须同时满足 generation 稳定、借用期限和在途使用约束，
+  不能只因裸句柄数值未变就认定旧缓存仍有效。
 - `GameRenderer.resize()` HEAD 必须经 additive FFM detach 先退休所有引用旧宿主 image 的
   view/descriptor/预录命令；若此时已 acquire，保留同一 Native swapchain runtime 与 open frame
   并使该帧走 clear 输出。detach 失败则取消完整 resize，禁止宿主销毁仍被借用的 image。
   `RenderTarget.resize()` TAIL 发布新 generation 并请求 configure。禁止进入「已接管但无
   runtime」状态，以维持 D10.3 每帧有输出不变式。
-- 若未来实测发现该纹理改为来自 `GraphicsResourceAllocator` 池化分配，回退方案为按
-  `(frameSlot, textureIndex)` 展开预录矩阵，与 swapchain image 同法处理。
+- 若宿主改用池化/轮换图像，应先重新确定身份、借用与同步契约，再按实际代际更新
+  绑定和录制。有限集合可选局部矩阵缓存，不能把预枚举当作唯一正确处理方式。
 
 #### D5.5 已知限制：手部遮挡不正确
 
@@ -328,7 +356,8 @@ Minecraft 以深度测试绘入 main render target。缺少世界深度时手部
 ### D6. 提交边界：独立提交 `已裁决`
 
 **Barri-Eww 自行 `vkQueueSubmit`，完全不注入 Minecraft 的 `VulkanCommandEncoder`。**
-首版即终局形态，无后续迁移成本。
+这一 ownership 和接管方向保持有效；动态任务、队列依赖和合成所需接口仍按增量实现，
+不承诺现有 runtime 无需任何适配。
 
 #### 决定性依据：Minecraft 的提交与呈现只隔一行
 
@@ -342,12 +371,13 @@ if (this.windowSurface.isAcquired()) {
 Minecraft 每帧只有这一次 `submit()`(`blitFromTexture` 在 `:1294` 仅录入 submissionBuilder，
 不提交)。我方在 `present()` 接管点提交时，Minecraft 的全部 GUI 工作已提交完毕。
 
-由此，**同步无需任何 semaphore 交互**：Vulkan 的 submission order 语义规定 pipeline barrier
+在确认宿主 GUI 与我方合成由**同一 graphics queue** 按上述顺序提交的前提下，宿主到
+合成的交接不需新增跨队列 semaphore。Vulkan 的 submission order 语义规定 pipeline barrier
 的第一同步域覆盖同一队列上提交顺序更早的所有命令，因此我方 primary 起始处的一次 barrier
 (src = `COLOR_ATTACHMENT_OUTPUT | TRANSFER`，srcAccess = `MEMORY_WRITE`)即与 Minecraft
 的 GUI 写入建立执行与内存依赖。该 access 契约与 D5.3 一致；stage mask 仍限制实际执行依赖范围。
 
-#### 接管点与现有 API 一一对应
+#### 接管点与呈现阶段对应
 
 | Minecraft 方法 | Barri-Eww 动作 |
 | -------------- | -------------- |
@@ -355,12 +385,20 @@ Minecraft 每帧只有这一次 `submit()`(`blitFromTexture` 在 `:1294` 仅录�
 | `blitFromTexture(...)` | 空实现 |
 | `present()` | `submitAndPresentFrame(primary[frameSlot][imageIndex])` |
 
-`VulkanPresentationRuntime` 无需任何改动：fence 仍为 fence，与 standalone 共用同一条代码路径。
+上表是阶段映射，当前清色接管走 `submitAndPresentClearFrame`。宿主合成和多 primary
+提交仍需要新的内部适配；复用的是 ownership、frame-slot fence 和完成跟踪原则，不能
+据此认定单命令入口已经支持整个目标序列。
 
 #### 前提条件
 
-同队列。β 的 barrier 同步依赖我方与 Minecraft 使用同一 graphics queue；按 D1 我方借用
-Minecraft 的 device 与 queues，该前提天然成立，但实现中必须显式断言，不得默认。
+同队列交接必须验证 queue 身份与 CPU 提交的外部同步；借用同一 device 不自动证明
+选择了同一 queue。实际命令涉及的 producer stage/access 必须被 barrier 覆盖，不能把
+上述当前宿主路径的 mask 无条件推广到任意扩展或 SDK 工作。
+
+Swapchain acquire/present 仍使用自己的 semaphore。世界图若含异步 Compute/Transfer，
+提交系统还必须接入其完成等待和必要的 ownership transfer。本节的同队列 GUI 交接规则
+不免除这些同步。也必须验证我方采样结束到宿主下一次覆盖同一图像的反向 WAR 关系；
+资源借用期限和 GENERAL 布局本身不能替代执行依赖。
 
 #### 已评估并否决：方案 α（注入 Minecraft 的 encoder）
 
@@ -528,7 +566,8 @@ Minecraft 创建 swapchain，游戏以原版路径运行：
 - 宿主 color texture/view 的静态属性通过：非空、color aspect、`COPY_SRC` 与
   `TEXTURE_BINDING` usage、正数二维单 layer 与有效 mip；D9 第 1 步不导入/读取该纹理，
   因而不把尚未 resize 的旧 host extent 与本次 configure extent 比较；
-- graph module（若参与）材质化成功且健康。
+- 图若参与呈现，其所需资源/绑定通过校验且交接契约兼容；静态模块检查 module owner，
+  动态路径还需检查本次 FramePlan/FrameResourceView，不能只看长期模块“健康”标记。
 
 D9 第 2 步起导入/合成宿主 GUI 纹理时，readiness 必须在 Minecraft 完成
 `mainRenderTarget.resize` 或发出等价 generation 通知后，按 D5 与 D8.2 强制校验 imported texture
@@ -546,25 +585,30 @@ D9 第 2 步起导入/合成宿主 GUI 纹理时，readiness 必须在 Minecraft
 image 前只 detach imported-host resources，保留 clear-capable Native runtime；该帧 clear 并
 present，同时请求 configure。由此 replacement 慢路径同样满足下述每帧输出不变式。
 
-**不变式：已接管即每帧必须有输出。** 不允许出现「已接管但不 present」的状态——那将表现为
-画面冻结或黑屏而无任何诊断线索。
+**正常可呈现帧的不变式：接管后必须完成世界输出、宿主合成或明确 clear 路径。**
+SurfaceUnavailable/OutOfDate 允许按状态机跳帧；device loss 等无法提交的错误进入停机/
+重建处理，不能为满足措辞伪造成功 present。尤其不能遗失已 acquire 帧、等待从未提交的
+reset fence，或在设备已失效时无限等待输出。
 
 #### D10.4 世界替换的 readiness（每帧级）
 
-仅当 presentation 已接管、graph module 健康、imported generation 当前、相机与帧参数可用时
-才取消 `LevelRenderer.render`；任一不满足则不取消，该帧由 Minecraft 渲染世界并经我方合成
-呈现。此路径自由可逆，不置位延迟回退。
+仅当 presentation 已接管、合成路径可用、资源 generation 当前、相机与帧参数可用，
+且本帧世界替换所需计划/资源准备达到接管门槛时，才取消 `LevelRenderer.render`。门槛
+之前失败则保留宿主世界渲染并经我方合成；取消后才发生录制/提交失败时，不能假定原版
+世界渲染能倒退重跑，必须走 D10.3 的可用输出或故障路径。世界替换按帧选择，本身不置位
+presentation 延迟回退。
 
 ## Consequences
 
-- ADR-0004 的 presentation runtime、frame slot、generation retirement、frame metrics
-  全部复用；Minecraft 宿主与 standalone demo 共享同一 Native 实现。
+- Minecraft 宿主与 standalone 复用 Native presentation 基础、frame-slot 同步和指标契约；
+  generation 退休优化、宿主合成和动态工作接入尚须按各自阶段实现，不视为已全部复用完毕。
 - **不依赖 P22 ImportedImageBinding**：初稿曾将其列为前置依赖，该判断依 D5.2 已废止——
   presentation 路径涉及的三类资源均不经 BECS imported entry。P22 仍为将来的图级导入所需。
 - `Mod/` 需承载对 `VulkanGpuSurface` / `Minecraft` / `LevelRenderer` 的 mixin；
   这些 Minecraft 内部类型不得出现在 `Core`/`Native` 的 ABI 中。
 - 接管 present 与 `LevelRenderer.render` 会影响注入这些阶段的其他模组；renderer
-  替换类模组之间应显式互斥，不为兼容性引入逐 draw 翻译或执行期解释层。
+  替换类模组之间应显式互斥，不为兼容性引入宿主逐 draw API 翻译。此兼容策略不禁止
+  本项目 Drawer 遍历对象或构建本帧任务。
 - Minecraft 版本升级时，四个接管点与 `mainRenderTarget` 生命周期需重新核验；
   适配层集中在 `Mod/`，Core/Native 通过中立 ABI 隔离。
 

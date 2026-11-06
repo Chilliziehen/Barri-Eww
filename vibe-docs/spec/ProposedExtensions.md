@@ -37,11 +37,23 @@
 | P24  | Pure Compute visible CopyBufferToImage：64-byte payload、tight-packed range 与 swapchain TRANSFER_DST 规则 | CommandStreamFormat §9.11 / §9.16 / ADR-0004 |
 | P28  | Host-image presentation additive Version 1 ABI：中立 UNORM format、96-byte create record、独立 create/detach/submit symbols、borrowed image ownership 与 exact extent/format 契约 | FfmBinding §6.7.4 / ADR-0006 D5·D6·D8·D9.2 |
 | P29  | 分层 Native CI 矩阵：Linux Vulkan + lavapipe execution on/off；Windows backend-neutral build/test on/off；Windows Vulkan 为显式 coverage gap | Testing §4.4 |
+| P30  | 动态帧计划与统一资源架构：Prepare/BuildTasks、自定义 helper/Drawer、逻辑读写集合、资产/Material/持久资源与 GPU 映射、任务调度；解除整图强制预录，保留执行器局部缓存 | spec.md T0 / [arch](../arch/README.md) / [ADR-0007](../adr/ADR-0007-DynamicFramePlanningAndUnifiedResources.md) / §1·§1T·§2·§3·§4·§6·§7·§8·§9 |
+| P31  | 实施计划命名：Java 沿用25；类型/包/namespace PascalCase；成员含静态用m_small_snake；方法/参数完整camelCase；新自有非局部标识符不缩写，既有外部/ABI契约兼容迁移 | CodingConvention §1.1 / CodingConventionTs §1T.1 / [实施计划](../implementation-plan/README.md) |
 | —    | `Editor/` 技术栈 Node.js/Electron                 | spec.md / §1T                              |
 | —    | 两级合并流 `功能 → dev → master` + 全 CI          | VersionControl §5.4                         |
 | —    | 新增开关 `BARRIEWW_CRITICAL_HOTPATH_LOG`          | BuildSystem §3.3 / §7.2.1 (所有者补充)      |
 
 T0 三指标仲裁顺序 `性能 > 兼容性 > 可维护性` 已确认 (spec.md T0)。
+
+P31 来自 2026-11-06 所有者要求详细代码设计的直接指令及随后对 Java 25、PascalCase 的明确澄清，
+本次直接登记 ACCEPTED；成员使用 small_snake 的要求保留。当前只形成迁移计划，不修改实现代码。
+
+P30 于 2026-11-05 在本次架构讨论中提出并获所有者明确批准，所有者随后要求将完整设计写入
+`vibe-docs/arch/` 并修订旧冲突文档；本次据此直接登记 `ACCEPTED` 并提升。批准范围是目标
+架构及相应规约修订，本轮不改实现、不变更已有 ABI 编码。P25/P26 仍为待裁决，不随 P30 提升。
+
+2026-11-06 所有者要求补齐全部旧文档；本次按同一已批准 P30 同步编码、构建、测试、错误处理、
+项目指引和旧增量计划，不新增架构决策、不提升尚待裁决的 DSL/ABI 提案。
 
 ---
 
@@ -53,6 +65,7 @@ T0 三指标仲裁顺序 `性能 > 兼容性 > 可维护性` 已确认 (spec.md 
 | P26  | **参数 DSL 与 frame-slot 参数块 ABI** `PROPOSED`：受限 DSL 文法与内建函数集、值类型到 MC `AttributeType` 的显式映射（含 RGB_COLOR 等打包类型）、参数块 schema 与编译期偏移分配规则 | CodingConvention §1 / CommandStreamFormat §9 / ADR-0005 D2·D4 |
 
 > ADR-0005 D5 另记录两项**明确推迟、非放弃**的方向，落地时须先在此登记并裁决：
-> Tier 2 外部声明数据源 (D5.1)、B 类图结构决策 (D5.2)。
+> Tier 2 外部声明数据源 (D5.1)、受限 TA DSL 的 B 类图结构决策 (D5.2)。后者不等于
+> P30 已批准的引擎 helper/Drawer 动态组织能力，不得以此禁止 Prepare 修改当前帧需求。
 
 新的扩充建议在此登记，标 `PROPOSED`，经所有者确认后迁入对应正式文档并在 CHANGELOG 记录。

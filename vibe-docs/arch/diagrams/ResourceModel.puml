@@ -1,0 +1,87 @@
+@startuml
+!include ArchitectureTheme.puml
+title 05 资源节点、访问声明与可定制执行
+top to bottom direction
+
+class RDGPassNode {
+  passIdentifier
+  renderingDescription
+}
+class RenderingDescription {
+  readResources : List<ResourceAccess>
+  writeResources : List<ResourceAccess>
+  executionHelper : PassExecutionHelper
+  attachmentConfiguration
+}
+class "readResources" as ReadResources {
+  Read / ReadWrite
+}
+class "writeResources" as WriteResources {
+  Write / ReadWrite
+}
+class PassExecutionHelper {
+  Prepare(editableDescription, sceneSnapshot)
+  BuildTasks(frameResourceView, drawerConfiguration)
+}
+class ResourceAccess {
+  resourceReference : logical handle / View / collection
+  usage : Sampled / Attachment / Storage / Transfer ...
+  scope : members / aspect / mip / layer / byte range
+  executionStages
+  initializationPolicy / externalContract
+}
+class ResourceNode {
+  nodeIdentifier / resourceKind
+  logicalMembers : List<LogicalResourceHandle>
+  memberMetadata : stable light/view key mapping
+  resourceDescriptions / ownershipPolicy
+  providerIdentifier
+  revision / dirty
+}
+class LogicalResourceHandle {
+  registry / slot / generation
+  resourceType
+}
+class "Freeze：访问声明快照" as AccessSnapshot {
+  frozenRevision / frozenMembers
+  canonical leaf identity + View/range
+  normalized Read / Write / ReadWrite
+}
+class "图分析 → FramePlan" as FramePlan {
+  RAW / WAR / WAW
+  lifetime / initialization / queue dependencies
+}
+
+RDGPassNode *-- RenderingDescription
+RenderingDescription *-- ReadResources
+RenderingDescription *-- WriteResources
+RenderingDescription *-- PassExecutionHelper : 并列持有
+ReadResources --> ResourceAccess
+WriteResources --> ResourceAccess
+ResourceAccess --> LogicalResourceHandle : 直接叶子 / View
+ResourceAccess --> ResourceNode : 集合或稳定成员选择
+ResourceNode o-- LogicalResourceHandle : 逻辑成员；无裸 RHI handle
+PassExecutionHelper ..> ResourceNode : Prepare 经受控编辑入口更新
+ResourceAccess --> AccessSnapshot : Freeze 展开
+ResourceNode --> AccessSnapshot : 同次执行一致成员快照
+AccessSnapshot --> FramePlan
+
+note right of PassExecutionHelper
+  用户定义 helper 与资源列表定义上平级。
+  Prepare 决定需求和 Drawer 配置；
+  BuildTasks 只能消费冻结资源及已发布映射。
+  修改集合须由指定 provider 协调。
+end note
+note right of ResourceNode
+  dirty/revision 表示定义发生变化。
+  比较签名后局部更新访问、分配或绑定；
+  不等于内容已初始化、GPU 已完成或无需绘制。
+  Worker 不清共享 dirty、不改成员列表。
+end note
+note bottom of AccessSnapshot
+  ReadWrite 在读、写两侧一致登记并归一化。
+  不同 Material/View 引用同一叶子必须合并身份；
+  范围重叠需建立依赖，atlas rect 不自动隔离 image 状态。
+  此处 Freeze 在物理解析前；并非 PublishResourceView。
+end note
+@enduml

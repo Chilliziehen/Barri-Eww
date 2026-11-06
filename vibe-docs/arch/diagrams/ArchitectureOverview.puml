@@ -1,0 +1,64 @@
+@startuml
+!include ArchitectureTheme.puml
+title 01 · 总体渲染架构
+top to bottom direction
+
+package "定义与输入 · 逻辑所有权" {
+  component "GraphDefinition\nPass / ResourceNode / 扩展配置" as Graph
+  component "SceneSnapshot\n物体 / 光源 / 视图" as Scene
+  component "AssetSystem + MaterialSystem\nMaterial / Texture / Shader / Mesh" as Assets
+  component "PersistentResourceManager\nhistory 身份 / 有效性 / 跨帧租约" as History
+}
+
+package "当前帧计划 · Core 协调" {
+  component "PassExecutionHelper.Prepare\n资源需求 + 访问声明 + Drawer 配置" as Prepare #E9F5ED
+  component "冻结资源访问声明\n展开集合 / 材质叶子 / 子资源身份" as Freeze
+  component "RenderGraphCompiler → FramePlan\n读写依赖 / 裁剪 / 生命周期 / 队列与同步" as Compiler
+}
+
+package "统一资源解析 · Core 契约 + Native 物理权威" {
+  component "GPUResourceManager.Realize\n逻辑资源 → 分配 / 复用 / 导入的物理表示" as Resources #F0EEFA
+  component "Binding / Pipeline\n稳定布局 + 具体资源版本" as Binding
+  component "PublishResourceView\n只读 FrameResourceView / ResolvedMaterial" as ResourceView #F0EEFA
+}
+
+package "执行 · 自定义策略与引擎调度" {
+  component "Helper.BuildTasks → Drawer\n场景筛选 / 排序 / 批次 / RenderTask" as Tasks #E9F5ED
+  component "TaskScheduler → Workers\nCPU 工作 + 并行命令录制" as Workers
+  component "Submission / Completion\n统一提交 + GPU 依赖 + 完成事实" as Submit
+}
+
+component "RHI / GPU\n执行命令与 Shader" as Device #F0EEFA
+component "Presentation\nGraphOutput → GUI 合成 / blit → present\nswapchain 归此层管理" as Present #FFF2E2
+component "Retirement\nCPU 租约释放 + 全部 GPU 使用完成\n再回收旧物理代际" as Retire #F0EEFA
+
+Graph --> Prepare
+Scene --> Prepare
+Assets --> Prepare
+History --> Prepare
+Prepare --> Freeze
+Freeze --> Compiler
+Compiler --> Resources
+Resources --> Binding
+Resources --> ResourceView
+Binding --> ResourceView
+ResourceView --> Tasks
+Tasks --> Workers
+Workers --> Submit
+Submit --> Device
+Device --> Retire : 完成事实
+Retire ..> Resources : 安全复用 / 释放
+ResourceView --> Present : 输出资源及交接契约
+Present --> Submit : 呈现尾段与依赖
+
+note right of Tasks
+  BuildTasks 只能使用声明子集。
+  Worker 录制完成 ≠ GPU 完成。
+  局部命令缓存可选，整图不要求预录。
+end note
+
+legend bottom
+  绿色：用户策略扩展　紫色：物理映射与生命周期　橙色：独立呈现边界
+  箭头表示职责之间的数据 / 调度依赖；不表示每个模块对应独立线程。
+endlegend
+@enduml

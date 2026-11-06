@@ -1,89 +1,69 @@
-# ADR-0003: 执行模型 —— 编译分级与运行时微内核
+# ADR-0003: 原执行模型的替代记录
 
-- **状态**: Accepted (2026-07-20，所有者确认)
-- **决策者**: 项目所有者 (Chilliziehen)、Claude
-- **关系**: 细化 [ADR-0001](ADR-0001-RdgRuntimeArchitecture.md) (阶段划分) 与
-  [ADR-0002](ADR-0002-CommandStreamFormat.md) (BECS 定位)；不推翻任何既有决策，
-  但**收紧其中的措辞与残留自由度**。
-- **来源**: 所有者设计意图澄清 (2026-07-20)。
+- **状态**: Superseded；2026-07-20 的原决定已于 2026-11-05 由所有者批准的
+  [ADR-0007](ADR-0007-DynamicFramePlanningAndUnifiedResources.md) 取代。
+- **整理日期**: 2026-11-06。本文只保留原动机、废止范围与迁移指引；原全文由 Git 历史保留。
+- **决策者**: 项目所有者 (Chilliziehen)。
+- **关系**: 原先细化 ADR-0001 的阶段划分与 ADR-0002 的命令流角色；现在不再定义独立的
+  运行时职责白名单，也不再作为新功能的预录制准入门槛。
 
----
+## 原动机与替代原因
 
-## Context
+原决定希望把静态图结构、同步、资源生命周期和命令序列尽早固定，减少 CPU 录制、运行时
+分发和跨语言调用成本。基于当时“图与绘制序列长期稳定”的假定，它把整图预录和参数更新
+作为统一执行模型，并将 Native 限定为较小的运行时微内核。
 
-常规 RDG 系统 (UE RDG、Granite、vk-mirage 原型) 的形态是：解析图 → 拓扑排序成
-执行流 → **一个常驻运行时每帧读取并维护该执行流** (`for each pass: execute(pass)`)。
-执行流是运行时的数据，"下一步做什么"由运行时读数据决定。
+动态光源、阴影视图、材质、资源集合与用户定义 Drawer 使这些输入不能统一在加载期获得。
+图依赖分析、物理资源解析、任务构建与 GPU 命令录制必须分别决定时机。强制复用整图命令
+会把正常动态工作变成例外，无法满足所有者已批准的自定义执行空间，因此整体模型被替代。
 
-本项目的立场 (所有者原则)：**凡编译期可确定者，不得在执行期再确定。** 图是静态的，
-因此图的一切派生物 (顺序、barrier、生命周期、lane 划分) 都应编译为**直线代码**，
-执行期不存在图、不存在 pass 循环、不存在调度器：
+## 废止条款与现行替代
 
+| 原条款 | 已撤销的约束 | 现行处理 |
+| --- | --- | --- |
+| D1 图层 | 运行时图、Pass 循环和调度器必须消失 | Prepare 后冻结本帧访问，允许生成或更新 FramePlan 并调度任务 |
+| D1 命令层 | 图的命令必须在 bake/load 一次预录 | Drawer/执行器动态生成工作；命令缓存是可关闭的局部优化 |
+| D1 变体层 | 所有拓扑变化必须提前枚举 | 已知部分特化，动态资源与工作在输入就绪时决定 |
+| D2 BECS | 命令流只可在加载期消费 | 支持按批次生成；每份新内容和绑定都建立验证与冻结契约 |
+| D2 动态策略 | 参数间接化、预烤变体、最后才重录的强制优先级 | 按实际成本选择动态录制、间接绘制或局部缓存，无全局固定优先级 |
+| D2 命名 | 以 Recorder/Loader 名称禁止每帧消费 | 名称说明具体职责；是否动态执行由阶段与生命周期协议决定 |
+| D3 微内核 | 封闭白名单排除图分析、任务调度和资源决策 | Core/Native 分工覆盖帧计划、统一物理资源、任务录制、提交和退休 |
+| Consequences | 逐 Pass 分发、调试钩子或动态录制视为架构违规 | 阶段级扩展合法，录制内层仍遵守性能、所有权和错误处理规约 |
+
+现行标准流程是：
+
+```text
+场景与资产快照
+  -> helper.Prepare
+  -> 冻结逻辑资源与访问
+  -> 图依赖、生命周期和同步分析
+  -> 统一物理资源解析与绑定
+  -> helper.BuildTasks / Drawer
+  -> Worker 命令录制
+  -> 统一提交与 GPU 完成跟踪
+  -> 安全退休
 ```
-[常规 Runtime]                      [本项目 Renderer (生成的直线字节码)]
-for each pass p in stream:          executeGeometryPass();
-    execute(p)                      executeLightingPass();
-                                    executePostProcessPass();
-                                    executeUserInterfacePass();
-                                    // present 由微内核帧循环完成 (见 D3)
-```
 
-运行时不是被消灭，而是**微内核化**：只保留"只有运行时能做的事"。
+## 继续保留的技术手段
 
-## Decision
+JIT 特化、固定参数布局、FFM 符号预解析、池化工作内存、批量命令运输、GPU-driven 与
+局部预录缓存仍可使用。它们应在各自适用的模块实现，不要求当前帧命令必须与上一帧相同。
+计划缓存、物理资源缓存、Descriptor 缓存与命令缓存各自验证有效性；缓存关闭时仍必须正确。
 
-### D1. 编译分级表 (每个决定固定在其输入最早可用的阶段)
+## 迁移约束
 
-| 层级 | 决定内容 | 固定时机 | 运行期形态 |
-| ---- | -------- | -------- | ---------- |
-| 图 | 拓扑/顺序/barrier/别名/lane 划分 | **图编译期** | **不存在** (已蒸发为直线字节码；无 pass 循环、无调度器) |
-| 命令序列 | 每 lane 的 `vkCmd*` 序列 | **bake→load 期** | **预录 `VkCommandBuffer`**；每帧成本 = submit |
-| 每帧参数 | 矩阵/uniform/间接计数 | 每帧 (数值本身动态) | 直线字节码写**持久映射 MemorySegment** + GPU indirect；**序列固定，仅值变** |
-| 拓扑变体 | permutation/条件分支 | **编译期全枚举** | 多份预烤产物，运行期**只做选择**，绝不构造 |
+- 本决定的替代不修改既有 BECS 编码、Version 1 FFM 字段或 symbol 语义；动态任务 ABI
+  需要独立定义，不能把新 FramePlan 偷渡进旧 loaded-module owner。
+- 现有静态模块可以继续工作，presentation 局部预录仍是合法优化方向；不必为了新架构
+  删除已验证的局部优化。当前 clear demo 的逐帧录制路径也不构成架构例外。
+- 源代码中保留的 ADR-0003 注释描述原实现假设，不能覆盖现行规格；随相应实现迁移更新，
+  本次仅调整文档。
+- 已取消原 Follow-ups 中以“微内核白名单”和组件更名决定后续增量范围的要求。
 
-> 关键洞察：预录 `VkCommandBuffer` 才是 RDG 在 Vulkan 语境下真正的"原生代码"——
-> 即使是 C++ 直线 `execute(...)` 序列，每帧仍要重发全部 `vkCmd*`；预录 buffer 连
-> 这笔 CPU 成本也免掉，只剩 submit。本项目取后者，比示意图更进一步。
+## 现行阅读入口
 
-### D2. BECS 的定位收紧 (对 ADR-0002 的措辞修正)
-
-- BECS 流是**编译器输出的跨语言运输格式**，消费只发生在**加载期**
-  (校验 → 录制为 `VkCommandBuffer`)。**每帧路径不读任何 BECS 字节。**
-- **命名约束**：消费侧组件用 **Recorder / Loader** 语汇 (如
-  `CommandBufferRecorder`)，禁用 "Replayer / Interpreter" 语汇——名字会诱导后来者
-  把它写成每帧解释器。(ADR-0002 中的"回放器"一词自本 ADR 起按此理解。)
-- **动态 pass 三级策略** (对 ADR-0001 "动态 pass 每帧重录" 的收紧，按优先序)：
-  1. **参数间接化**：序列不变，值走 mapped memory / indirect buffer (首选，覆盖绝大多数"动态")；
-  2. **预烤变体选择**：序列有限变化 → 编译期枚举，运行期选段提交；
-  3. **每帧重录** (最后手段，如 UI 这类几何数量每帧变化的 pass)：也只是
-     "直线 Java 写 + 一次 native 录制调用"，录制路径依然无图逻辑、无查表。
-
-### D3. Native 运行时 = 微内核 (职责白名单)
-
-只有下列职责允许存在于运行时，**白名单之外的职责进入运行时须先过 ADR**：
-
-1. **bindless descriptor heap 驻留管理**——heap *population* 是运行时职责
-   (MC 流式加载区块/纹理，"索引 37 此刻是谁"只有运行时知道)；descriptor *layout*
-   与槽位分配方案是编译期职责，运行时不做布局决策；
-2. **帧循环**：swapchain acquire/present、fence/semaphore 轮转、frames-in-flight
-   (image index 只有 acquire 之后才存在，天然运行时)；
-3. **queue submit** (提交预录 buffer)；
-4. **流式资源驻留**：区块顶点/索引池的分配与回收 (数据内容运行时到达)；
-5. **装载**：BECS 校验 + 命令录制、§8 ClassLoader/产物装载配合 (每图一次，慢路径)。
-
-**明确禁止进入运行时**：图遍历、pass 调度、barrier 决策、资源生命周期/别名决策、
-descriptor 布局决策——这些的输入在编译期已齐备。
-
-## Consequences
-
-- swapchain 轮转与预录 buffer 的矛盾 → **按 swapchain image 预录 N 份**
-  (又一次"编译期枚举 + 运行期选择")，或渲染至离屏 + 预录 blit。
-- UI/文本类每帧变几何的 pass → mapped vertex pool + 参数化预录绘制优先；
-  重录为最后手段 (D2 策略 3)。
-- Profiling/调试钩子不得重新引入每 pass 的运行期分发 (编译期开关注入，§3)。
-- 未来任何"在运行时读产物决定行为"的提案，先对照 D1 表找它的最早可固定阶段。
-
-## Follow-ups
-
-- 回放器骨架更名为 **CommandBufferRecorder** 增量 (D2 命名约束的第一个落点)。
-- 微内核骨架 (帧循环 + submit) 为 Native 侧下一个大增量的边界依据。
+- [ADR-0007](ADR-0007-DynamicFramePlanningAndUnifiedResources.md)：所有者批准的替代决定。
+- [ArchitectureOverview](../arch/ArchitectureOverview.md)：模块职责与边界。
+- [FrameLifecycle](../arch/FrameLifecycle.md)：Prepare/BuildTasks 与冻结协议。
+- [CommandRecordingAndCaching](../arch/CommandRecordingAndCaching.md)：动态录制和局部缓存。
+- [MigrationAndValidation](../arch/MigrationAndValidation.md)：当前实现、迁移顺序及验收。

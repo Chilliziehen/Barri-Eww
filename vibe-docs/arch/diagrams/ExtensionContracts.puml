@@ -1,0 +1,60 @@
+@startuml
+!include ArchitectureTheme.puml
+title 16 · 用户扩展的能力、阶段与校验边界
+
+|引擎|
+start
+:读取纯数据 GraphDefinition\n扩展类型 ID + 版本 + 配置;
+:注册工厂匹配类型 / schema / 设备能力\n校验线程模型、资源效果、预算与失败策略;
+if (类型及配置有效？) then (是)
+else (否)
+  :终止当前候选并报错\n或选择替代类型，在新候选中重新校验;
+  stop
+endif
+:创建 helper 定义实例\n为本次执行建立独立 PreparedPass;
+
+|用户扩展|
+:Prepare(FrameContext, DescriptionEditor)\n请求逻辑资源、声明效果、选择 Drawer;
+note right
+  默认串行准备；并行须声明线程安全。
+  共享 ResourceNode 由唯一 provider 编辑。
+  Editor 作为事务自动更新 revision / dirty。
+end note
+
+|引擎|
+:冻结准备结果 → 规范化与图分析\n校验访问 / 生命周期 → Realize 候选资源;
+if (声明及资源实现有效？) then (是)
+  :发布只读 FrameResourceView\n关联已声明上传 / 初始化的就绪依赖;
+else (否)
+  :取消候选计划或有界重新 Prepare\n仅使用已声明的 fallback;
+  stop
+endif
+
+|用户扩展|
+:BuildTasks(PreparedPass, ResolvedPassContext)\n筛选 / 排序 / 批次 / Shader 用途选择;
+:生成 draw / compute / copy / ray-tracing 任务\n可使用符合条件的局部命令缓存;
+note right
+  可以缩小声明的访问集合。
+  新增图可见访问须回到 Prepare。
+  不修改 FrameResourceView，不直接 submit。
+  不要求一物体一任务，也不要求存在物体。
+end note
+
+|引擎|
+:校验任务访问属于冻结声明子集\n固定资源租约、render scope 与顺序;
+if (任务满足契约？) then (是)
+  :Worker 并行录制 → 统一提交\nGPU 执行 → 完成跟踪;
+else (否)
+  :停止任务发布 / 取消未提交工作\n异常收敛为带执行上下文的诊断;
+  stop
+endif
+:释放本次 CPU 执行状态\n按 GPU 完成事实退休物理对象;
+:扩展卸载等待回调 / 计划 / 任务退出\n底层资源仍服从独立的 GPU 退休条件;
+stop
+
+legend bottom
+  扩展语言、注册 API、异步任务 ABI 待实现增量固化。
+  helper / Drawer 为受信任扩展；ClassLoader 隔离不等于安全沙箱。
+  TA 参数 DSL 仍遵守 ADR-0005，不因本图扩大为任意逐 draw 脚本。
+endlegend
+@enduml
