@@ -16,22 +16,22 @@ namespace BarriEww {
  *        Layout is the wire format, pinned by the static_asserts below (ADR-0002 D1).
  */
 struct CommandStreamRenderingTemplateRecord {
-    std::uint32_t colorAttachmentCount;
-    std::uint32_t depthAttachmentPresent;
-    std::int32_t renderAreaOffsetX;
-    std::int32_t renderAreaOffsetY;
-    std::uint32_t renderAreaWidth;
-    std::uint32_t renderAreaHeight;
-    std::uint32_t layerCount;
-    std::uint32_t viewMask;
-    std::uint64_t attachmentsByteOffset;
+    std::uint32_t m_colorAttachmentCount;
+    std::uint32_t m_depthAttachmentPresent;
+    std::int32_t m_renderAreaOffsetX;
+    std::int32_t m_renderAreaOffsetY;
+    std::uint32_t m_renderAreaWidth;
+    std::uint32_t m_renderAreaHeight;
+    std::uint32_t m_layerCount;
+    std::uint32_t m_viewMask;
+    std::uint64_t m_attachmentsByteOffset;
 };
 
 static_assert(sizeof(CommandStreamRenderingTemplateRecord) == 40u,
               "RenderingTemplateTable directory records must be exactly 40 bytes");
-static_assert(offsetof(CommandStreamRenderingTemplateRecord, depthAttachmentPresent) == 4u);
-static_assert(offsetof(CommandStreamRenderingTemplateRecord, renderAreaWidth) == 16u);
-static_assert(offsetof(CommandStreamRenderingTemplateRecord, layerCount) == 24u);
-static_assert(offsetof(CommandStreamRenderingTemplateRecord, attachmentsByteOffset) == 32u);
+static_assert(offsetof(CommandStreamRenderingTemplateRecord, m_depthAttachmentPresent) == 4u);
+static_assert(offsetof(CommandStreamRenderingTemplateRecord, m_renderAreaWidth) == 16u);
+static_assert(offsetof(CommandStreamRenderingTemplateRecord, m_layerCount) == 24u);
+static_assert(offsetof(CommandStreamRenderingTemplateRecord, m_attachmentsByteOffset) == 32u);
 
 } // namespace BarriEww

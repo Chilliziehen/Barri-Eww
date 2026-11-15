@@ -15,18 +15,18 @@ namespace BarriEww {
  *        bits as the u32 stencil clear. Layout is the wire format, pinned below.
  */
 struct CommandStreamRenderingAttachmentRecord {
-    std::uint32_t imageViewSlot;
-    std::uint32_t imageLayoutValue;
-    std::uint32_t loadOpValue;
-    std::uint32_t storeOpValue;
-    float clearValue[4];
+    std::uint32_t m_imageViewSlot;
+    std::uint32_t m_imageLayoutValue;
+    std::uint32_t m_loadOpValue;
+    std::uint32_t m_storeOpValue;
+    float m_clearValue[4];
 };
 
 static_assert(sizeof(CommandStreamRenderingAttachmentRecord) == 32u,
               "Rendering attachment records must be exactly 32 bytes (schema v0.1)");
-static_assert(offsetof(CommandStreamRenderingAttachmentRecord, imageLayoutValue) == 4u);
-static_assert(offsetof(CommandStreamRenderingAttachmentRecord, loadOpValue) == 8u);
-static_assert(offsetof(CommandStreamRenderingAttachmentRecord, storeOpValue) == 12u);
-static_assert(offsetof(CommandStreamRenderingAttachmentRecord, clearValue) == 16u);
+static_assert(offsetof(CommandStreamRenderingAttachmentRecord, m_imageLayoutValue) == 4u);
+static_assert(offsetof(CommandStreamRenderingAttachmentRecord, m_loadOpValue) == 8u);
+static_assert(offsetof(CommandStreamRenderingAttachmentRecord, m_storeOpValue) == 12u);
+static_assert(offsetof(CommandStreamRenderingAttachmentRecord, m_clearValue) == 16u);
 
 } // namespace BarriEww

@@ -80,7 +80,7 @@ TEST_CASE("Shader module table validator accepts and rejects precisely",
         const auto validationResult = CommandStreamShaderModuleTableValidator::validate(
             makeSingleBlobShaderTable(corruptBlob));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidShaderBlobMagic);
     }
 
@@ -90,7 +90,7 @@ TEST_CASE("Shader module table validator accepts and rejects precisely",
         const auto validationResult = CommandStreamShaderModuleTableValidator::validate(
             makeSingleBlobShaderTable(tinyBlob));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidShaderBlobByteSize);
     }
 
@@ -103,7 +103,7 @@ TEST_CASE("Shader module table validator accepts and rejects precisely",
         const auto validationResult =
             CommandStreamShaderModuleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::ShaderBlobOutOfBounds);
     }
 }
@@ -123,9 +123,9 @@ TEST_CASE("Pipeline table validator accepts and rejects precisely",
             CommandStreamPipelineHandleTableValidator::validate(tableBytes);
         REQUIRE(validationResult.has_value());
         REQUIRE(validationResult->entryCount() == 3u);
-        REQUIRE(validationResult->entry(0u).pushConstantByteSize == 0u);
-        REQUIRE(validationResult->entry(1u).pushConstantByteSize == 4u);
-        REQUIRE(validationResult->entry(2u).pushConstantByteSize == 128u);
+        REQUIRE(validationResult->entry(0u).m_pushConstantByteSize == 0u);
+        REQUIRE(validationResult->entry(1u).m_pushConstantByteSize == 4u);
+        REQUIRE(validationResult->entry(2u).m_pushConstantByteSize == 128u);
     }
 
     SECTION("table smaller than its header") {
@@ -133,9 +133,9 @@ TEST_CASE("Pipeline table validator accepts and rejects precisely",
         const auto validationResult =
             CommandStreamPipelineHandleTableValidator::validate(tinyTableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::TableTooSmall);
-        REQUIRE(validationResult.error().byteOffset == 0u);
+        REQUIRE(validationResult.error().m_byteOffset == 0u);
     }
 
     SECTION("misaligned table base") {
@@ -147,9 +147,9 @@ TEST_CASE("Pipeline table validator accepts and rejects precisely",
         const auto validationResult =
             CommandStreamPipelineHandleTableValidator::validate(misalignedBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::MisalignedTableBase);
-        REQUIRE(validationResult.error().byteOffset == 0u);
+        REQUIRE(validationResult.error().m_byteOffset == 0u);
     }
 
     SECTION("header reserved flags are nonzero") {
@@ -159,36 +159,36 @@ TEST_CASE("Pipeline table validator accepts and rejects precisely",
         const auto validationResult =
             CommandStreamPipelineHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::NonZeroReservedFlags);
-        REQUIRE(validationResult.error().byteOffset == 4u);
+        REQUIRE(validationResult.error().m_byteOffset == 4u);
     }
 
     SECTION("entry reserved flags are nonzero") {
         const auto validationResult = CommandStreamPipelineHandleTableValidator::validate(
             makePipelineTable({{1u, 0u, 8u, 1u}}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::NonZeroReservedFlags);
-        REQUIRE(validationResult.error().byteOffset == 8u);
+        REQUIRE(validationResult.error().m_byteOffset == 8u);
     }
 
     SECTION("second malformed entry reports its own offset") {
         const auto validationResult = CommandStreamPipelineHandleTableValidator::validate(
             makePipelineTable({{1u, 0u, 8u, 0u}, {1u, 0u, 8u, 1u}}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::NonZeroReservedFlags);
-        REQUIRE(validationResult.error().byteOffset == 24u);
+        REQUIRE(validationResult.error().m_byteOffset == 24u);
     }
 
     SECTION("push constant size is not four-byte aligned") {
         const auto validationResult = CommandStreamPipelineHandleTableValidator::validate(
             makePipelineTable({{1u, 0u, 6u, 0u}}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidPushConstantByteSize);
-        REQUIRE(validationResult.error().byteOffset == 8u);
+        REQUIRE(validationResult.error().m_byteOffset == 8u);
     }
 
     SECTION("valid compute entry") {
@@ -198,14 +198,14 @@ TEST_CASE("Pipeline table validator accepts and rejects precisely",
             CommandStreamPipelineHandleTableValidator::validate(tableBytes);
         REQUIRE(validationResult.has_value());
         REQUIRE(validationResult->entryCount() == 1u);
-        REQUIRE(validationResult->entry(0u).pushConstantByteSize == 8u);
+        REQUIRE(validationResult->entry(0u).m_pushConstantByteSize == 8u);
     }
 
     SECTION("unassigned pipeline kind") {
         const auto validationResult = CommandStreamPipelineHandleTableValidator::validate(
             makePipelineTable({{7u, 0u, 8u, 0u}}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownPipelineKind);
     }
 
@@ -213,7 +213,7 @@ TEST_CASE("Pipeline table validator accepts and rejects precisely",
         const auto validationResult = CommandStreamPipelineHandleTableValidator::validate(
             makePipelineTable({{1u, 0u, 132u, 0u}}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidPushConstantByteSize);
     }
 
@@ -223,7 +223,7 @@ TEST_CASE("Pipeline table validator accepts and rejects precisely",
         const auto validationResult =
             CommandStreamPipelineHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::TableSizeMismatch);
     }
 }

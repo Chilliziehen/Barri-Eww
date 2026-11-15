@@ -77,19 +77,19 @@ TEST_CASE("Committed golden lane stream validates and decodes as authored",
 
     auto commandIterator = validationResult->begin();
     const auto drawRecord = *commandIterator;
-    REQUIRE(drawRecord.opcode == CommandStreamOpcode::Draw);
-    REQUIRE(drawRecord.payloadBytes.size() == 16u);
-    REQUIRE(readUnsignedInteger(drawRecord.payloadBytes, 0u) == 3u);  // vertexCount
-    REQUIRE(readUnsignedInteger(drawRecord.payloadBytes, 4u) == 1u);  // instanceCount
-    REQUIRE(readUnsignedInteger(drawRecord.payloadBytes, 8u) == 0u);  // firstVertex
-    REQUIRE(readUnsignedInteger(drawRecord.payloadBytes, 12u) == 0u); // firstInstance
+    REQUIRE(drawRecord.m_opcode == CommandStreamOpcode::Draw);
+    REQUIRE(drawRecord.m_payloadBytes.size() == 16u);
+    REQUIRE(readUnsignedInteger(drawRecord.m_payloadBytes, 0u) == 3u);  // vertexCount
+    REQUIRE(readUnsignedInteger(drawRecord.m_payloadBytes, 4u) == 1u);  // instanceCount
+    REQUIRE(readUnsignedInteger(drawRecord.m_payloadBytes, 8u) == 0u);  // firstVertex
+    REQUIRE(readUnsignedInteger(drawRecord.m_payloadBytes, 12u) == 0u); // firstInstance
 
     ++commandIterator;
     const auto dispatchRecord = *commandIterator;
-    REQUIRE(dispatchRecord.opcode == CommandStreamOpcode::Dispatch);
-    REQUIRE(readUnsignedInteger(dispatchRecord.payloadBytes, 0u) == 1u); // groupCountX
-    REQUIRE(readUnsignedInteger(dispatchRecord.payloadBytes, 4u) == 2u); // groupCountY
-    REQUIRE(readUnsignedInteger(dispatchRecord.payloadBytes, 8u) == 3u); // groupCountZ
+    REQUIRE(dispatchRecord.m_opcode == CommandStreamOpcode::Dispatch);
+    REQUIRE(readUnsignedInteger(dispatchRecord.m_payloadBytes, 0u) == 1u); // groupCountX
+    REQUIRE(readUnsignedInteger(dispatchRecord.m_payloadBytes, 4u) == 2u); // groupCountY
+    REQUIRE(readUnsignedInteger(dispatchRecord.m_payloadBytes, 8u) == 3u); // groupCountZ
 
     ++commandIterator;
     REQUIRE(commandIterator == validationResult->end());
@@ -110,24 +110,24 @@ TEST_CASE("Committed ImageView table golden validates and decodes as authored",
     REQUIRE(validationResult->entryCount() == 2u);
 
     const auto firstEntry = validationResult->entry(0u);
-    REQUIRE(firstEntry.imageSlot == 4u);
-    REQUIRE(firstEntry.imageViewKindValue == 2u);
-    REQUIRE(firstEntry.formatValue == 1u);
-    REQUIRE(firstEntry.aspectMaskValue == 0x1u);
-    REQUIRE(firstEntry.baseMipLevel == 1u);
-    REQUIRE(firstEntry.mipLevelCount == 2u);
-    REQUIRE(firstEntry.baseArrayLayer == 3u);
-    REQUIRE(firstEntry.arrayLayerCount == 1u);
+    REQUIRE(firstEntry.m_imageSlot == 4u);
+    REQUIRE(firstEntry.m_imageViewKindValue == 2u);
+    REQUIRE(firstEntry.m_formatValue == 1u);
+    REQUIRE(firstEntry.m_aspectMaskValue == 0x1u);
+    REQUIRE(firstEntry.m_baseMipLevel == 1u);
+    REQUIRE(firstEntry.m_mipLevelCount == 2u);
+    REQUIRE(firstEntry.m_baseArrayLayer == 3u);
+    REQUIRE(firstEntry.m_arrayLayerCount == 1u);
 
     const auto secondEntry = validationResult->entry(1u);
-    REQUIRE(secondEntry.imageSlot == 8u);
-    REQUIRE(secondEntry.imageViewKindValue == 3u);
-    REQUIRE(secondEntry.formatValue == 5u);
-    REQUIRE(secondEntry.aspectMaskValue == 0x2u);
-    REQUIRE(secondEntry.baseMipLevel == 0u);
-    REQUIRE(secondEntry.mipLevelCount == 1u);
-    REQUIRE(secondEntry.baseArrayLayer == 0u);
-    REQUIRE(secondEntry.arrayLayerCount == 1u);
+    REQUIRE(secondEntry.m_imageSlot == 8u);
+    REQUIRE(secondEntry.m_imageViewKindValue == 3u);
+    REQUIRE(secondEntry.m_formatValue == 5u);
+    REQUIRE(secondEntry.m_aspectMaskValue == 0x2u);
+    REQUIRE(secondEntry.m_baseMipLevel == 0u);
+    REQUIRE(secondEntry.m_mipLevelCount == 1u);
+    REQUIRE(secondEntry.m_baseArrayLayer == 0u);
+    REQUIRE(secondEntry.m_arrayLayerCount == 1u);
 }
 
 // RenderingTemplateTable ABI arbiter: Java emits the committed table byte-exactly, and
@@ -145,18 +145,18 @@ TEST_CASE("Committed rendering template table golden validates and decodes as au
     REQUIRE(validationResult->templateCount() == 1u);
 
     const auto record = validationResult->templateRecord(0u);
-    REQUIRE(record.colorAttachmentCount == 1u);
-    REQUIRE(record.depthAttachmentPresent == 0u);
-    REQUIRE(record.renderAreaWidth == 8u);
-    REQUIRE(record.renderAreaHeight == 8u);
-    REQUIRE(record.layerCount == 1u);
+    REQUIRE(record.m_colorAttachmentCount == 1u);
+    REQUIRE(record.m_depthAttachmentPresent == 0u);
+    REQUIRE(record.m_renderAreaWidth == 8u);
+    REQUIRE(record.m_renderAreaHeight == 8u);
+    REQUIRE(record.m_layerCount == 1u);
 
     const auto attachment = validationResult->attachmentRecord(0u, 0u);
-    REQUIRE(attachment.imageViewSlot == 0u);
-    REQUIRE(attachment.imageLayoutValue == 2u); // ColorAttachment
-    REQUIRE(attachment.loadOpValue == 1u);      // Clear
-    REQUIRE(attachment.storeOpValue == 0u);     // Store
-    REQUIRE(attachment.clearValue[3] == 1.0f);
+    REQUIRE(attachment.m_imageViewSlot == 0u);
+    REQUIRE(attachment.m_imageLayoutValue == 2u); // ColorAttachment
+    REQUIRE(attachment.m_loadOpValue == 1u);      // Clear
+    REQUIRE(attachment.m_storeOpValue == 0u);     // Store
+    REQUIRE(attachment.m_clearValue[3] == 1.0f);
 }
 
 // GraphicsPipelineTable ABI arbiter: Java emits the committed table byte-exactly, and
@@ -174,19 +174,19 @@ TEST_CASE("Committed graphics pipeline table golden validates and decodes as aut
     REQUIRE(validationResult->pipelineCount() == 1u);
 
     const auto record = validationResult->pipelineRecord(0u);
-    REQUIRE(record.vertexShaderModuleSlot == 0u);
-    REQUIRE(record.fragmentShaderModuleSlot == 1u);
-    REQUIRE(record.pushConstantByteSize == 8u);
-    REQUIRE(record.topologyValue == 4u); // TriangleList
-    REQUIRE(record.colorAttachmentCount == 1u);
-    REQUIRE(record.colorAttachmentFormatValues[0] == 1u); // R8G8B8A8Unorm
-    REQUIRE(record.colorAttachmentFormatValues[7] == 0u);
-    REQUIRE(record.depthAttachmentFormatValue == 5u); // D32Float
-    REQUIRE(record.depthTestEnable == 1u);
-    REQUIRE(record.depthWriteEnable == 1u);
-    REQUIRE(record.depthCompareOperationValue == 4u); // LessOrEqual
-    REQUIRE(record.cullModeValue == 3u);              // Back
-    REQUIRE(record.frontFaceValue == 1u);             // CounterClockwise
+    REQUIRE(record.m_vertexShaderModuleSlot == 0u);
+    REQUIRE(record.m_fragmentShaderModuleSlot == 1u);
+    REQUIRE(record.m_pushConstantByteSize == 8u);
+    REQUIRE(record.m_topologyValue == 4u); // TriangleList
+    REQUIRE(record.m_colorAttachmentCount == 1u);
+    REQUIRE(record.m_colorAttachmentFormatValues[0] == 1u); // R8G8B8A8Unorm
+    REQUIRE(record.m_colorAttachmentFormatValues[7] == 0u);
+    REQUIRE(record.m_depthAttachmentFormatValue == 5u); // D32Float
+    REQUIRE(record.m_depthTestEnable == 1u);
+    REQUIRE(record.m_depthWriteEnable == 1u);
+    REQUIRE(record.m_depthCompareOperationValue == 4u); // LessOrEqual
+    REQUIRE(record.m_cullModeValue == 3u);              // Back
+    REQUIRE(record.m_frontFaceValue == 1u);             // CounterClockwise
 }
 
 // Module-level arbiter: the same committed golden module must be produced byte-exactly
@@ -213,12 +213,12 @@ TEST_CASE("Committed golden module validates and decodes as authored",
     REQUIRE(barrierTableValidationResult.has_value());
     REQUIRE(barrierTableValidationResult->batchCount() == 2u);
     const auto goldenGlobalBarrier = barrierTableValidationResult->globalBarrier(0u, 0u);
-    REQUIRE(goldenGlobalBarrier.sourceAccessMask == 0x1000u);   // TRANSFER_WRITE
-    REQUIRE(goldenGlobalBarrier.destinationAccessMask == 0x800u); // TRANSFER_READ
+    REQUIRE(goldenGlobalBarrier.m_sourceAccessMask == 0x1000u);   // TRANSFER_WRITE
+    REQUIRE(goldenGlobalBarrier.m_destinationAccessMask == 0x800u); // TRANSFER_READ
     const auto goldenBufferBarrier = barrierTableValidationResult->bufferBarrier(1u, 0u);
-    REQUIRE(goldenBufferBarrier.bufferSlot == 1u);
-    REQUIRE(goldenBufferBarrier.byteCount
-            == BarriEww::CommandStreamBufferBarrierRecord::s_wholeByteCount);
+    REQUIRE(goldenBufferBarrier.m_bufferSlot == 1u);
+    REQUIRE(goldenBufferBarrier.m_byteCount
+            == BarriEww::CommandStreamBufferBarrierRecord::m_wholeByteCount);
 
     const auto bufferTableSection =
         validationResult->findSection(CommandStreamModuleSectionType::BufferHandleTable);
@@ -229,36 +229,36 @@ TEST_CASE("Committed golden module validates and decodes as authored",
     REQUIRE(tableValidationResult->entryCount() == 3u);
 
     const auto stagingEntry = tableValidationResult->entry(0u);
-    REQUIRE(stagingEntry.byteSize == 64u);
-    REQUIRE(stagingEntry.usageFlags
+    REQUIRE(stagingEntry.m_byteSize == 64u);
+    REQUIRE(stagingEntry.m_usageFlags
             == static_cast<std::uint32_t>(CommandStreamBufferUsage::TransferSource));
-    REQUIRE(stagingEntry.memoryKindValue
+    REQUIRE(stagingEntry.m_memoryKindValue
             == static_cast<std::uint32_t>(
                    CommandStreamBufferMemoryKind::HostVisiblePersistentMapped));
     const auto deviceEntry = tableValidationResult->entry(1u);
-    REQUIRE(deviceEntry.byteSize == 64u);
-    REQUIRE(deviceEntry.usageFlags
+    REQUIRE(deviceEntry.m_byteSize == 64u);
+    REQUIRE(deviceEntry.m_usageFlags
             == static_cast<std::uint32_t>(CommandStreamBufferUsage::TransferDestination));
-    REQUIRE(deviceEntry.memoryKindValue
+    REQUIRE(deviceEntry.m_memoryKindValue
             == static_cast<std::uint32_t>(CommandStreamBufferMemoryKind::DeviceLocal));
     const auto importedEntry = tableValidationResult->entry(2u);
     REQUIRE(importedEntry.isImported());
-    REQUIRE(importedEntry.importIdentifier == 1001u);
+    REQUIRE(importedEntry.m_importIdentifier == 1001u);
 
     const auto& laneZeroView = validationResult->laneStream(0u);
     REQUIRE(laneZeroView.commandCount() == 2u);
     auto laneZeroIterator = laneZeroView.begin();
-    REQUIRE((*laneZeroIterator).opcode == CommandStreamOpcode::Draw);
-    REQUIRE(readUnsignedInteger((*laneZeroIterator).payloadBytes, 0u) == 3u);
+    REQUIRE((*laneZeroIterator).m_opcode == CommandStreamOpcode::Draw);
+    REQUIRE(readUnsignedInteger((*laneZeroIterator).m_payloadBytes, 0u) == 3u);
     ++laneZeroIterator;
-    REQUIRE((*laneZeroIterator).opcode == CommandStreamOpcode::Dispatch);
-    REQUIRE(readUnsignedInteger((*laneZeroIterator).payloadBytes, 8u) == 3u); // groupCountZ
+    REQUIRE((*laneZeroIterator).m_opcode == CommandStreamOpcode::Dispatch);
+    REQUIRE(readUnsignedInteger((*laneZeroIterator).m_payloadBytes, 8u) == 3u); // groupCountZ
 
     const auto& laneOneView = validationResult->laneStream(1u);
     REQUIRE(laneOneView.commandCount() == 1u);
     const auto laneOneDrawRecord = *laneOneView.begin();
-    REQUIRE(laneOneDrawRecord.opcode == CommandStreamOpcode::Draw);
-    REQUIRE(readUnsignedInteger(laneOneDrawRecord.payloadBytes, 0u) == 6u); // vertexCount
+    REQUIRE(laneOneDrawRecord.m_opcode == CommandStreamOpcode::Draw);
+    REQUIRE(readUnsignedInteger(laneOneDrawRecord.m_payloadBytes, 0u) == 6u); // vertexCount
 }
 
 // Full-frame module arbiter (structure side): the committed FirstTriangleModule must
@@ -312,9 +312,9 @@ TEST_CASE("Committed first triangle module golden validates and decodes as autho
         CommandStreamGraphicsPipelineTableValidator::validate(*graphicsPipelineSection);
     REQUIRE(graphicsPipelineTableView.has_value());
     const auto pipelineRecord = graphicsPipelineTableView->pipelineRecord(0u);
-    REQUIRE(pipelineRecord.pushConstantByteSize == 8u);
-    REQUIRE(pipelineRecord.topologyValue == 4u); // TriangleList
-    REQUIRE(pipelineRecord.colorAttachmentFormatValues[0] == 1u); // R8G8B8A8Unorm
+    REQUIRE(pipelineRecord.m_pushConstantByteSize == 8u);
+    REQUIRE(pipelineRecord.m_topologyValue == 4u); // TriangleList
+    REQUIRE(pipelineRecord.m_colorAttachmentFormatValues[0] == 1u); // R8G8B8A8Unorm
 
     // The lane-0 stream decodes as the exact first-triangle command sequence.
     const auto& laneView = moduleView->laneStream(0u);
@@ -328,7 +328,7 @@ TEST_CASE("Committed first triangle module golden validates and decodes as autho
         CommandStreamOpcode::CopyImageToBuffer};
     std::size_t expectedOpcodeIndex = 0;
     for (const auto commandRecord : laneView) {
-        REQUIRE(commandRecord.opcode == expectedOpcodes[expectedOpcodeIndex]);
+        REQUIRE(commandRecord.m_opcode == expectedOpcodes[expectedOpcodeIndex]);
         ++expectedOpcodeIndex;
     }
     REQUIRE(expectedOpcodeIndex == 10u);

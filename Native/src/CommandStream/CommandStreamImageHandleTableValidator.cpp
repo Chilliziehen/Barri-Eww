@@ -53,7 +53,7 @@ CommandStreamImageHandleTableValidator::validate(
         return fail(TableTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(tableBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedTableBase, 0u);
     }
 
@@ -75,30 +75,30 @@ CommandStreamImageHandleTableValidator::validate(
         CommandStreamImageHandleTableEntry entry{};
         std::memcpy(&entry, tableBytes.data() + entryOffset, entryByteSize);
 
-        if (!isAssignedCommandStreamImageKind(entry.imageKindValue)) {
+        if (!isAssignedCommandStreamImageKind(entry.m_imageKindValue)) {
             return fail(UnknownImageKind, entryOffset);
         }
-        if (!isAssignedCommandStreamImageFormat(entry.formatValue)) {
+        if (!isAssignedCommandStreamImageFormat(entry.m_formatValue)) {
             return fail(UnknownImageFormat, entryOffset);
         }
         const bool isPowerOfTwoSampleCount =
-            entry.sampleCountValue == 1u || entry.sampleCountValue == 2u
-            || entry.sampleCountValue == 4u || entry.sampleCountValue == 8u;
+            entry.m_sampleCountValue == 1u || entry.m_sampleCountValue == 2u
+            || entry.m_sampleCountValue == 4u || entry.m_sampleCountValue == 8u;
         if (!isPowerOfTwoSampleCount) {
             return fail(UnknownSampleCount, entryOffset);
         }
         const bool isThreeDimensional =
-            entry.imageKindValue
+            entry.m_imageKindValue
             == static_cast<std::uint32_t>(CommandStreamImageKind::ThreeDimensional);
-        if (entry.width == 0u || entry.height == 0u || entry.depth == 0u
-            || entry.mipLevelCount == 0u || entry.arrayLayerCount == 0u
-            || (isThreeDimensional && entry.arrayLayerCount != 1u)) {
+        if (entry.m_width == 0u || entry.m_height == 0u || entry.m_depth == 0u
+            || entry.m_mipLevelCount == 0u || entry.m_arrayLayerCount == 0u
+            || (isThreeDimensional && entry.m_arrayLayerCount != 1u)) {
             return fail(InvalidImageDimensions, entryOffset);
         }
-        if (!isKnownCommandStreamImageUsageMask(entry.usageFlags)) {
+        if (!isKnownCommandStreamImageUsageMask(entry.m_usageFlags)) {
             return fail(UnknownUsageFlags, entryOffset);
         }
-        if (!entry.isImported() && entry.usageFlags == 0u) {
+        if (!entry.isImported() && entry.m_usageFlags == 0u) {
             return fail(InvalidCreatedImageDescription, entryOffset);
         }
     }

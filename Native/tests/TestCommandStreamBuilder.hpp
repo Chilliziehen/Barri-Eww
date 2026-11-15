@@ -43,14 +43,14 @@ public:
                                                bool overrideTotalByteSize = false,
                                                std::uint64_t forcedTotalByteSize = 0u) {
         CommandStreamHeader header{};
-        std::memcpy(header.magicBytes, CommandStreamHeader::s_expectedMagicBytes, 4u);
-        header.versionMajor = CommandStreamHeader::s_currentVersionMajor;
-        header.versionMinor = CommandStreamHeader::s_currentVersionMinor;
-        header.laneIndex = m_laneIndex;
-        header.commandCount = overrideCommandCount ? forcedCommandCount : m_commandCount;
-        header.totalByteSize =
+        std::memcpy(header.m_magicBytes, CommandStreamHeader::m_expectedMagicBytes, 4u);
+        header.m_versionMajor = CommandStreamHeader::m_currentVersionMajor;
+        header.m_versionMinor = CommandStreamHeader::m_currentVersionMinor;
+        header.m_laneIndex = m_laneIndex;
+        header.m_commandCount = overrideCommandCount ? forcedCommandCount : m_commandCount;
+        header.m_totalByteSize =
             overrideTotalByteSize ? forcedTotalByteSize : m_streamBytes.size();
-        header.graphHash = m_graphHash;
+        header.m_graphHash = m_graphHash;
         std::memcpy(m_streamBytes.data(), &header, sizeof header);
         return m_streamBytes;
     }

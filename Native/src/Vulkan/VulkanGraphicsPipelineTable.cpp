@@ -86,21 +86,21 @@ VulkanGraphicsPipelineTable::createFromTables(
          slotIndex < graphicsPipelineTableView.pipelineCount(); ++slotIndex) {
         const CommandStreamGraphicsPipelineRecord record =
             graphicsPipelineTableView.pipelineRecord(slotIndex);
-        if (record.vertexShaderModuleSlot >= shaderModuleTableView.entryCount()
-            || record.fragmentShaderModuleSlot >= shaderModuleTableView.entryCount()) {
+        if (record.m_vertexShaderModuleSlot >= shaderModuleTableView.entryCount()
+            || record.m_fragmentShaderModuleSlot >= shaderModuleTableView.entryCount()) {
             return fail(ShaderModuleSlotOutOfRange, slotIndex, VK_SUCCESS);
         }
 
         VkShaderModule vertexShaderModule = VK_NULL_HANDLE;
         VkResult vulkanResult = createShaderModuleFromBlob(
-            logicalDevice, shaderModuleTableView.blob(record.vertexShaderModuleSlot),
+            logicalDevice, shaderModuleTableView.blob(record.m_vertexShaderModuleSlot),
             vertexShaderModule);
         if (vulkanResult != VK_SUCCESS) {
             return fail(ShaderModuleCreationFailed, slotIndex, vulkanResult);
         }
         VkShaderModule fragmentShaderModule = VK_NULL_HANDLE;
         vulkanResult = createShaderModuleFromBlob(
-            logicalDevice, shaderModuleTableView.blob(record.fragmentShaderModuleSlot),
+            logicalDevice, shaderModuleTableView.blob(record.m_fragmentShaderModuleSlot),
             fragmentShaderModule);
         if (vulkanResult != VK_SUCCESS) {
             vkDestroyShaderModule(logicalDevice, vertexShaderModule, nullptr);
@@ -113,7 +113,7 @@ VulkanGraphicsPipelineTable::createFromTables(
         };
 
         GraphicsPipelineSlot pipelineSlot{};
-        pipelineSlot.pushConstantByteSize = record.pushConstantByteSize;
+        pipelineSlot.m_pushConstantByteSize = record.m_pushConstantByteSize;
         // Own the partially-initialized slot immediately so rollback covers it.
         partialTable.m_pipelineSlots.push_back(pipelineSlot);
         partialTable.m_pipelineRecords.push_back(record);
@@ -123,14 +123,14 @@ VulkanGraphicsPipelineTable::createFromTables(
         pushConstantRange.stageFlags =
             VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         pushConstantRange.offset = 0;
-        pushConstantRange.size = record.pushConstantByteSize;
+        pushConstantRange.size = record.m_pushConstantByteSize;
         VkPipelineLayoutCreateInfo pipelineLayoutCreateInfo{};
         pipelineLayoutCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
         pipelineLayoutCreateInfo.pushConstantRangeCount =
-            record.pushConstantByteSize > 0u ? 1u : 0u;
+            record.m_pushConstantByteSize > 0u ? 1u : 0u;
         pipelineLayoutCreateInfo.pPushConstantRanges = &pushConstantRange;
         vulkanResult = vkCreatePipelineLayout(logicalDevice, &pipelineLayoutCreateInfo,
-                                              nullptr, &ownedSlot.pipelineLayout);
+                                              nullptr, &ownedSlot.m_pipelineLayout);
         if (vulkanResult != VK_SUCCESS) {
             destroyShaderModules();
             return fail(PipelineLayoutCreationFailed, slotIndex, vulkanResult);
@@ -156,7 +156,7 @@ VulkanGraphicsPipelineTable::createFromTables(
         inputAssemblyState.sType =
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
         inputAssemblyState.topology = mapCommandStreamPrimitiveTopology(
-            static_cast<CommandStreamPrimitiveTopology>(record.topologyValue));
+            static_cast<CommandStreamPrimitiveTopology>(record.m_topologyValue));
 
         // Viewport and scissor are always dynamic (§9.11): counts only, no pointers.
         VkPipelineViewportStateCreateInfo viewportState{};
@@ -169,9 +169,9 @@ VulkanGraphicsPipelineTable::createFromTables(
             VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
         rasterizationState.polygonMode = VK_POLYGON_MODE_FILL;
         rasterizationState.cullMode = mapCommandStreamCullMode(
-            static_cast<CommandStreamCullMode>(record.cullModeValue));
+            static_cast<CommandStreamCullMode>(record.m_cullModeValue));
         rasterizationState.frontFace = mapCommandStreamFrontFace(
-            static_cast<CommandStreamFrontFace>(record.frontFaceValue));
+            static_cast<CommandStreamFrontFace>(record.m_frontFaceValue));
         rasterizationState.lineWidth = 1.0f;
 
         VkPipelineMultisampleStateCreateInfo multisampleState{};
@@ -183,21 +183,21 @@ VulkanGraphicsPipelineTable::createFromTables(
         depthStencilState.sType =
             VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
         depthStencilState.depthTestEnable =
-            record.depthTestEnable == 1u ? VK_TRUE : VK_FALSE;
+            record.m_depthTestEnable == 1u ? VK_TRUE : VK_FALSE;
         depthStencilState.depthWriteEnable =
-            record.depthWriteEnable == 1u ? VK_TRUE : VK_FALSE;
+            record.m_depthWriteEnable == 1u ? VK_TRUE : VK_FALSE;
         depthStencilState.depthCompareOp =
-            record.depthTestEnable == 1u
+            record.m_depthTestEnable == 1u
                 ? mapCommandStreamCompareOperation(
                       static_cast<CommandStreamCompareOperation>(
-                          record.depthCompareOperationValue))
+                          record.m_depthCompareOperationValue))
                 : VK_COMPARE_OP_NEVER;
 
         // v0.1 fixed state: blending disabled, all color channels written (§9.14).
         VkPipelineColorBlendAttachmentState colorBlendAttachments
-            [CommandStreamGraphicsPipelineRecord::s_maximumColorAttachmentCount]{};
+            [CommandStreamGraphicsPipelineRecord::m_maximumColorAttachmentCount]{};
         for (std::uint32_t attachmentIndex = 0;
-             attachmentIndex < record.colorAttachmentCount; ++attachmentIndex) {
+             attachmentIndex < record.m_colorAttachmentCount; ++attachmentIndex) {
             colorBlendAttachments[attachmentIndex].colorWriteMask =
                 VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT
                 | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
@@ -205,7 +205,7 @@ VulkanGraphicsPipelineTable::createFromTables(
         VkPipelineColorBlendStateCreateInfo colorBlendState{};
         colorBlendState.sType =
             VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-        colorBlendState.attachmentCount = record.colorAttachmentCount;
+        colorBlendState.attachmentCount = record.m_colorAttachmentCount;
         colorBlendState.pAttachments = colorBlendAttachments;
 
         constexpr VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT,
@@ -217,20 +217,20 @@ VulkanGraphicsPipelineTable::createFromTables(
 
         // Dynamic rendering: attachment formats replace the classic render pass.
         VkFormat colorAttachmentFormats
-            [CommandStreamGraphicsPipelineRecord::s_maximumColorAttachmentCount]{};
+            [CommandStreamGraphicsPipelineRecord::m_maximumColorAttachmentCount]{};
         for (std::uint32_t attachmentIndex = 0;
-             attachmentIndex < record.colorAttachmentCount; ++attachmentIndex) {
+             attachmentIndex < record.m_colorAttachmentCount; ++attachmentIndex) {
             colorAttachmentFormats[attachmentIndex] =
                 mapCommandStreamImageFormat(static_cast<CommandStreamImageFormat>(
-                    record.colorAttachmentFormatValues[attachmentIndex]));
+                    record.m_colorAttachmentFormatValues[attachmentIndex]));
         }
         VkPipelineRenderingCreateInfo renderingCreateInfo{};
         renderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-        renderingCreateInfo.colorAttachmentCount = record.colorAttachmentCount;
+        renderingCreateInfo.colorAttachmentCount = record.m_colorAttachmentCount;
         renderingCreateInfo.pColorAttachmentFormats = colorAttachmentFormats;
-        if (record.depthAttachmentFormatValue != 0u) {
+        if (record.m_depthAttachmentFormatValue != 0u) {
             const auto depthFormat =
-                static_cast<CommandStreamImageFormat>(record.depthAttachmentFormatValue);
+                static_cast<CommandStreamImageFormat>(record.m_depthAttachmentFormatValue);
             renderingCreateInfo.depthAttachmentFormat =
                 mapCommandStreamImageFormat(depthFormat);
             if ((commandStreamImageFormatAspectMask(depthFormat)
@@ -253,14 +253,14 @@ VulkanGraphicsPipelineTable::createFromTables(
         graphicsPipelineCreateInfo.pRasterizationState = &rasterizationState;
         graphicsPipelineCreateInfo.pMultisampleState = &multisampleState;
         graphicsPipelineCreateInfo.pDepthStencilState =
-            record.depthAttachmentFormatValue != 0u ? &depthStencilState : nullptr;
+            record.m_depthAttachmentFormatValue != 0u ? &depthStencilState : nullptr;
         graphicsPipelineCreateInfo.pColorBlendState = &colorBlendState;
         graphicsPipelineCreateInfo.pDynamicState = &dynamicState;
-        graphicsPipelineCreateInfo.layout = ownedSlot.pipelineLayout;
+        graphicsPipelineCreateInfo.layout = ownedSlot.m_pipelineLayout;
         graphicsPipelineCreateInfo.renderPass = VK_NULL_HANDLE;
         vulkanResult = vkCreateGraphicsPipelines(logicalDevice, VK_NULL_HANDLE, 1u,
                                                  &graphicsPipelineCreateInfo, nullptr,
-                                                 &ownedSlot.pipeline);
+                                                 &ownedSlot.m_pipeline);
         destroyShaderModules();
         if (vulkanResult != VK_SUCCESS) {
             return fail(PipelineCreationFailed, slotIndex, vulkanResult);
@@ -272,11 +272,11 @@ VulkanGraphicsPipelineTable::createFromTables(
 
 VulkanGraphicsPipelineTable::~VulkanGraphicsPipelineTable() {
     for (GraphicsPipelineSlot& pipelineSlot : m_pipelineSlots) {
-        if (pipelineSlot.pipeline != VK_NULL_HANDLE) {
-            vkDestroyPipeline(m_logicalDevice, pipelineSlot.pipeline, nullptr);
+        if (pipelineSlot.m_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(m_logicalDevice, pipelineSlot.m_pipeline, nullptr);
         }
-        if (pipelineSlot.pipelineLayout != VK_NULL_HANDLE) {
-            vkDestroyPipelineLayout(m_logicalDevice, pipelineSlot.pipelineLayout, nullptr);
+        if (pipelineSlot.m_pipelineLayout != VK_NULL_HANDLE) {
+            vkDestroyPipelineLayout(m_logicalDevice, pipelineSlot.m_pipelineLayout, nullptr);
         }
     }
 }

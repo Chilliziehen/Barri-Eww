@@ -43,11 +43,11 @@ VulkanPipelineTable::createFromTables(
     for (std::uint32_t slotIndex = 0; slotIndex < pipelineTableView.entryCount();
          ++slotIndex) {
         const CommandStreamPipelineHandleTableEntry entry = pipelineTableView.entry(slotIndex);
-        if (entry.shaderModuleSlot >= shaderModuleTableView.entryCount()) {
+        if (entry.m_shaderModuleSlot >= shaderModuleTableView.entryCount()) {
             return fail(ShaderModuleSlotOutOfRange, slotIndex, VK_SUCCESS);
         }
         const std::span<const std::byte> shaderBlob =
-            shaderModuleTableView.blob(entry.shaderModuleSlot);
+            shaderModuleTableView.blob(entry.m_shaderModuleSlot);
 
         VkShaderModuleCreateInfo shaderModuleCreateInfo{};
         shaderModuleCreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -62,7 +62,7 @@ VulkanPipelineTable::createFromTables(
         }
 
         PipelineSlot pipelineSlot{};
-        pipelineSlot.pushConstantByteSize = entry.pushConstantByteSize;
+        pipelineSlot.m_pushConstantByteSize = entry.m_pushConstantByteSize;
         // Own the partially-initialized slot immediately so rollback covers it.
         partialTable.m_pipelineSlots.push_back(pipelineSlot);
         PipelineSlot& ownedSlot = partialTable.m_pipelineSlots.back();
@@ -70,14 +70,14 @@ VulkanPipelineTable::createFromTables(
         VkPushConstantRange pushConstantRange{};
         pushConstantRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
         pushConstantRange.offset = 0;
-        pushConstantRange.size = entry.pushConstantByteSize;
+        pushConstantRange.size = entry.m_pushConstantByteSize;
         VkPipelineLayoutCreateInfo pipelineLayoutCreateInfo{};
         pipelineLayoutCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
         pipelineLayoutCreateInfo.pushConstantRangeCount =
-            entry.pushConstantByteSize > 0u ? 1u : 0u;
+            entry.m_pushConstantByteSize > 0u ? 1u : 0u;
         pipelineLayoutCreateInfo.pPushConstantRanges = &pushConstantRange;
         vulkanResult = vkCreatePipelineLayout(logicalDevice, &pipelineLayoutCreateInfo,
-                                              nullptr, &ownedSlot.pipelineLayout);
+                                              nullptr, &ownedSlot.m_pipelineLayout);
         if (vulkanResult != VK_SUCCESS) {
             vkDestroyShaderModule(logicalDevice, shaderModule, nullptr);
             return fail(PipelineLayoutCreationFailed, slotIndex, vulkanResult);
@@ -90,10 +90,10 @@ VulkanPipelineTable::createFromTables(
         computePipelineCreateInfo.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
         computePipelineCreateInfo.stage.module = shaderModule;
         computePipelineCreateInfo.stage.pName = "main"; // Fixed v0.1 entry point convention.
-        computePipelineCreateInfo.layout = ownedSlot.pipelineLayout;
+        computePipelineCreateInfo.layout = ownedSlot.m_pipelineLayout;
         vulkanResult = vkCreateComputePipelines(logicalDevice, VK_NULL_HANDLE, 1u,
                                                 &computePipelineCreateInfo, nullptr,
-                                                &ownedSlot.pipeline);
+                                                &ownedSlot.m_pipeline);
         vkDestroyShaderModule(logicalDevice, shaderModule, nullptr);
         if (vulkanResult != VK_SUCCESS) {
             return fail(PipelineCreationFailed, slotIndex, vulkanResult);
@@ -105,11 +105,11 @@ VulkanPipelineTable::createFromTables(
 
 VulkanPipelineTable::~VulkanPipelineTable() {
     for (PipelineSlot& pipelineSlot : m_pipelineSlots) {
-        if (pipelineSlot.pipeline != VK_NULL_HANDLE) {
-            vkDestroyPipeline(m_logicalDevice, pipelineSlot.pipeline, nullptr);
+        if (pipelineSlot.m_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(m_logicalDevice, pipelineSlot.m_pipeline, nullptr);
         }
-        if (pipelineSlot.pipelineLayout != VK_NULL_HANDLE) {
-            vkDestroyPipelineLayout(m_logicalDevice, pipelineSlot.pipelineLayout, nullptr);
+        if (pipelineSlot.m_pipelineLayout != VK_NULL_HANDLE) {
+            vkDestroyPipelineLayout(m_logicalDevice, pipelineSlot.m_pipelineLayout, nullptr);
         }
     }
 }

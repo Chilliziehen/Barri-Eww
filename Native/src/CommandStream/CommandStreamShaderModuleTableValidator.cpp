@@ -50,7 +50,7 @@ CommandStreamShaderModuleTableValidator::validate(
         return fail(TableTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(tableBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedTableBase, 0u);
     }
 
@@ -74,24 +74,24 @@ CommandStreamShaderModuleTableValidator::validate(
         CommandStreamShaderModuleTableEntry tableEntry{};
         std::memcpy(&tableEntry, tableBytes.data() + entryOffset, entryByteSize);
 
-        if (tableEntry.blobByteOffset % CommandStreamHeader::s_commandAlignment != 0u) {
+        if (tableEntry.m_blobByteOffset % CommandStreamHeader::m_commandAlignment != 0u) {
             return fail(MisalignedShaderBlob, entryOffset);
         }
-        if (tableEntry.blobByteOffset < directoryEndOffset
-            || tableEntry.blobByteOffset > tableBytes.size()
-            || tableEntry.blobByteSize > tableBytes.size() - tableEntry.blobByteOffset) {
+        if (tableEntry.m_blobByteOffset < directoryEndOffset
+            || tableEntry.m_blobByteOffset > tableBytes.size()
+            || tableEntry.m_blobByteSize > tableBytes.size() - tableEntry.m_blobByteOffset) {
             return fail(ShaderBlobOutOfBounds, entryOffset);
         }
-        if (tableEntry.blobByteSize < minimumSpirvByteSize
-            || tableEntry.blobByteSize % 4u != 0u) {
+        if (tableEntry.m_blobByteSize < minimumSpirvByteSize
+            || tableEntry.m_blobByteSize % 4u != 0u) {
             return fail(InvalidShaderBlobByteSize, entryOffset);
         }
         std::uint32_t firstBlobWord = 0;
         std::memcpy(&firstBlobWord,
-                    tableBytes.data() + static_cast<std::size_t>(tableEntry.blobByteOffset),
+                    tableBytes.data() + static_cast<std::size_t>(tableEntry.m_blobByteOffset),
                     sizeof firstBlobWord);
         if (firstBlobWord != spirvMagicWord) {
-            return fail(InvalidShaderBlobMagic, tableEntry.blobByteOffset);
+            return fail(InvalidShaderBlobMagic, tableEntry.m_blobByteOffset);
         }
     }
 

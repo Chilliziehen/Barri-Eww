@@ -19,21 +19,21 @@ namespace BarriEww {
  *        Layout is the wire format, pinned by the static_asserts below (ADR-0002 D1).
  */
 struct CommandStreamBufferHandleTableEntry {
-    std::uint64_t byteSize;
-    std::uint32_t usageFlags;
-    std::uint32_t memoryKindValue;
-    std::uint32_t importIdentifier;
-    std::uint32_t reservedFlags;
+    std::uint64_t m_byteSize;
+    std::uint32_t m_usageFlags;
+    std::uint32_t m_memoryKindValue;
+    std::uint32_t m_importIdentifier;
+    std::uint32_t m_reservedFlags;
 
     /** Whether this entry is imported rather than loader-created (see struct notes). */
-    [[nodiscard]] bool isImported() const noexcept { return importIdentifier != 0u; }
+    [[nodiscard]] bool isImported() const noexcept { return m_importIdentifier != 0u; }
 };
 
 static_assert(sizeof(CommandStreamBufferHandleTableEntry) == 24u,
               "BufferHandleTable entries must be exactly 24 bytes (schema v0.1)");
-static_assert(offsetof(CommandStreamBufferHandleTableEntry, usageFlags) == 8u);
-static_assert(offsetof(CommandStreamBufferHandleTableEntry, memoryKindValue) == 12u);
-static_assert(offsetof(CommandStreamBufferHandleTableEntry, importIdentifier) == 16u);
-static_assert(offsetof(CommandStreamBufferHandleTableEntry, reservedFlags) == 20u);
+static_assert(offsetof(CommandStreamBufferHandleTableEntry, m_usageFlags) == 8u);
+static_assert(offsetof(CommandStreamBufferHandleTableEntry, m_memoryKindValue) == 12u);
+static_assert(offsetof(CommandStreamBufferHandleTableEntry, m_importIdentifier) == 16u);
+static_assert(offsetof(CommandStreamBufferHandleTableEntry, m_reservedFlags) == 20u);
 
 } // namespace BarriEww

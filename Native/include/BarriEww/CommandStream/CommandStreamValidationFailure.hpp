@@ -13,8 +13,8 @@ namespace BarriEww {
  *        whole, such as size or alignment of the base address).
  */
 struct CommandStreamValidationFailure {
-    CommandStreamValidationError error;
-    std::uint64_t byteOffset;
+    CommandStreamValidationError m_error;
+    std::uint64_t m_byteOffset;
 };
 
 } // namespace BarriEww

@@ -20,13 +20,13 @@ HandleType makeSentinelHandle(std::uintptr_t value) {
 
 VulkanContextCreateInfo makeValidCreateInfo() {
     VulkanContextCreateInfo createInfo{};
-    createInfo.instance = makeSentinelHandle<VkInstance>(0x1);
-    createInfo.physicalDevice = makeSentinelHandle<VkPhysicalDevice>(0x2);
-    createInfo.logicalDevice = makeSentinelHandle<VkDevice>(0x3);
-    createInfo.queueFamilyIndices.graphicsFamily = 0u;
-    createInfo.queueFamilyIndices.presentFamily = 0u;
-    createInfo.graphicsQueue = makeSentinelHandle<VkQueue>(0x4);
-    createInfo.presentQueue = makeSentinelHandle<VkQueue>(0x5);
+    createInfo.m_instance = makeSentinelHandle<VkInstance>(0x1);
+    createInfo.m_physicalDevice = makeSentinelHandle<VkPhysicalDevice>(0x2);
+    createInfo.m_logicalDevice = makeSentinelHandle<VkDevice>(0x3);
+    createInfo.m_queueFamilyIndices.m_graphicsFamily = 0u;
+    createInfo.m_queueFamilyIndices.m_presentFamily = 0u;
+    createInfo.m_graphicsQueue = makeSentinelHandle<VkQueue>(0x4);
+    createInfo.m_presentQueue = makeSentinelHandle<VkQueue>(0x5);
     return createInfo;
 }
 
@@ -47,25 +47,25 @@ TEST_CASE("VulkanContext rejects null mandatory handles and missing families",
           "[vulkanContext]") {
     SECTION("null instance is rejected") {
         VulkanContextCreateInfo createInfo = makeValidCreateInfo();
-        createInfo.instance = VK_NULL_HANDLE;
+        createInfo.m_instance = VK_NULL_HANDLE;
         REQUIRE_THROWS_AS(VulkanContext{createInfo}, std::invalid_argument);
     }
 
     SECTION("null logical device is rejected") {
         VulkanContextCreateInfo createInfo = makeValidCreateInfo();
-        createInfo.logicalDevice = VK_NULL_HANDLE;
+        createInfo.m_logicalDevice = VK_NULL_HANDLE;
         REQUIRE_THROWS_AS(VulkanContext{createInfo}, std::invalid_argument);
     }
 
     SECTION("null graphics queue is rejected") {
         VulkanContextCreateInfo createInfo = makeValidCreateInfo();
-        createInfo.graphicsQueue = VK_NULL_HANDLE;
+        createInfo.m_graphicsQueue = VK_NULL_HANDLE;
         REQUIRE_THROWS_AS(VulkanContext{createInfo}, std::invalid_argument);
     }
 
     SECTION("missing present family is rejected") {
         VulkanContextCreateInfo createInfo = makeValidCreateInfo();
-        createInfo.queueFamilyIndices.presentFamily.reset();
+        createInfo.m_queueFamilyIndices.m_presentFamily.reset();
         REQUIRE_THROWS_AS(VulkanContext{createInfo}, std::invalid_argument);
     }
 }

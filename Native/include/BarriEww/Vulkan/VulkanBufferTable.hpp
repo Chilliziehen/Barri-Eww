@@ -37,15 +37,15 @@ public:
      *        placeholders. mappedPointer is non-null exactly for host-visible kinds.
      */
     struct BufferSlot {
-        VkBuffer buffer = VK_NULL_HANDLE;
-        VkDeviceMemory deviceMemory = VK_NULL_HANDLE;
-        std::byte* mappedPointer = nullptr;
-        std::uint64_t byteSize = 0;
+        VkBuffer m_buffer = VK_NULL_HANDLE;
+        VkDeviceMemory m_deviceMemory = VK_NULL_HANDLE;
+        std::byte* m_mappedPointer = nullptr;
+        std::uint64_t m_byteSize = 0;
         /** Non-zero exactly for entries carrying the DeviceAddress usage bit. */
-        VkDeviceAddress deviceAddress = 0;
+        VkDeviceAddress m_deviceAddress = 0;
         /** The entry's backend-neutral usage mask (recorder-side usage checks, D5). */
-        std::uint32_t neutralUsageFlags = 0;
-        bool isBound = false;
+        std::uint32_t m_neutralUsageFlags = 0;
+        bool m_isBound = false;
     };
 
     /**

@@ -64,7 +64,7 @@ CommandStreamRenderingTemplateTableValidator::validate(
         return fail(TableTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(tableBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedTableBase, 0u);
     }
 
@@ -91,46 +91,46 @@ CommandStreamRenderingTemplateTableValidator::validate(
         std::memcpy(&record, tableBytes.data() + directoryRecordOffset,
                     templateRecordByteSize);
 
-        if (record.depthAttachmentPresent > 1u) {
+        if (record.m_depthAttachmentPresent > 1u) {
             return fail(InvalidDepthAttachmentFlag, directoryRecordOffset);
         }
         const std::uint64_t attachmentCount =
-            static_cast<std::uint64_t>(record.colorAttachmentCount)
-            + record.depthAttachmentPresent;
+            static_cast<std::uint64_t>(record.m_colorAttachmentCount)
+            + record.m_depthAttachmentPresent;
         if (attachmentCount == 0u) {
             return fail(EmptyAttachmentSet, directoryRecordOffset);
         }
-        if (record.renderAreaWidth == 0u || record.renderAreaHeight == 0u) {
+        if (record.m_renderAreaWidth == 0u || record.m_renderAreaHeight == 0u) {
             return fail(EmptyRenderArea, directoryRecordOffset);
         }
-        if (record.layerCount == 0u) {
+        if (record.m_layerCount == 0u) {
             return fail(ZeroLayerCount, directoryRecordOffset);
         }
 
         const std::uint64_t regionByteSize = attachmentCount * attachmentRecordByteSize;
-        if (record.attachmentsByteOffset % CommandStreamHeader::s_commandAlignment != 0u) {
+        if (record.m_attachmentsByteOffset % CommandStreamHeader::m_commandAlignment != 0u) {
             return fail(MisalignedAttachmentRegion, directoryRecordOffset);
         }
-        if (record.attachmentsByteOffset < directoryEndOffset
-            || record.attachmentsByteOffset > tableBytes.size()
-            || regionByteSize > tableBytes.size() - record.attachmentsByteOffset) {
+        if (record.m_attachmentsByteOffset < directoryEndOffset
+            || record.m_attachmentsByteOffset > tableBytes.size()
+            || regionByteSize > tableBytes.size() - record.m_attachmentsByteOffset) {
             return fail(AttachmentRegionOutOfBounds, directoryRecordOffset);
         }
 
         for (std::uint64_t attachmentIndex = 0; attachmentIndex < attachmentCount;
              ++attachmentIndex) {
             const std::uint64_t attachmentOffset =
-                record.attachmentsByteOffset + attachmentIndex * attachmentRecordByteSize;
+                record.m_attachmentsByteOffset + attachmentIndex * attachmentRecordByteSize;
             CommandStreamRenderingAttachmentRecord attachment{};
             std::memcpy(&attachment, tableBytes.data() + attachmentOffset,
                         attachmentRecordByteSize);
-            if (!isAssignedCommandStreamImageLayout(attachment.imageLayoutValue)) {
+            if (!isAssignedCommandStreamImageLayout(attachment.m_imageLayoutValue)) {
                 return fail(UnknownAttachmentLayout, attachmentOffset);
             }
-            if (!isAssignedCommandStreamAttachmentLoadOperation(attachment.loadOpValue)) {
+            if (!isAssignedCommandStreamAttachmentLoadOperation(attachment.m_loadOpValue)) {
                 return fail(UnknownAttachmentLoadOperation, attachmentOffset);
             }
-            if (!isAssignedCommandStreamAttachmentStoreOperation(attachment.storeOpValue)) {
+            if (!isAssignedCommandStreamAttachmentStoreOperation(attachment.m_storeOpValue)) {
                 return fail(UnknownAttachmentStoreOperation, attachmentOffset);
             }
         }

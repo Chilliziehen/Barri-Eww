@@ -27,23 +27,23 @@ void writeFrameMetrics(const BarriEww::VulkanPresentationRuntime& runtime,
                        const BarriEww::VulkanPresentationRuntime::FrameMetrics& source,
                        BarriEww::NativePresentationFrameMetricsVersion1* target) {
     *target = {};
-    target->frameSequence = source.frameSequence;
-    target->swapchainGeneration = source.swapchainGeneration;
-    target->frameSlotIndex = source.frameSlotIndex;
-    target->imageIndex = source.imageIndex;
-    target->validFlags = source.validFlags;
-    target->presentResultValue = source.presentResultValue;
-    target->fenceWaitNanoseconds = source.fenceWaitNanoseconds;
-    target->acquireNanoseconds = source.acquireNanoseconds;
-    target->nativeSubmitCallNanoseconds = source.nativeSubmitCallNanoseconds;
-    target->presentCallNanoseconds = source.presentCallNanoseconds;
-    target->totalCpuFrameNanoseconds = source.totalCpuFrameNanoseconds;
-    target->computeGpuNanoseconds = source.computeGpuNanoseconds;
-    target->graphicsGpuNanoseconds = source.graphicsGpuNanoseconds;
-    target->finalTransferGpuNanoseconds = source.finalTransferGpuNanoseconds;
-    target->totalSubmittedGpuNanoseconds = source.totalSubmittedGpuNanoseconds;
-    target->presentModeValue = static_cast<std::uint32_t>(runtime.presentMode());
-    target->sharingModeValue = static_cast<std::uint32_t>(runtime.sharingMode());
+    target->m_frameSequence = source.m_frameSequence;
+    target->m_swapchainGeneration = source.m_swapchainGeneration;
+    target->m_frameSlotIndex = source.m_frameSlotIndex;
+    target->m_imageIndex = source.m_imageIndex;
+    target->m_validFlags = source.m_validFlags;
+    target->m_presentResultValue = source.m_presentResultValue;
+    target->m_fenceWaitNanoseconds = source.m_fenceWaitNanoseconds;
+    target->m_acquireNanoseconds = source.m_acquireNanoseconds;
+    target->m_nativeSubmitCallNanoseconds = source.m_nativeSubmitCallNanoseconds;
+    target->m_presentCallNanoseconds = source.m_presentCallNanoseconds;
+    target->m_totalCpuFrameNanoseconds = source.m_totalCpuFrameNanoseconds;
+    target->m_computeGpuNanoseconds = source.m_computeGpuNanoseconds;
+    target->m_graphicsGpuNanoseconds = source.m_graphicsGpuNanoseconds;
+    target->m_finalTransferGpuNanoseconds = source.m_finalTransferGpuNanoseconds;
+    target->m_totalSubmittedGpuNanoseconds = source.m_totalSubmittedGpuNanoseconds;
+    target->m_presentModeValue = static_cast<std::uint32_t>(runtime.presentMode());
+    target->m_sharingModeValue = static_cast<std::uint32_t>(runtime.sharingMode());
 }
 
 } // namespace
@@ -58,42 +58,42 @@ barriEwwCreatePresentationRuntimeVersion1(
         return NativePresentationRuntimeOperationResult::InvalidArgument;
     }
     *createResult = {};
-    if (createInfo->instanceHandle == 0u || createInfo->physicalDeviceHandle == 0u
-        || createInfo->logicalDeviceHandle == 0u || createInfo->surfaceHandle == 0u
-        || createInfo->graphicsQueueHandle == 0u || createInfo->presentQueueHandle == 0u
-        || createInfo->reservedFlags != 0u) {
+    if (createInfo->m_instanceHandle == 0u || createInfo->m_physicalDeviceHandle == 0u
+        || createInfo->m_logicalDeviceHandle == 0u || createInfo->m_surfaceHandle == 0u
+        || createInfo->m_graphicsQueueHandle == 0u || createInfo->m_presentQueueHandle == 0u
+        || createInfo->m_reservedFlags != 0u) {
         return NativePresentationRuntimeOperationResult::InvalidArgument;
     }
 
     try {
         BarriEww::VulkanPresentationRuntime::CreateInfo runtimeCreateInfo{
-            reinterpret_cast<VkPhysicalDevice>(createInfo->physicalDeviceHandle),
-            reinterpret_cast<VkDevice>(createInfo->logicalDeviceHandle),
-            reinterpret_cast<VkSurfaceKHR>(createInfo->surfaceHandle),
-            reinterpret_cast<VkQueue>(createInfo->graphicsQueueHandle),
-            reinterpret_cast<VkQueue>(createInfo->presentQueueHandle),
-            createInfo->graphicsQueueFamilyIndex,
-            createInfo->presentQueueFamilyIndex,
-            createInfo->framebufferWidth,
-            createInfo->framebufferHeight,
-            createInfo->framesInFlightCount};
+            reinterpret_cast<VkPhysicalDevice>(createInfo->m_physicalDeviceHandle),
+            reinterpret_cast<VkDevice>(createInfo->m_logicalDeviceHandle),
+            reinterpret_cast<VkSurfaceKHR>(createInfo->m_surfaceHandle),
+            reinterpret_cast<VkQueue>(createInfo->m_graphicsQueueHandle),
+            reinterpret_cast<VkQueue>(createInfo->m_presentQueueHandle),
+            createInfo->m_graphicsQueueFamilyIndex,
+            createInfo->m_presentQueueFamilyIndex,
+            createInfo->m_framebufferWidth,
+            createInfo->m_framebufferHeight,
+            createInfo->m_framesInFlightCount};
         auto runtimeResult = BarriEww::VulkanPresentationRuntime::create(runtimeCreateInfo);
         if (!runtimeResult.has_value()) {
-            createResult->vulkanResult = runtimeResult.error().vulkanResult;
-            return runtimeResult.error().unsupportedSurface
+            createResult->m_vulkanResult = runtimeResult.error().m_vulkanResult;
+            return runtimeResult.error().m_unsupportedSurface
                 ? NativePresentationRuntimeOperationResult::UnsupportedSurface
                 : NativePresentationRuntimeOperationResult::VulkanFailure;
         }
 
         auto runtime = std::make_unique<BarriEww::VulkanPresentationRuntime>(
             std::move(*runtimeResult));
-        createResult->selectedFormatValue = neutralFormatValue(runtime->imageFormat());
-        createResult->selectedPresentModeValue =
+        createResult->m_selectedFormatValue = neutralFormatValue(runtime->imageFormat());
+        createResult->m_selectedPresentModeValue =
             static_cast<std::uint32_t>(runtime->presentMode());
-        createResult->selectedSharingModeValue =
+        createResult->m_selectedSharingModeValue =
             static_cast<std::uint32_t>(runtime->sharingMode());
-        createResult->swapchainImageCount = runtime->imageCount();
-        createResult->runtimeAddress = reinterpret_cast<std::uint64_t>(runtime.release());
+        createResult->m_swapchainImageCount = runtime->imageCount();
+        createResult->m_runtimeAddress = reinterpret_cast<std::uint64_t>(runtime.release());
         return NativePresentationRuntimeOperationResult::Success;
     } catch (...) {
         *createResult = {};
@@ -135,15 +135,15 @@ barriEwwBeginPresentationFrameVersion1(
         auto* runtime =
             reinterpret_cast<BarriEww::VulkanPresentationRuntime*>(runtimeAddress);
         const auto frameResult = runtime->beginFrame(framebufferWidth, framebufferHeight);
-        beginResult->frameStatusValue = static_cast<std::uint32_t>(frameResult.status);
-        beginResult->frameSlotIndex = frameResult.frameSlotIndex;
-        beginResult->imageIndex = frameResult.imageIndex;
-        beginResult->frameSequence = frameResult.frameSequence;
-        beginResult->swapchainGeneration = frameResult.swapchainGeneration;
-        beginResult->vulkanResult = frameResult.vulkanResult;
-        if (frameResult.priorMetricsValid) {
-            beginResult->priorMetricsValid = 1u;
-            writeFrameMetrics(*runtime, frameResult.priorMetrics, priorMetrics);
+        beginResult->m_frameStatusValue = static_cast<std::uint32_t>(frameResult.m_status);
+        beginResult->m_frameSlotIndex = frameResult.m_frameSlotIndex;
+        beginResult->m_imageIndex = frameResult.m_imageIndex;
+        beginResult->m_frameSequence = frameResult.m_frameSequence;
+        beginResult->m_swapchainGeneration = frameResult.m_swapchainGeneration;
+        beginResult->m_vulkanResult = frameResult.m_vulkanResult;
+        if (frameResult.m_priorMetricsValid) {
+            beginResult->m_priorMetricsValid = 1u;
+            writeFrameMetrics(*runtime, frameResult.m_priorMetrics, priorMetrics);
         }
         return NativePresentationRuntimeOperationResult::Success;
     } catch (...) {
@@ -174,8 +174,8 @@ barriEwwSubmitPresentationFrameVersion1(
         }
         const auto frameResult = runtime->submitAndPresentFrame(
             reinterpret_cast<VkCommandBuffer>(commandBufferHandle));
-        submitResult->frameStatusValue = static_cast<std::uint32_t>(frameResult.status);
-        submitResult->vulkanResult = frameResult.vulkanResult;
+        submitResult->m_frameStatusValue = static_cast<std::uint32_t>(frameResult.m_status);
+        submitResult->m_vulkanResult = frameResult.m_vulkanResult;
         return NativePresentationRuntimeOperationResult::Success;
     } catch (...) {
         *submitResult = {};
@@ -242,20 +242,20 @@ barriEwwPresentClearFrameVersion1(
         BarriEww::VulkanPresentationRuntime::BeginFrameResult frameBeginResult{};
         const auto frameSubmitResult = runtime->presentClearFrame(
             framebufferWidth, framebufferHeight, clearColor, frameBeginResult);
-        beginResult->frameStatusValue =
-            static_cast<std::uint32_t>(frameBeginResult.status);
-        beginResult->frameSlotIndex = frameBeginResult.frameSlotIndex;
-        beginResult->imageIndex = frameBeginResult.imageIndex;
-        beginResult->frameSequence = frameBeginResult.frameSequence;
-        beginResult->swapchainGeneration = frameBeginResult.swapchainGeneration;
-        beginResult->vulkanResult = frameBeginResult.vulkanResult;
-        if (frameBeginResult.priorMetricsValid) {
-            beginResult->priorMetricsValid = 1u;
-            writeFrameMetrics(*runtime, frameBeginResult.priorMetrics, priorMetrics);
+        beginResult->m_frameStatusValue =
+            static_cast<std::uint32_t>(frameBeginResult.m_status);
+        beginResult->m_frameSlotIndex = frameBeginResult.m_frameSlotIndex;
+        beginResult->m_imageIndex = frameBeginResult.m_imageIndex;
+        beginResult->m_frameSequence = frameBeginResult.m_frameSequence;
+        beginResult->m_swapchainGeneration = frameBeginResult.m_swapchainGeneration;
+        beginResult->m_vulkanResult = frameBeginResult.m_vulkanResult;
+        if (frameBeginResult.m_priorMetricsValid) {
+            beginResult->m_priorMetricsValid = 1u;
+            writeFrameMetrics(*runtime, frameBeginResult.m_priorMetrics, priorMetrics);
         }
-        submitResult->frameStatusValue =
-            static_cast<std::uint32_t>(frameSubmitResult.status);
-        submitResult->vulkanResult = frameSubmitResult.vulkanResult;
+        submitResult->m_frameStatusValue =
+            static_cast<std::uint32_t>(frameSubmitResult.m_status);
+        submitResult->m_vulkanResult = frameSubmitResult.m_vulkanResult;
         return NativePresentationRuntimeOperationResult::Success;
     } catch (...) {
         *beginResult = {};

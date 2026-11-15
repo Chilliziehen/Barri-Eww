@@ -13,9 +13,9 @@ namespace BarriEww {
  *        (0 otherwise).
  */
 struct VulkanPipelineTableCreationFailure {
-    VulkanPipelineTableCreationError error;
-    std::uint32_t slotIndex;
-    std::int32_t resultValue;
+    VulkanPipelineTableCreationError m_error;
+    std::uint32_t m_slotIndex;
+    std::int32_t m_resultValue;
 };
 
 } // namespace BarriEww

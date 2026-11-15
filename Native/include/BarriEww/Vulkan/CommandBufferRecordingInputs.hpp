@@ -24,13 +24,13 @@ class CommandStreamRenderingTemplateTableView;
  *          referenced table must outlive the recorded command buffer's use.
  */
 struct CommandBufferRecordingInputs {
-    const VulkanBufferTable* bufferTable = nullptr;
-    const CommandStreamBarrierBatchTableView* barrierBatchTableView = nullptr;
-    const VulkanPipelineTable* pipelineTable = nullptr;
-    const VulkanImageTable* imageTable = nullptr;
-    const VulkanImageViewTable* imageViewTable = nullptr;
-    const CommandStreamRenderingTemplateTableView* renderingTemplateTableView = nullptr;
-    const VulkanGraphicsPipelineTable* graphicsPipelineTable = nullptr;
+    const VulkanBufferTable* m_bufferTable = nullptr;
+    const CommandStreamBarrierBatchTableView* m_barrierBatchTableView = nullptr;
+    const VulkanPipelineTable* m_pipelineTable = nullptr;
+    const VulkanImageTable* m_imageTable = nullptr;
+    const VulkanImageViewTable* m_imageViewTable = nullptr;
+    const CommandStreamRenderingTemplateTableView* m_renderingTemplateTableView = nullptr;
+    const VulkanGraphicsPipelineTable* m_graphicsPipelineTable = nullptr;
 };
 
 } // namespace BarriEww

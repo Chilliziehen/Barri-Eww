@@ -108,7 +108,7 @@ std::vector<std::byte> makeExecuteBarrierBatchPayload(std::uint32_t barrierBatch
 std::vector<std::byte> makeSingleBufferBarrierTable(
     std::uint32_t bufferSlot, std::uint64_t stageMask = 0x1000u,
     std::uint64_t barrierByteOffset = 0u,
-    std::uint64_t barrierByteCount = CommandStreamBufferBarrierRecord::s_wholeByteCount) {
+    std::uint64_t barrierByteCount = CommandStreamBufferBarrierRecord::m_wholeByteCount) {
     std::vector<std::byte> tableBytes;
     appendValue(tableBytes, std::uint32_t{1});
     appendValue(tableBytes, std::uint32_t{0});
@@ -154,9 +154,9 @@ TEST_CASE("Recorded CopyBuffer chain executes on the GPU and round-trips bytes",
     const VulkanBufferTable& bufferTable = *bufferTableResult;
 
     // Author 64 pattern bytes through the persistent mapping of the staging slot.
-    REQUIRE(bufferTable.slot(0u).mappedPointer != nullptr);
+    REQUIRE(bufferTable.slot(0u).m_mappedPointer != nullptr);
     for (std::uint32_t byteIndex = 0; byteIndex < 64u; ++byteIndex) {
-        bufferTable.slot(0u).mappedPointer[byteIndex] =
+        bufferTable.slot(0u).m_mappedPointer[byteIndex] =
             static_cast<std::byte>(0x5A ^ byteIndex);
     }
 
@@ -171,18 +171,18 @@ TEST_CASE("Recorded CopyBuffer chain executes on the GPU and round-trips bytes",
     const VkCommandBuffer firstCommandBuffer = harness->allocateCommandBuffer();
     const VkCommandBuffer secondCommandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(firstCommandBuffer, *firstStreamView,
-            {.bufferTable = &bufferTable})
+            {.m_bufferTable = &bufferTable})
                 .has_value());
     REQUIRE(CommandBufferRecorder::record(secondCommandBuffer, *secondStreamView,
-            {.bufferTable = &bufferTable})
+            {.m_bufferTable = &bufferTable})
                 .has_value());
 
     REQUIRE(harness->submitAndWait(firstCommandBuffer));
     REQUIRE(harness->submitAndWait(secondCommandBuffer));
 
-    REQUIRE(bufferTable.slot(2u).mappedPointer != nullptr);
+    REQUIRE(bufferTable.slot(2u).m_mappedPointer != nullptr);
     for (std::uint32_t byteIndex = 0; byteIndex < 64u; ++byteIndex) {
-        REQUIRE(bufferTable.slot(2u).mappedPointer[byteIndex]
+        REQUIRE(bufferTable.slot(2u).m_mappedPointer[byteIndex]
                 == static_cast<std::byte>(0x5A ^ byteIndex));
     }
 }
@@ -214,7 +214,7 @@ TEST_CASE("Recorded copy-barrier-copy chain executes in one submission",
     REQUIRE(barrierTableView.has_value());
 
     for (std::uint32_t byteIndex = 0; byteIndex < 64u; ++byteIndex) {
-        bufferTable.slot(0u).mappedPointer[byteIndex] =
+        bufferTable.slot(0u).m_mappedPointer[byteIndex] =
             static_cast<std::byte>(0xC3 ^ byteIndex);
     }
 
@@ -232,12 +232,12 @@ TEST_CASE("Recorded copy-barrier-copy chain executes in one submission",
 
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(commandBuffer, *streamView,
-            {.bufferTable = &bufferTable, .barrierBatchTableView = &barrierTableView.value()})
+            {.m_bufferTable = &bufferTable, .m_barrierBatchTableView = &barrierTableView.value()})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
     for (std::uint32_t byteIndex = 0; byteIndex < 64u; ++byteIndex) {
-        REQUIRE(bufferTable.slot(2u).mappedPointer[byteIndex]
+        REQUIRE(bufferTable.slot(2u).m_mappedPointer[byteIndex]
                 == static_cast<std::byte>(0xC3 ^ byteIndex));
     }
 }
@@ -267,9 +267,9 @@ TEST_CASE("Recorder rejects invalid barrier batches with the precise failure",
 
     SECTION("stream with barriers but no barrier table provided") {
         const auto recordingResult = CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTableResult});
+            {.m_bufferTable = &*bufferTableResult});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingBarrierBatchTable);
     }
 
@@ -277,7 +277,7 @@ TEST_CASE("Recorder rejects invalid barrier batches with the precise failure",
         const auto recordingResult = CommandBufferRecorder::record(
             harness->allocateCommandBuffer(), *streamView, {});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingBufferTable);
     }
 
@@ -290,10 +290,10 @@ TEST_CASE("Recorder rejects invalid barrier batches with the precise failure",
         REQUIRE(barrierTableView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(
             harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTableResult,
-             .barrierBatchTableView = &barrierTableView.value()});
+            {.m_bufferTable = &*bufferTableResult,
+             .m_barrierBatchTableView = &barrierTableView.value()});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::BarrierRangeOutOfBounds);
     }
 
@@ -311,9 +311,9 @@ TEST_CASE("Recorder rejects invalid barrier batches with the precise failure",
             CommandStreamValidator::validate(outOfRangeStreamBytes);
         REQUIRE(outOfRangeStreamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(harness->allocateCommandBuffer(), *outOfRangeStreamView,
-            {.bufferTable = &*bufferTableResult, .barrierBatchTableView = &barrierTableView.value()});
+            {.m_bufferTable = &*bufferTableResult, .m_barrierBatchTableView = &barrierTableView.value()});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::BarrierBatchSlotOutOfRange);
     }
 
@@ -325,9 +325,9 @@ TEST_CASE("Recorder rejects invalid barrier batches with the precise failure",
             CommandStreamBarrierBatchTableValidator::validate(barrierTableBytes);
         REQUIRE(barrierTableView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTableResult, .barrierBatchTableView = &barrierTableView.value()});
+            {.m_bufferTable = &*bufferTableResult, .m_barrierBatchTableView = &barrierTableView.value()});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnmappableSynchronizationScope);
     }
 }
@@ -353,11 +353,11 @@ TEST_CASE("Recorder rejects invalid streams with the precise failure",
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTableResult});
+            {.m_bufferTable = &*bufferTableResult});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::BufferSlotOutOfRange);
-        REQUIRE(recordingResult.error().commandIndex == 0u);
+        REQUIRE(recordingResult.error().m_commandIndex == 0u);
     }
 
     SECTION("copy range leaving the buffer") {
@@ -365,9 +365,9 @@ TEST_CASE("Recorder rejects invalid streams with the precise failure",
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTableResult});
+            {.m_bufferTable = &*bufferTableResult});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::CopyRangeOutOfBounds);
     }
 
@@ -380,9 +380,9 @@ TEST_CASE("Recorder rejects invalid streams with the precise failure",
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTableResult});
+            {.m_bufferTable = &*bufferTableResult});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnsupportedOpcode);
     }
 
@@ -406,15 +406,15 @@ TEST_CASE("Recorder rejects invalid streams with the precise failure",
         auto importedBufferTable =
             VulkanBufferTable::createFromTable(vulkanContext, *importedTableView);
         REQUIRE(importedBufferTable.has_value());
-        REQUIRE_FALSE(importedBufferTable->slot(1u).isBound);
+        REQUIRE_FALSE(importedBufferTable->slot(1u).m_isBound);
 
         const std::vector<std::byte> streamBytes = makeSingleCopyStream(0u, 0u, 1u, 64u);
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*importedBufferTable});
+            {.m_bufferTable = &*importedBufferTable});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnboundImportedBuffer);
     }
 }

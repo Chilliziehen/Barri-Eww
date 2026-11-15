@@ -45,16 +45,16 @@ std::vector<std::byte> makeImageTableBytes(
     appendValue(tableBytes, static_cast<std::uint32_t>(rawEntries.size()));
     appendValue(tableBytes, std::uint32_t{0});
     for (const CommandStreamImageHandleTableEntry& rawEntry : rawEntries) {
-        appendValue(tableBytes, rawEntry.imageKindValue);
-        appendValue(tableBytes, rawEntry.formatValue);
-        appendValue(tableBytes, rawEntry.width);
-        appendValue(tableBytes, rawEntry.height);
-        appendValue(tableBytes, rawEntry.depth);
-        appendValue(tableBytes, rawEntry.mipLevelCount);
-        appendValue(tableBytes, rawEntry.arrayLayerCount);
-        appendValue(tableBytes, rawEntry.sampleCountValue);
-        appendValue(tableBytes, rawEntry.usageFlags);
-        appendValue(tableBytes, rawEntry.importIdentifier);
+        appendValue(tableBytes, rawEntry.m_imageKindValue);
+        appendValue(tableBytes, rawEntry.m_formatValue);
+        appendValue(tableBytes, rawEntry.m_width);
+        appendValue(tableBytes, rawEntry.m_height);
+        appendValue(tableBytes, rawEntry.m_depth);
+        appendValue(tableBytes, rawEntry.m_mipLevelCount);
+        appendValue(tableBytes, rawEntry.m_arrayLayerCount);
+        appendValue(tableBytes, rawEntry.m_sampleCountValue);
+        appendValue(tableBytes, rawEntry.m_usageFlags);
+        appendValue(tableBytes, rawEntry.m_importIdentifier);
     }
     return tableBytes;
 }
@@ -88,10 +88,10 @@ TEST_CASE("Vulkan image table materializes empty and imported tables",
         auto imageTable = VulkanImageTable::createFromTable(vulkanContext, *tableView);
         REQUIRE(imageTable.has_value());
         REQUIRE(imageTable->slotCount() == 1u);
-        REQUIRE(imageTable->slot(0u).image == VK_NULL_HANDLE);
-        REQUIRE(imageTable->slot(0u).deviceMemory == VK_NULL_HANDLE);
-        REQUIRE_FALSE(imageTable->slot(0u).isBound);
-        REQUIRE(imageTable->slot(0u).description.importIdentifier == 2026u);
+        REQUIRE(imageTable->slot(0u).m_image == VK_NULL_HANDLE);
+        REQUIRE(imageTable->slot(0u).m_deviceMemory == VK_NULL_HANDLE);
+        REQUIRE_FALSE(imageTable->slot(0u).m_isBound);
+        REQUIRE(imageTable->slot(0u).m_description.m_importIdentifier == 2026u);
     }
 }
 
@@ -143,14 +143,14 @@ TEST_CASE("Vulkan image table materializes every image kind and remaining usage 
     REQUIRE(imageTableResult.has_value());
     REQUIRE(imageTableResult->slotCount() == 3u);
     for (std::uint32_t slotIndex = 0u; slotIndex < 3u; ++slotIndex) {
-        REQUIRE(imageTableResult->slot(slotIndex).image != VK_NULL_HANDLE);
-        REQUIRE(imageTableResult->slot(slotIndex).deviceMemory != VK_NULL_HANDLE);
-        REQUIRE(imageTableResult->slot(slotIndex).isBound);
+        REQUIRE(imageTableResult->slot(slotIndex).m_image != VK_NULL_HANDLE);
+        REQUIRE(imageTableResult->slot(slotIndex).m_deviceMemory != VK_NULL_HANDLE);
+        REQUIRE(imageTableResult->slot(slotIndex).m_isBound);
     }
 
     VulkanImageTable movedImageTable{std::move(*imageTableResult)};
     REQUIRE(imageTableResult->slotCount() == 0u);
     REQUIRE(movedImageTable.slotCount() == 3u);
-    REQUIRE(movedImageTable.slot(1u).description.imageKindValue == 3u);
-    REQUIRE(movedImageTable.slot(2u).description.formatValue == 5u);
+    REQUIRE(movedImageTable.slot(1u).m_description.m_imageKindValue == 3u);
+    REQUIRE(movedImageTable.slot(2u).m_description.m_formatValue == 5u);
 }

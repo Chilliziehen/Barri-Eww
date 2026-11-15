@@ -91,7 +91,7 @@ CommandStreamGraphicsPipelineTableValidator::validate(
         return fail(TableTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(tableBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedTableBase, 0u);
     }
 
@@ -115,33 +115,33 @@ CommandStreamGraphicsPipelineTableValidator::validate(
         CommandStreamGraphicsPipelineRecord record{};
         std::memcpy(&record, tableBytes.data() + recordOffset, pipelineRecordByteSize);
 
-        if (record.reservedFlags != 0u) {
+        if (record.m_reservedFlags != 0u) {
             return fail(NonZeroRecordReservedFlags, recordOffset);
         }
-        if (!isAssignedCommandStreamPrimitiveTopology(record.topologyValue)) {
+        if (!isAssignedCommandStreamPrimitiveTopology(record.m_topologyValue)) {
             return fail(UnknownTopology, recordOffset);
         }
-        if (!isAssignedCommandStreamCullMode(record.cullModeValue)) {
+        if (!isAssignedCommandStreamCullMode(record.m_cullModeValue)) {
             return fail(UnknownCullMode, recordOffset);
         }
-        if (!isAssignedCommandStreamFrontFace(record.frontFaceValue)) {
+        if (!isAssignedCommandStreamFrontFace(record.m_frontFaceValue)) {
             return fail(UnknownFrontFace, recordOffset);
         }
-        if (record.pushConstantByteSize % 4u != 0u || record.pushConstantByteSize > 128u) {
+        if (record.m_pushConstantByteSize % 4u != 0u || record.m_pushConstantByteSize > 128u) {
             return fail(InvalidPushConstantByteSize, recordOffset);
         }
-        if (record.colorAttachmentCount
-            > CommandStreamGraphicsPipelineRecord::s_maximumColorAttachmentCount) {
+        if (record.m_colorAttachmentCount
+            > CommandStreamGraphicsPipelineRecord::m_maximumColorAttachmentCount) {
             return fail(TooManyColorAttachments, recordOffset);
         }
-        if (record.colorAttachmentCount == 0u && record.depthAttachmentFormatValue == 0u) {
+        if (record.m_colorAttachmentCount == 0u && record.m_depthAttachmentFormatValue == 0u) {
             return fail(EmptyAttachmentSet, recordOffset);
         }
         for (std::uint32_t formatIndex = 0;
-             formatIndex < CommandStreamGraphicsPipelineRecord::s_maximumColorAttachmentCount;
+             formatIndex < CommandStreamGraphicsPipelineRecord::m_maximumColorAttachmentCount;
              ++formatIndex) {
-            const std::uint32_t formatValue = record.colorAttachmentFormatValues[formatIndex];
-            if (formatIndex < record.colorAttachmentCount) {
+            const std::uint32_t formatValue = record.m_colorAttachmentFormatValues[formatIndex];
+            if (formatIndex < record.m_colorAttachmentCount) {
                 if (!isColorImageFormat(formatValue)) {
                     return fail(UnknownColorAttachmentFormat, recordOffset);
                 }
@@ -149,24 +149,24 @@ CommandStreamGraphicsPipelineTableValidator::validate(
                 return fail(NonZeroUnusedColorFormat, recordOffset);
             }
         }
-        if (record.depthAttachmentFormatValue != 0u
-            && !isDepthCapableImageFormat(record.depthAttachmentFormatValue)) {
+        if (record.m_depthAttachmentFormatValue != 0u
+            && !isDepthCapableImageFormat(record.m_depthAttachmentFormatValue)) {
             return fail(InvalidDepthAttachmentFormat, recordOffset);
         }
-        if (record.depthTestEnable > 1u || record.depthWriteEnable > 1u) {
+        if (record.m_depthTestEnable > 1u || record.m_depthWriteEnable > 1u) {
             return fail(InvalidDepthEnableFlag, recordOffset);
         }
-        if (record.depthWriteEnable == 1u && record.depthTestEnable == 0u) {
+        if (record.m_depthWriteEnable == 1u && record.m_depthTestEnable == 0u) {
             return fail(DepthWriteWithoutDepthTest, recordOffset);
         }
-        if (record.depthTestEnable == 1u && record.depthAttachmentFormatValue == 0u) {
+        if (record.m_depthTestEnable == 1u && record.m_depthAttachmentFormatValue == 0u) {
             return fail(DepthStateWithoutDepthAttachment, recordOffset);
         }
-        if (record.depthTestEnable == 1u) {
-            if (!isAssignedCommandStreamCompareOperation(record.depthCompareOperationValue)) {
+        if (record.m_depthTestEnable == 1u) {
+            if (!isAssignedCommandStreamCompareOperation(record.m_depthCompareOperationValue)) {
                 return fail(UnknownDepthCompareOperation, recordOffset);
             }
-        } else if (record.depthCompareOperationValue != 0u) {
+        } else if (record.m_depthCompareOperationValue != 0u) {
             return fail(NonZeroDisabledDepthCompareOperation, recordOffset);
         }
     }

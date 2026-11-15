@@ -68,8 +68,8 @@ TEST_CASE("Image table validator accepts created and imported entries",
     REQUIRE(validationResult->entryCount() == 2u);
 
     const auto createdEntry = validationResult->entry(0u);
-    REQUIRE(createdEntry.width == 8u);
-    REQUIRE(createdEntry.formatValue == 1u);
+    REQUIRE(createdEntry.m_width == 8u);
+    REQUIRE(createdEntry.m_formatValue == 1u);
     REQUIRE_FALSE(createdEntry.isImported());
     REQUIRE(validationResult->entry(1u).isImported());
 }
@@ -82,7 +82,7 @@ TEST_CASE("Image table validator rejects malformed tables with the precise failu
         const auto validationResult =
             CommandStreamImageHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownImageKind);
     }
 
@@ -92,7 +92,7 @@ TEST_CASE("Image table validator rejects malformed tables with the precise failu
         const auto validationResult =
             CommandStreamImageHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownImageFormat);
     }
 
@@ -102,7 +102,7 @@ TEST_CASE("Image table validator rejects malformed tables with the precise failu
         const auto validationResult =
             CommandStreamImageHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownSampleCount);
     }
 
@@ -112,7 +112,7 @@ TEST_CASE("Image table validator rejects malformed tables with the precise failu
         const auto validationResult =
             CommandStreamImageHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidImageDimensions);
     }
 
@@ -124,7 +124,7 @@ TEST_CASE("Image table validator rejects malformed tables with the precise failu
         const auto validationResult =
             CommandStreamImageHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidImageDimensions);
     }
 
@@ -134,7 +134,7 @@ TEST_CASE("Image table validator rejects malformed tables with the precise failu
         const auto validationResult =
             CommandStreamImageHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownUsageFlags);
     }
 
@@ -144,7 +144,7 @@ TEST_CASE("Image table validator rejects malformed tables with the precise failu
         const auto validationResult =
             CommandStreamImageHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidCreatedImageDescription);
     }
 
@@ -154,7 +154,7 @@ TEST_CASE("Image table validator rejects malformed tables with the precise failu
         const auto validationResult =
             CommandStreamImageHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::TableSizeMismatch);
     }
 }

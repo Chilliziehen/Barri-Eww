@@ -34,10 +34,10 @@ TEST_CASE("Version 1 operation rejects a null validation function",
 
     REQUIRE(operationResult
             == BarriEww::NativeCommandStreamModuleValidationOperationResult::InvalidArgument);
-    REQUIRE(validationStatus.moduleValidationErrorCode == 0u);
-    REQUIRE(validationStatus.laneStreamValidationErrorCode == 0u);
-    REQUIRE(validationStatus.moduleByteOffset == 0u);
-    REQUIRE(validationStatus.laneStreamByteOffset == 0u);
+    REQUIRE(validationStatus.m_moduleValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_laneStreamValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_moduleByteOffset == 0u);
+    REQUIRE(validationStatus.m_laneStreamByteOffset == 0u);
 }
 
 TEST_CASE("Version 1 operation contains unexpected validator exceptions",
@@ -53,8 +53,8 @@ TEST_CASE("Version 1 operation contains unexpected validator exceptions",
 
     REQUIRE(operationResult
             == BarriEww::NativeCommandStreamModuleValidationOperationResult::InternalFailure);
-    REQUIRE(validationStatus.moduleValidationErrorCode == 0u);
-    REQUIRE(validationStatus.laneStreamValidationErrorCode == 0u);
-    REQUIRE(validationStatus.moduleByteOffset == 0u);
-    REQUIRE(validationStatus.laneStreamByteOffset == 0u);
+    REQUIRE(validationStatus.m_moduleValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_laneStreamValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_moduleByteOffset == 0u);
+    REQUIRE(validationStatus.m_laneStreamByteOffset == 0u);
 }

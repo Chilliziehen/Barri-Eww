@@ -45,7 +45,7 @@ std::uint64_t findSectionByteOffset(
     CommandStreamModuleHeader moduleHeader{};
     std::memcpy(&moduleHeader, moduleBytes.data(), sizeof moduleHeader);
     for (std::uint32_t sectionEntryIndex = 0;
-         sectionEntryIndex < moduleHeader.sectionCount;
+         sectionEntryIndex < moduleHeader.m_sectionCount;
          ++sectionEntryIndex) {
         CommandStreamModuleSectionEntry sectionEntry{};
         const std::size_t sectionEntryByteOffset =
@@ -54,8 +54,8 @@ std::uint64_t findSectionByteOffset(
                 * sizeof(CommandStreamModuleSectionEntry);
         std::memcpy(&sectionEntry, moduleBytes.data() + sectionEntryByteOffset,
                     sizeof sectionEntry);
-        if (sectionEntry.sectionTypeValue == static_cast<std::uint16_t>(sectionType)) {
-            return sectionEntry.byteOffset;
+        if (sectionEntry.m_sectionTypeValue == static_cast<std::uint16_t>(sectionType)) {
+            return sectionEntry.m_byteOffset;
         }
     }
     FAIL("requested module section is absent");
@@ -75,10 +75,10 @@ TEST_CASE("Version 1 boundary accepts the committed first-triangle module",
         moduleBytes.data(), moduleBytes.size(), &validationStatus);
 
     REQUIRE(operationResult == NativeCommandStreamModuleValidationOperationResult::Success);
-    REQUIRE(validationStatus.moduleValidationErrorCode == 0u);
-    REQUIRE(validationStatus.laneStreamValidationErrorCode == 0u);
-    REQUIRE(validationStatus.moduleByteOffset == 0u);
-    REQUIRE(validationStatus.laneStreamByteOffset == 0u);
+    REQUIRE(validationStatus.m_moduleValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_laneStreamValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_moduleByteOffset == 0u);
+    REQUIRE(validationStatus.m_laneStreamByteOffset == 0u);
 }
 
 TEST_CASE("Version 1 boundary maps module validation failure exactly",
@@ -93,12 +93,12 @@ TEST_CASE("Version 1 boundary maps module validation failure exactly",
 
     REQUIRE(operationResult
             == NativeCommandStreamModuleValidationOperationResult::ValidationFailure);
-    REQUIRE(validationStatus.moduleValidationErrorCode
+    REQUIRE(validationStatus.m_moduleValidationErrorCode
             == static_cast<std::uint32_t>(
                 CommandStreamModuleValidationError::InvalidModuleMagic));
-    REQUIRE(validationStatus.laneStreamValidationErrorCode == 0u);
-    REQUIRE(validationStatus.moduleByteOffset == 0u);
-    REQUIRE(validationStatus.laneStreamByteOffset == 0u);
+    REQUIRE(validationStatus.m_laneStreamValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_moduleByteOffset == 0u);
+    REQUIRE(validationStatus.m_laneStreamByteOffset == 0u);
 }
 
 TEST_CASE("Version 1 boundary maps nested lane validation failure exactly",
@@ -115,13 +115,13 @@ TEST_CASE("Version 1 boundary maps nested lane validation failure exactly",
 
     REQUIRE(operationResult
             == NativeCommandStreamModuleValidationOperationResult::ValidationFailure);
-    REQUIRE(validationStatus.moduleValidationErrorCode
+    REQUIRE(validationStatus.m_moduleValidationErrorCode
             == static_cast<std::uint32_t>(
                 CommandStreamModuleValidationError::LaneStreamInvalid));
-    REQUIRE(validationStatus.laneStreamValidationErrorCode
+    REQUIRE(validationStatus.m_laneStreamValidationErrorCode
             == static_cast<std::uint32_t>(CommandStreamValidationError::InvalidMagic));
-    REQUIRE(validationStatus.moduleByteOffset == laneStreamByteOffset);
-    REQUIRE(validationStatus.laneStreamByteOffset == 0u);
+    REQUIRE(validationStatus.m_moduleByteOffset == laneStreamByteOffset);
+    REQUIRE(validationStatus.m_laneStreamByteOffset == 0u);
 }
 
 TEST_CASE("Version 1 boundary rejects null arguments and clears writable status",
@@ -131,10 +131,10 @@ TEST_CASE("Version 1 boundary rejects null arguments and clears writable status"
 
     REQUIRE(barriEwwValidateCommandStreamModuleVersion1(nullptr, 0u, &validationStatus)
             == NativeCommandStreamModuleValidationOperationResult::InvalidArgument);
-    REQUIRE(validationStatus.moduleValidationErrorCode == 0u);
-    REQUIRE(validationStatus.laneStreamValidationErrorCode == 0u);
-    REQUIRE(validationStatus.moduleByteOffset == 0u);
-    REQUIRE(validationStatus.laneStreamByteOffset == 0u);
+    REQUIRE(validationStatus.m_moduleValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_laneStreamValidationErrorCode == 0u);
+    REQUIRE(validationStatus.m_moduleByteOffset == 0u);
+    REQUIRE(validationStatus.m_laneStreamByteOffset == 0u);
 
     const std::vector<std::byte> moduleBytes =
         readTestDataFile("CommandStream/FirstTriangleModule.becs");

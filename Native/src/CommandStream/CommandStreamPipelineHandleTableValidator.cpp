@@ -46,7 +46,7 @@ CommandStreamPipelineHandleTableValidator::validate(
         return fail(TableTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(tableBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedTableBase, 0u);
     }
 
@@ -68,14 +68,14 @@ CommandStreamPipelineHandleTableValidator::validate(
         CommandStreamPipelineHandleTableEntry tableEntry{};
         std::memcpy(&tableEntry, tableBytes.data() + entryOffset, entryByteSize);
 
-        if (tableEntry.reservedFlags != 0u) {
+        if (tableEntry.m_reservedFlags != 0u) {
             return fail(NonZeroReservedFlags, entryOffset);
         }
-        if (!isAssignedCommandStreamPipelineKind(tableEntry.pipelineKindValue)) {
+        if (!isAssignedCommandStreamPipelineKind(tableEntry.m_pipelineKindValue)) {
             return fail(UnknownPipelineKind, entryOffset);
         }
-        if (tableEntry.pushConstantByteSize % 4u != 0u
-            || tableEntry.pushConstantByteSize > maximumPushConstantByteSize) {
+        if (tableEntry.m_pushConstantByteSize % 4u != 0u
+            || tableEntry.m_pushConstantByteSize > maximumPushConstantByteSize) {
             return fail(InvalidPushConstantByteSize, entryOffset);
         }
     }

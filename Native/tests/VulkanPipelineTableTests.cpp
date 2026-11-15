@@ -122,9 +122,9 @@ TEST_CASE("Vulkan pipeline table materializes empty tables and reports slot rang
     const auto failure = VulkanPipelineTable::createFromTables(
         vulkanContext, *invalidPipelineTableView, *emptyShaderTableView);
     REQUIRE_FALSE(failure.has_value());
-    REQUIRE(failure.error().error == VulkanPipelineTableCreationError::ShaderModuleSlotOutOfRange);
-    REQUIRE(failure.error().slotIndex == 0u);
-    REQUIRE(failure.error().resultValue == VK_SUCCESS);
+    REQUIRE(failure.error().m_error == VulkanPipelineTableCreationError::ShaderModuleSlotOutOfRange);
+    REQUIRE(failure.error().m_slotIndex == 0u);
+    REQUIRE(failure.error().m_resultValue == VK_SUCCESS);
 }
 
 TEST_CASE("Vulkan pipeline table rolls back earlier slots on a later range failure",
@@ -152,9 +152,9 @@ TEST_CASE("Vulkan pipeline table rolls back earlier slots on a later range failu
     const auto failure = VulkanPipelineTable::createFromTables(
         vulkanContext, *partialPipelineTableView, *shaderTableView);
     REQUIRE_FALSE(failure.has_value());
-    REQUIRE(failure.error().error == VulkanPipelineTableCreationError::ShaderModuleSlotOutOfRange);
-    REQUIRE(failure.error().slotIndex == 1u);
-    REQUIRE(failure.error().resultValue == VK_SUCCESS);
+    REQUIRE(failure.error().m_error == VulkanPipelineTableCreationError::ShaderModuleSlotOutOfRange);
+    REQUIRE(failure.error().m_slotIndex == 1u);
+    REQUIRE(failure.error().m_resultValue == VK_SUCCESS);
 
     const std::vector<std::byte> validPipelineTableBytes =
         makePipelineTableBytes({{0u, 8u}});
@@ -165,11 +165,11 @@ TEST_CASE("Vulkan pipeline table rolls back earlier slots on a later range failu
         vulkanContext, *validPipelineTableView, *shaderTableView);
     REQUIRE(validPipelineTable.has_value());
     REQUIRE(validPipelineTable->slotCount() == 1u);
-    REQUIRE(validPipelineTable->slot(0u).pipeline != VK_NULL_HANDLE);
-    REQUIRE(validPipelineTable->slot(0u).pipelineLayout != VK_NULL_HANDLE);
+    REQUIRE(validPipelineTable->slot(0u).m_pipeline != VK_NULL_HANDLE);
+    REQUIRE(validPipelineTable->slot(0u).m_pipelineLayout != VK_NULL_HANDLE);
 
     VulkanPipelineTable movedPipelineTable{std::move(*validPipelineTable)};
     REQUIRE(validPipelineTable->slotCount() == 0u);
     REQUIRE(movedPipelineTable.slotCount() == 1u);
-    REQUIRE(movedPipelineTable.slot(0u).pipeline != VK_NULL_HANDLE);
+    REQUIRE(movedPipelineTable.slot(0u).m_pipeline != VK_NULL_HANDLE);
 }

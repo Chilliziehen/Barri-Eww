@@ -19,21 +19,21 @@ namespace BarriEww {
 class VulkanPresentationRuntime {
 public:
     struct CreateInfo {
-        VkPhysicalDevice physicalDevice;
-        VkDevice logicalDevice;
-        VkSurfaceKHR surface;
-        VkQueue graphicsQueue;
-        VkQueue presentQueue;
-        std::uint32_t graphicsQueueFamilyIndex;
-        std::uint32_t presentQueueFamilyIndex;
-        std::uint32_t framebufferWidth;
-        std::uint32_t framebufferHeight;
-        std::uint32_t framesInFlightCount;
+        VkPhysicalDevice m_physicalDevice;
+        VkDevice m_logicalDevice;
+        VkSurfaceKHR m_surface;
+        VkQueue m_graphicsQueue;
+        VkQueue m_presentQueue;
+        std::uint32_t m_graphicsQueueFamilyIndex;
+        std::uint32_t m_presentQueueFamilyIndex;
+        std::uint32_t m_framebufferWidth;
+        std::uint32_t m_framebufferHeight;
+        std::uint32_t m_framesInFlightCount;
     };
 
     struct CreationFailure {
-        std::int32_t vulkanResult;
-        bool unsupportedSurface;
+        std::int32_t m_vulkanResult;
+        bool m_unsupportedSurface;
     };
 
     /**
@@ -41,25 +41,25 @@ public:
      *        GPU durations are populated only when timestamp metrics are compiled in.
      */
     struct FrameMetrics {
-        std::uint64_t frameSequence = 0u;
-        std::uint64_t swapchainGeneration = 0u;
-        std::uint32_t frameSlotIndex = 0u;
-        std::uint32_t imageIndex = 0u;
-        std::int32_t presentResultValue = 0;
-        std::uint32_t validFlags = 0u;
-        std::uint64_t fenceWaitNanoseconds = 0u;
-        std::uint64_t acquireNanoseconds = 0u;
-        std::uint64_t nativeSubmitCallNanoseconds = 0u;
-        std::uint64_t presentCallNanoseconds = 0u;
-        std::uint64_t totalCpuFrameNanoseconds = 0u;
-        std::uint64_t computeGpuNanoseconds = 0u;
-        std::uint64_t graphicsGpuNanoseconds = 0u;
-        std::uint64_t finalTransferGpuNanoseconds = 0u;
-        std::uint64_t totalSubmittedGpuNanoseconds = 0u;
+        std::uint64_t m_frameSequence = 0u;
+        std::uint64_t m_swapchainGeneration = 0u;
+        std::uint32_t m_frameSlotIndex = 0u;
+        std::uint32_t m_imageIndex = 0u;
+        std::int32_t m_presentResultValue = 0;
+        std::uint32_t m_validFlags = 0u;
+        std::uint64_t m_fenceWaitNanoseconds = 0u;
+        std::uint64_t m_acquireNanoseconds = 0u;
+        std::uint64_t m_nativeSubmitCallNanoseconds = 0u;
+        std::uint64_t m_presentCallNanoseconds = 0u;
+        std::uint64_t m_totalCpuFrameNanoseconds = 0u;
+        std::uint64_t m_computeGpuNanoseconds = 0u;
+        std::uint64_t m_graphicsGpuNanoseconds = 0u;
+        std::uint64_t m_finalTransferGpuNanoseconds = 0u;
+        std::uint64_t m_totalSubmittedGpuNanoseconds = 0u;
     };
 
     /** The validFlags bit set once a completed frame recorded CPU timings. */
-    static constexpr std::uint32_t s_cpuMetricsValidFlag = 0x1u;
+    static constexpr std::uint32_t m_cpuMetricsValidFlag = 0x1u;
 
     enum class FrameStatus : std::uint32_t {
         Success = 0,
@@ -69,19 +69,19 @@ public:
     };
 
     struct BeginFrameResult {
-        FrameStatus status = FrameStatus::Success;
-        std::uint32_t frameSlotIndex = 0u;
-        std::uint32_t imageIndex = 0u;
-        std::uint64_t frameSequence = 0u;
-        std::uint64_t swapchainGeneration = 0u;
-        bool priorMetricsValid = false;
-        FrameMetrics priorMetrics{};
-        std::int32_t vulkanResult = 0;
+        FrameStatus m_status = FrameStatus::Success;
+        std::uint32_t m_frameSlotIndex = 0u;
+        std::uint32_t m_imageIndex = 0u;
+        std::uint64_t m_frameSequence = 0u;
+        std::uint64_t m_swapchainGeneration = 0u;
+        bool m_priorMetricsValid = false;
+        FrameMetrics m_priorMetrics{};
+        std::int32_t m_vulkanResult = 0;
     };
 
     struct SubmitFrameResult {
-        FrameStatus status = FrameStatus::Success;
-        std::int32_t vulkanResult = 0;
+        FrameStatus m_status = FrameStatus::Success;
+        std::int32_t m_vulkanResult = 0;
     };
 
     /** Creates one MAILBOX→FIFO swapchain generation with TRANSFER_DST support. */
@@ -165,11 +165,11 @@ public:
 
 private:
     struct FrameSlot {
-        VkSemaphore imageAvailableSemaphore = VK_NULL_HANDLE;
-        VkSemaphore renderFinishedSemaphore = VK_NULL_HANDLE;
-        VkFence inFlightFence = VK_NULL_HANDLE;
-        FrameMetrics completedMetrics{};
-        bool hasCompletedMetrics = false;
+        VkSemaphore m_imageAvailableSemaphore = VK_NULL_HANDLE;
+        VkSemaphore m_renderFinishedSemaphore = VK_NULL_HANDLE;
+        VkFence m_inFlightFence = VK_NULL_HANDLE;
+        FrameMetrics m_completedMetrics{};
+        bool m_hasCompletedMetrics = false;
     };
 
     VulkanPresentationRuntime(VkDevice logicalDevice, VkQueue graphicsQueue,

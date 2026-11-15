@@ -69,7 +69,7 @@ std::vector<std::byte> makeThreeBatchTable(std::uint32_t imageOldLayoutValue = 0
     appendValue(tableBytes, std::uint32_t{1});  // bufferSlot
     appendValue(tableBytes, std::uint32_t{0});  // reservedFlags
     appendValue(tableBytes, std::uint64_t{0});  // byteOffset
-    appendValue(tableBytes, CommandStreamBufferBarrierRecord::s_wholeByteCount);
+    appendValue(tableBytes, CommandStreamBufferBarrierRecord::m_wholeByteCount);
     // Image record @168.
     appendValue(tableBytes, std::uint64_t{0x1}); // TOP_OF_PIPE source stage
     appendValue(tableBytes, std::uint64_t{0});   // no source access
@@ -82,7 +82,7 @@ std::vector<std::byte> makeThreeBatchTable(std::uint32_t imageOldLayoutValue = 0
     appendValue(tableBytes, std::uint32_t{0});   // baseMipLevel
     appendValue(tableBytes, imageMipLevelCount);
     appendValue(tableBytes, std::uint32_t{0});   // baseArrayLayer
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
     return tableBytes;
 }
 
@@ -99,20 +99,20 @@ TEST_CASE("Barrier batch table validator accepts and decodes a three-batch table
     REQUIRE(validationResult->batchCount() == 3u);
 
     const auto globalBatchRecord = validationResult->batch(0u);
-    REQUIRE(globalBatchRecord.globalBarrierCount == 1u);
-    REQUIRE(globalBatchRecord.imageBarrierCount == 0u);
+    REQUIRE(globalBatchRecord.m_globalBarrierCount == 1u);
+    REQUIRE(globalBatchRecord.m_imageBarrierCount == 0u);
     const auto globalRecord = validationResult->globalBarrier(0u, 0u);
-    REQUIRE(globalRecord.sourceAccessMask == transferWriteAccessMask);
+    REQUIRE(globalRecord.m_sourceAccessMask == transferWriteAccessMask);
 
     const auto bufferRecord = validationResult->bufferBarrier(1u, 0u);
-    REQUIRE(bufferRecord.bufferSlot == 1u);
-    REQUIRE(bufferRecord.byteCount == CommandStreamBufferBarrierRecord::s_wholeByteCount);
+    REQUIRE(bufferRecord.m_bufferSlot == 1u);
+    REQUIRE(bufferRecord.m_byteCount == CommandStreamBufferBarrierRecord::m_wholeByteCount);
 
     const auto imageRecord = validationResult->imageBarrier(2u, 0u);
-    REQUIRE(imageRecord.imageSlot == 0u);
-    REQUIRE(imageRecord.oldLayoutValue == 0u);
-    REQUIRE(imageRecord.newLayoutValue == 6u);
-    REQUIRE(imageRecord.arrayLayerCount == CommandStreamImageBarrierRecord::s_remainingCount);
+    REQUIRE(imageRecord.m_imageSlot == 0u);
+    REQUIRE(imageRecord.m_oldLayoutValue == 0u);
+    REQUIRE(imageRecord.m_newLayoutValue == 6u);
+    REQUIRE(imageRecord.m_arrayLayerCount == CommandStreamImageBarrierRecord::m_remainingCount);
 }
 
 TEST_CASE("Barrier batch table validator rejects malformed tables with the precise failure",
@@ -124,7 +124,7 @@ TEST_CASE("Barrier batch table validator rejects malformed tables with the preci
         const auto validationResult =
             CommandStreamBarrierBatchTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamBarrierBatchTableValidationError::DirectoryOutOfBounds);
     }
 
@@ -136,7 +136,7 @@ TEST_CASE("Barrier batch table validator rejects malformed tables with the preci
         const auto validationResult =
             CommandStreamBarrierBatchTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamBarrierBatchTableValidationError::MisalignedBarrierRegion);
     }
 
@@ -147,7 +147,7 @@ TEST_CASE("Barrier batch table validator rejects malformed tables with the preci
         const auto validationResult =
             CommandStreamBarrierBatchTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamBarrierBatchTableValidationError::BarrierRegionOutOfBounds);
     }
 
@@ -159,7 +159,7 @@ TEST_CASE("Barrier batch table validator rejects malformed tables with the preci
         const auto validationResult =
             CommandStreamBarrierBatchTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamBarrierBatchTableValidationError::NonZeroReservedFlags);
     }
 
@@ -170,9 +170,9 @@ TEST_CASE("Barrier batch table validator rejects malformed tables with the preci
         const auto validationResult =
             CommandStreamBarrierBatchTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamBarrierBatchTableValidationError::ZeroStageMask);
-        REQUIRE(validationResult.error().byteOffset == 80u);
+        REQUIRE(validationResult.error().m_byteOffset == 80u);
     }
 
     SECTION("image barrier with an unassigned layout") {
@@ -181,7 +181,7 @@ TEST_CASE("Barrier batch table validator rejects malformed tables with the preci
         const auto validationResult =
             CommandStreamBarrierBatchTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamBarrierBatchTableValidationError::UnknownImageLayout);
     }
 
@@ -191,7 +191,7 @@ TEST_CASE("Barrier batch table validator rejects malformed tables with the preci
         const auto validationResult =
             CommandStreamBarrierBatchTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamBarrierBatchTableValidationError::UnusableImageAspectMask);
     }
 
@@ -201,7 +201,7 @@ TEST_CASE("Barrier batch table validator rejects malformed tables with the preci
         const auto validationResult =
             CommandStreamBarrierBatchTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamBarrierBatchTableValidationError::EmptyImageSubresourceRange);
     }
 }

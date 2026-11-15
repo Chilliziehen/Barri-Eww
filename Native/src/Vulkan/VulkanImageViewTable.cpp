@@ -109,44 +109,44 @@ VulkanImageViewTable::createFromTable(
          imageViewSlotIndex < tableView.entryCount(); ++imageViewSlotIndex) {
         const CommandStreamImageViewHandleTableEntry entry =
             tableView.entry(imageViewSlotIndex);
-        if (entry.imageSlot >= sourceImageTable->slotCount()) {
-            return fail(SourceImageSlotOutOfRange, imageViewSlotIndex, entry.imageSlot,
+        if (entry.m_imageSlot >= sourceImageTable->slotCount()) {
+            return fail(SourceImageSlotOutOfRange, imageViewSlotIndex, entry.m_imageSlot,
                         VK_SUCCESS);
         }
 
         const VulkanImageTable::ImageSlot& sourceImageSlot =
-            sourceImageTable->slot(entry.imageSlot);
+            sourceImageTable->slot(entry.m_imageSlot);
         const CommandStreamImageHandleTableEntry& sourceDescription =
-            sourceImageSlot.description;
-        if (!sourceImageSlot.isBound) {
-            return fail(SourceImageSlotUnbound, imageViewSlotIndex, entry.imageSlot,
+            sourceImageSlot.m_description;
+        if (!sourceImageSlot.m_isBound) {
+            return fail(SourceImageSlotUnbound, imageViewSlotIndex, entry.m_imageSlot,
                         VK_SUCCESS);
         }
-        if (entry.formatValue != sourceDescription.formatValue) {
-            return fail(SourceImageFormatMismatch, imageViewSlotIndex, entry.imageSlot,
+        if (entry.m_formatValue != sourceDescription.m_formatValue) {
+            return fail(SourceImageFormatMismatch, imageViewSlotIndex, entry.m_imageSlot,
                         VK_SUCCESS);
         }
         const auto sourceImageFormat =
-            static_cast<CommandStreamImageFormat>(sourceDescription.formatValue);
+            static_cast<CommandStreamImageFormat>(sourceDescription.m_formatValue);
         if (!isCompatibleCommandStreamImageAspectMask(sourceImageFormat,
-                                                       entry.aspectMaskValue)) {
-            return fail(SourceImageAspectMismatch, imageViewSlotIndex, entry.imageSlot,
+                                                       entry.m_aspectMaskValue)) {
+            return fail(SourceImageAspectMismatch, imageViewSlotIndex, entry.m_imageSlot,
                         VK_SUCCESS);
         }
-        if (entry.imageViewKindValue != sourceDescription.imageKindValue) {
-            return fail(SourceImageKindMismatch, imageViewSlotIndex, entry.imageSlot,
+        if (entry.m_imageViewKindValue != sourceDescription.m_imageKindValue) {
+            return fail(SourceImageKindMismatch, imageViewSlotIndex, entry.m_imageSlot,
                         VK_SUCCESS);
         }
-        if (!isRangeWithinLimit(entry.baseMipLevel, entry.mipLevelCount,
-                                sourceDescription.mipLevelCount)
-            || !isRangeWithinLimit(entry.baseArrayLayer, entry.arrayLayerCount,
-                                   sourceDescription.arrayLayerCount)) {
+        if (!isRangeWithinLimit(entry.m_baseMipLevel, entry.m_mipLevelCount,
+                                sourceDescription.m_mipLevelCount)
+            || !isRangeWithinLimit(entry.m_baseArrayLayer, entry.m_arrayLayerCount,
+                                   sourceDescription.m_arrayLayerCount)) {
             return fail(SourceImageSubresourceRangeOutOfBounds, imageViewSlotIndex,
-                        entry.imageSlot, VK_SUCCESS);
+                        entry.m_imageSlot, VK_SUCCESS);
         }
-        if (!hasImageViewCompatibleUsage(sourceDescription.usageFlags)) {
+        if (!hasImageViewCompatibleUsage(sourceDescription.m_usageFlags)) {
             return fail(SourceImageUsageDoesNotSupportImageViews, imageViewSlotIndex,
-                        entry.imageSlot, VK_SUCCESS);
+                        entry.m_imageSlot, VK_SUCCESS);
         }
     }
 
@@ -160,31 +160,31 @@ VulkanImageViewTable::createFromTable(
         const CommandStreamImageViewHandleTableEntry entry =
             tableView.entry(imageViewSlotIndex);
         const VulkanImageTable::ImageSlot& sourceImageSlot =
-            partialTable.m_sourceImageTable->slot(entry.imageSlot);
+            partialTable.m_sourceImageTable->slot(entry.m_imageSlot);
         const auto sourceImageFormat =
-            static_cast<CommandStreamImageFormat>(sourceImageSlot.description.formatValue);
+            static_cast<CommandStreamImageFormat>(sourceImageSlot.m_description.m_formatValue);
 
         VkImageViewCreateInfo imageViewCreateInfo{};
         imageViewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        imageViewCreateInfo.image = sourceImageSlot.image;
-        imageViewCreateInfo.viewType = mapImageViewKind(entry.imageViewKindValue);
+        imageViewCreateInfo.image = sourceImageSlot.m_image;
+        imageViewCreateInfo.viewType = mapImageViewKind(entry.m_imageViewKindValue);
         imageViewCreateInfo.format = mapCommandStreamImageFormat(sourceImageFormat);
         imageViewCreateInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
         imageViewCreateInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
         imageViewCreateInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
         imageViewCreateInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
         imageViewCreateInfo.subresourceRange.aspectMask =
-            mapCommandStreamImageAspectMask(entry.aspectMaskValue);
-        imageViewCreateInfo.subresourceRange.baseMipLevel = entry.baseMipLevel;
-        imageViewCreateInfo.subresourceRange.levelCount = entry.mipLevelCount;
-        imageViewCreateInfo.subresourceRange.baseArrayLayer = entry.baseArrayLayer;
-        imageViewCreateInfo.subresourceRange.layerCount = entry.arrayLayerCount;
+            mapCommandStreamImageAspectMask(entry.m_aspectMaskValue);
+        imageViewCreateInfo.subresourceRange.baseMipLevel = entry.m_baseMipLevel;
+        imageViewCreateInfo.subresourceRange.levelCount = entry.m_mipLevelCount;
+        imageViewCreateInfo.subresourceRange.baseArrayLayer = entry.m_baseArrayLayer;
+        imageViewCreateInfo.subresourceRange.layerCount = entry.m_arrayLayerCount;
 
         VkImageView imageView = VK_NULL_HANDLE;
         const VkResult vulkanResult = vkCreateImageView(logicalDevice, &imageViewCreateInfo,
                                                         nullptr, &imageView);
         if (vulkanResult != VK_SUCCESS) {
-            return fail(ImageViewCreationFailed, imageViewSlotIndex, entry.imageSlot,
+            return fail(ImageViewCreationFailed, imageViewSlotIndex, entry.m_imageSlot,
                         vulkanResult);
         }
         partialTable.m_imageViews.push_back(imageView);

@@ -36,11 +36,11 @@ class CommandStreamModuleView {
 
 public:
     /** The graph hash binding this module to its §8 artifact set (see class notes). */
-    [[nodiscard]] std::uint64_t graphHash() const noexcept { return m_header.graphHash; }
+    [[nodiscard]] std::uint64_t graphHash() const noexcept { return m_header.m_graphHash; }
 
     /** The number of embedded lane streams (see class notes). */
     [[nodiscard]] std::uint32_t laneStreamCount() const noexcept {
-        return m_header.laneStreamCount;
+        return m_header.m_laneStreamCount;
     }
 
     /** The decoded directory entries in module order (see class notes). */
@@ -61,10 +61,10 @@ public:
     findSection(CommandStreamModuleSectionType sectionType,
                 std::uint32_t sectionIndex = 0u) const noexcept {
         for (const CommandStreamModuleSectionEntry& sectionEntry : m_sectionEntries) {
-            if (sectionEntry.sectionTypeValue == static_cast<std::uint16_t>(sectionType)
-                && sectionEntry.sectionIndex == sectionIndex) {
-                return m_moduleBytes.subspan(static_cast<std::size_t>(sectionEntry.byteOffset),
-                                             static_cast<std::size_t>(sectionEntry.byteSize));
+            if (sectionEntry.m_sectionTypeValue == static_cast<std::uint16_t>(sectionType)
+                && sectionEntry.m_sectionIndex == sectionIndex) {
+                return m_moduleBytes.subspan(static_cast<std::size_t>(sectionEntry.m_byteOffset),
+                                             static_cast<std::size_t>(sectionEntry.m_byteSize));
             }
         }
         return std::nullopt;

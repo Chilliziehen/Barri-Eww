@@ -18,29 +18,29 @@ namespace BarriEww {
  */
 struct CommandStreamGraphicsPipelineRecord {
     /** The number of usable entries in colorAttachmentFormatValues. */
-    static constexpr std::uint32_t s_maximumColorAttachmentCount = 8u;
+    static constexpr std::uint32_t m_maximumColorAttachmentCount = 8u;
 
-    std::uint32_t vertexShaderModuleSlot;
-    std::uint32_t fragmentShaderModuleSlot;
-    std::uint32_t pushConstantByteSize;
-    std::uint32_t topologyValue;
-    std::uint32_t colorAttachmentCount;
-    std::uint32_t depthAttachmentFormatValue;
-    std::uint32_t depthTestEnable;
-    std::uint32_t depthWriteEnable;
-    std::uint32_t depthCompareOperationValue;
-    std::uint32_t cullModeValue;
-    std::uint32_t frontFaceValue;
-    std::uint32_t reservedFlags;
-    std::uint32_t colorAttachmentFormatValues[s_maximumColorAttachmentCount];
+    std::uint32_t m_vertexShaderModuleSlot;
+    std::uint32_t m_fragmentShaderModuleSlot;
+    std::uint32_t m_pushConstantByteSize;
+    std::uint32_t m_topologyValue;
+    std::uint32_t m_colorAttachmentCount;
+    std::uint32_t m_depthAttachmentFormatValue;
+    std::uint32_t m_depthTestEnable;
+    std::uint32_t m_depthWriteEnable;
+    std::uint32_t m_depthCompareOperationValue;
+    std::uint32_t m_cullModeValue;
+    std::uint32_t m_frontFaceValue;
+    std::uint32_t m_reservedFlags;
+    std::uint32_t m_colorAttachmentFormatValues[m_maximumColorAttachmentCount];
 };
 
 static_assert(sizeof(CommandStreamGraphicsPipelineRecord) == 80u,
               "GraphicsPipelineTable records must be exactly 80 bytes");
-static_assert(offsetof(CommandStreamGraphicsPipelineRecord, pushConstantByteSize) == 8u);
-static_assert(offsetof(CommandStreamGraphicsPipelineRecord, colorAttachmentCount) == 16u);
-static_assert(offsetof(CommandStreamGraphicsPipelineRecord, depthCompareOperationValue) == 32u);
-static_assert(offsetof(CommandStreamGraphicsPipelineRecord, reservedFlags) == 44u);
-static_assert(offsetof(CommandStreamGraphicsPipelineRecord, colorAttachmentFormatValues) == 48u);
+static_assert(offsetof(CommandStreamGraphicsPipelineRecord, m_pushConstantByteSize) == 8u);
+static_assert(offsetof(CommandStreamGraphicsPipelineRecord, m_colorAttachmentCount) == 16u);
+static_assert(offsetof(CommandStreamGraphicsPipelineRecord, m_depthCompareOperationValue) == 32u);
+static_assert(offsetof(CommandStreamGraphicsPipelineRecord, m_reservedFlags) == 44u);
+static_assert(offsetof(CommandStreamGraphicsPipelineRecord, m_colorAttachmentFormatValues) == 48u);
 
 } // namespace BarriEww

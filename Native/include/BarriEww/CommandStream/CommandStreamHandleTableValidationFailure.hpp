@@ -13,8 +13,8 @@ namespace BarriEww {
  *        table as a whole; the entry's absolute offset for entry-level failures).
  */
 struct CommandStreamHandleTableValidationFailure {
-    CommandStreamHandleTableValidationError error;
-    std::uint64_t byteOffset;
+    CommandStreamHandleTableValidationError m_error;
+    std::uint64_t m_byteOffset;
 };
 
 } // namespace BarriEww

@@ -60,12 +60,12 @@ TEST_CASE("Validator accepts a two-command stream and the view decodes it",
     REQUIRE(validationResult->commandCount() == 2u);
 
     auto commandIterator = validationResult->begin();
-    REQUIRE((*commandIterator).opcode == CommandStreamOpcode::Draw);
-    REQUIRE((*commandIterator).payloadBytes.size() == 16u);
-    REQUIRE((*commandIterator).payloadBytes[1] == std::byte{1});
+    REQUIRE((*commandIterator).m_opcode == CommandStreamOpcode::Draw);
+    REQUIRE((*commandIterator).m_payloadBytes.size() == 16u);
+    REQUIRE((*commandIterator).m_payloadBytes[1] == std::byte{1});
     ++commandIterator;
-    REQUIRE((*commandIterator).opcode == CommandStreamOpcode::Dispatch);
-    REQUIRE((*commandIterator).payloadBytes.size() == 16u);
+    REQUIRE((*commandIterator).m_opcode == CommandStreamOpcode::Dispatch);
+    REQUIRE((*commandIterator).m_payloadBytes.size() == 16u);
     ++commandIterator;
     REQUIRE(commandIterator == validationResult->end());
 }
@@ -76,7 +76,7 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         const std::vector<std::byte> tinyBytes(16u, std::byte{0});
         const auto validationResult = CommandStreamValidator::validate(tinyBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error == CommandStreamValidationError::StreamTooSmall);
+        REQUIRE(validationResult.error().m_error == CommandStreamValidationError::StreamTooSmall);
     }
 
     SECTION("corrupted magic") {
@@ -85,7 +85,7 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         streamBytes[0] = std::byte{0x00};
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error == CommandStreamValidationError::InvalidMagic);
+        REQUIRE(validationResult.error().m_error == CommandStreamValidationError::InvalidMagic);
     }
 
     SECTION("future minor version is rejected") {
@@ -95,7 +95,7 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         streamBytes[6] = std::byte{0x63};
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamValidationError::UnsupportedVersion);
     }
 
@@ -105,7 +105,7 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
             builder.build(false, 0u, /*overrideTotalByteSize=*/true, /*forced=*/64u);
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamValidationError::StreamSizeMismatch);
     }
 
@@ -119,9 +119,9 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         // just expect MisalignedCommandSize before any chain check fires.
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamValidationError::MisalignedCommandSize);
-        REQUIRE(validationResult.error().byteOffset == 32u);
+        REQUIRE(validationResult.error().m_byteOffset == 32u);
     }
 
     SECTION("non-zero reserved flags") {
@@ -131,7 +131,7 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         const auto streamBytes = builder.build();
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamValidationError::NonZeroReservedFlags);
     }
 
@@ -141,8 +141,8 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         const auto streamBytes = builder.build();
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error == CommandStreamValidationError::UnknownOpcode);
-        REQUIRE(validationResult.error().byteOffset == 32u);
+        REQUIRE(validationResult.error().m_error == CommandStreamValidationError::UnknownOpcode);
+        REQUIRE(validationResult.error().m_byteOffset == 32u);
     }
 
     SECTION("commandCount larger than the actual chain") {
@@ -151,7 +151,7 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         const auto streamBytes = builder.build(/*overrideCommandCount=*/true, /*forced=*/2u);
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error == CommandStreamValidationError::TruncatedCommand);
+        REQUIRE(validationResult.error().m_error == CommandStreamValidationError::TruncatedCommand);
     }
 
     SECTION("commandCount smaller than the actual chain") {
@@ -161,7 +161,7 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         const auto streamBytes = builder.build(/*overrideCommandCount=*/true, /*forced=*/1u);
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamValidationError::CommandChainMismatch);
     }
 
@@ -173,6 +173,6 @@ TEST_CASE("Validator rejects malformed streams with the precise failure",
         streamBytes[36] = std::byte{64u};
         const auto validationResult = CommandStreamValidator::validate(streamBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error == CommandStreamValidationError::TruncatedCommand);
+        REQUIRE(validationResult.error().m_error == CommandStreamValidationError::TruncatedCommand);
     }
 }

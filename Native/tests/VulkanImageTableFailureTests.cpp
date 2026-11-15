@@ -74,13 +74,13 @@ std::vector<std::byte> makeImageTableBytes() {
  */
 VulkanContext makeVulkanContext() {
     VulkanContextCreateInfo createInfo{};
-    createInfo.instance = reinterpret_cast<VkInstance>(1u);
-    createInfo.physicalDevice = reinterpret_cast<VkPhysicalDevice>(2u);
-    createInfo.logicalDevice = reinterpret_cast<VkDevice>(3u);
-    createInfo.queueFamilyIndices.graphicsFamily = 0u;
-    createInfo.queueFamilyIndices.presentFamily = 0u;
-    createInfo.graphicsQueue = reinterpret_cast<VkQueue>(4u);
-    createInfo.presentQueue = reinterpret_cast<VkQueue>(4u);
+    createInfo.m_instance = reinterpret_cast<VkInstance>(1u);
+    createInfo.m_physicalDevice = reinterpret_cast<VkPhysicalDevice>(2u);
+    createInfo.m_logicalDevice = reinterpret_cast<VkDevice>(3u);
+    createInfo.m_queueFamilyIndices.m_graphicsFamily = 0u;
+    createInfo.m_queueFamilyIndices.m_presentFamily = 0u;
+    createInfo.m_graphicsQueue = reinterpret_cast<VkQueue>(4u);
+    createInfo.m_presentQueue = reinterpret_cast<VkQueue>(4u);
     return VulkanContext{createInfo};
 }
 
@@ -216,9 +216,9 @@ TEST_CASE("Vulkan image table reports deterministic creation failures and rolls 
         g_createImageResult = VK_ERROR_FORMAT_NOT_SUPPORTED;
         const auto result = VulkanImageTable::createFromTable(vulkanContext, *tableView);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error == VulkanImageTableCreationError::ImageCreationFailed);
-        REQUIRE(result.error().slotIndex == 0u);
-        REQUIRE(result.error().resultValue == VK_ERROR_FORMAT_NOT_SUPPORTED);
+        REQUIRE(result.error().m_error == VulkanImageTableCreationError::ImageCreationFailed);
+        REQUIRE(result.error().m_slotIndex == 0u);
+        REQUIRE(result.error().m_resultValue == VK_ERROR_FORMAT_NOT_SUPPORTED);
         REQUIRE(g_destroyImageCallCount == 0u);
         REQUIRE(g_freeMemoryCallCount == 0u);
     }
@@ -228,8 +228,8 @@ TEST_CASE("Vulkan image table reports deterministic creation failures and rolls 
         g_hasDeviceLocalMemoryType = false;
         const auto result = VulkanImageTable::createFromTable(vulkanContext, *tableView);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error == VulkanImageTableCreationError::NoSuitableMemoryType);
-        REQUIRE(result.error().resultValue == VK_SUCCESS);
+        REQUIRE(result.error().m_error == VulkanImageTableCreationError::NoSuitableMemoryType);
+        REQUIRE(result.error().m_resultValue == VK_SUCCESS);
         REQUIRE(g_destroyImageCallCount == 1u);
         REQUIRE(g_freeMemoryCallCount == 0u);
     }
@@ -239,8 +239,8 @@ TEST_CASE("Vulkan image table reports deterministic creation failures and rolls 
         g_allocateMemoryResult = VK_ERROR_OUT_OF_DEVICE_MEMORY;
         const auto result = VulkanImageTable::createFromTable(vulkanContext, *tableView);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error == VulkanImageTableCreationError::MemoryAllocationFailed);
-        REQUIRE(result.error().resultValue == VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        REQUIRE(result.error().m_error == VulkanImageTableCreationError::MemoryAllocationFailed);
+        REQUIRE(result.error().m_resultValue == VK_ERROR_OUT_OF_DEVICE_MEMORY);
         REQUIRE(g_destroyImageCallCount == 1u);
         REQUIRE(g_freeMemoryCallCount == 0u);
     }
@@ -250,8 +250,8 @@ TEST_CASE("Vulkan image table reports deterministic creation failures and rolls 
         g_bindImageMemoryResult = VK_ERROR_DEVICE_LOST;
         const auto result = VulkanImageTable::createFromTable(vulkanContext, *tableView);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error == VulkanImageTableCreationError::MemoryBindingFailed);
-        REQUIRE(result.error().resultValue == VK_ERROR_DEVICE_LOST);
+        REQUIRE(result.error().m_error == VulkanImageTableCreationError::MemoryBindingFailed);
+        REQUIRE(result.error().m_resultValue == VK_ERROR_DEVICE_LOST);
         REQUIRE(g_destroyImageCallCount == 1u);
         REQUIRE(g_freeMemoryCallCount == 1u);
     }

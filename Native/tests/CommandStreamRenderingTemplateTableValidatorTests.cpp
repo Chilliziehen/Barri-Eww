@@ -75,18 +75,18 @@ TEST_CASE("Rendering template table validator accepts and decodes a color templa
     REQUIRE(validationResult->templateCount() == 1u);
 
     const auto record = validationResult->templateRecord(0u);
-    REQUIRE(record.colorAttachmentCount == 1u);
-    REQUIRE(record.depthAttachmentPresent == 0u);
-    REQUIRE(record.renderAreaWidth == 8u);
-    REQUIRE(record.layerCount == 1u);
+    REQUIRE(record.m_colorAttachmentCount == 1u);
+    REQUIRE(record.m_depthAttachmentPresent == 0u);
+    REQUIRE(record.m_renderAreaWidth == 8u);
+    REQUIRE(record.m_layerCount == 1u);
 
     const auto attachment = validationResult->attachmentRecord(0u, 0u);
-    REQUIRE(attachment.imageViewSlot == 0u);
-    REQUIRE(attachment.imageLayoutValue == 2u); // ColorAttachment
-    REQUIRE(attachment.loadOpValue == 1u);      // Clear
-    REQUIRE(attachment.storeOpValue == 0u);     // Store
-    REQUIRE(attachment.clearValue[0] == 1.0f);
-    REQUIRE(attachment.clearValue[2] == 1.0f);
+    REQUIRE(attachment.m_imageViewSlot == 0u);
+    REQUIRE(attachment.m_imageLayoutValue == 2u); // ColorAttachment
+    REQUIRE(attachment.m_loadOpValue == 1u);      // Clear
+    REQUIRE(attachment.m_storeOpValue == 0u);     // Store
+    REQUIRE(attachment.m_clearValue[0] == 1.0f);
+    REQUIRE(attachment.m_clearValue[2] == 1.0f);
 }
 
 TEST_CASE("Rendering template table validator accepts a color plus depth template",
@@ -112,8 +112,8 @@ TEST_CASE("Rendering template table validator accepts a color plus depth templat
         CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
     REQUIRE(validationResult.has_value());
     const auto depthAttachment = validationResult->attachmentRecord(0u, 1u);
-    REQUIRE(depthAttachment.imageViewSlot == 1u);
-    REQUIRE(depthAttachment.imageLayoutValue == 3u);
+    REQUIRE(depthAttachment.m_imageViewSlot == 1u);
+    REQUIRE(depthAttachment.m_imageLayoutValue == 3u);
 }
 
 TEST_CASE("Rendering template table validator rejects malformed tables with the precise failure",
@@ -125,7 +125,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
         const auto validationResult =
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamRenderingTemplateTableValidationError::DirectoryOutOfBounds);
     }
 
@@ -136,7 +136,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
         const auto validationResult =
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamRenderingTemplateTableValidationError::NonZeroReservedFlags);
     }
 
@@ -148,7 +148,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
         const auto validationResult =
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamRenderingTemplateTableValidationError::InvalidDepthAttachmentFlag);
     }
 
@@ -158,7 +158,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
         const auto validationResult =
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamRenderingTemplateTableValidationError::EmptyRenderArea);
     }
 
@@ -168,7 +168,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
         const auto validationResult =
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamRenderingTemplateTableValidationError::ZeroLayerCount);
     }
 
@@ -180,7 +180,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
         const auto validationResult =
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamRenderingTemplateTableValidationError::AttachmentRegionOutOfBounds);
     }
 
@@ -190,7 +190,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
         const auto validationResult =
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamRenderingTemplateTableValidationError::UnknownAttachmentLoadOperation);
     }
 
@@ -200,7 +200,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
         const auto validationResult =
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamRenderingTemplateTableValidationError::UnknownAttachmentLayout);
     }
 }

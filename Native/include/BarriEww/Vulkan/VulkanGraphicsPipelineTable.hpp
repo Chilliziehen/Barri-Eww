@@ -39,9 +39,9 @@ public:
      *        the pipeline, its layout (for push constants) and the declared push range.
      */
     struct GraphicsPipelineSlot {
-        VkPipeline pipeline = VK_NULL_HANDLE;
-        VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
-        std::uint32_t pushConstantByteSize = 0;
+        VkPipeline m_pipeline = VK_NULL_HANDLE;
+        VkPipelineLayout m_pipelineLayout = VK_NULL_HANDLE;
+        std::uint32_t m_pushConstantByteSize = 0;
     };
 
     /**

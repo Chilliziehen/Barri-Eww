@@ -81,7 +81,7 @@ VulkanImageTable::createFromTable(const VulkanContext& vulkanContext,
         const CommandStreamImageHandleTableEntry entry = tableView.entry(slotIndex);
 
         ImageSlot imageSlot{};
-        imageSlot.description = entry;
+        imageSlot.m_description = entry;
         if (entry.isImported()) {
             // v0.1: imported slots stay unbound placeholders (host binding is a later
             // increment); the recorder rejects commands that reference them.
@@ -91,21 +91,21 @@ VulkanImageTable::createFromTable(const VulkanContext& vulkanContext,
 
         VkImageCreateInfo imageCreateInfo{};
         imageCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        imageCreateInfo.imageType = mapImageKind(entry.imageKindValue);
+        imageCreateInfo.imageType = mapImageKind(entry.m_imageKindValue);
         imageCreateInfo.format = mapCommandStreamImageFormat(
-            static_cast<CommandStreamImageFormat>(entry.formatValue));
-        imageCreateInfo.extent = VkExtent3D{entry.width, entry.height, entry.depth};
-        imageCreateInfo.mipLevels = entry.mipLevelCount;
-        imageCreateInfo.arrayLayers = entry.arrayLayerCount;
+            static_cast<CommandStreamImageFormat>(entry.m_formatValue));
+        imageCreateInfo.extent = VkExtent3D{entry.m_width, entry.m_height, entry.m_depth};
+        imageCreateInfo.mipLevels = entry.m_mipLevelCount;
+        imageCreateInfo.arrayLayers = entry.m_arrayLayerCount;
         imageCreateInfo.samples =
-            static_cast<VkSampleCountFlagBits>(entry.sampleCountValue);
+            static_cast<VkSampleCountFlagBits>(entry.m_sampleCountValue);
         imageCreateInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-        imageCreateInfo.usage = mapImageUsageFlags(entry.usageFlags);
+        imageCreateInfo.usage = mapImageUsageFlags(entry.m_usageFlags);
         imageCreateInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         imageCreateInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         VkResult vulkanResult =
-            vkCreateImage(logicalDevice, &imageCreateInfo, nullptr, &imageSlot.image);
+            vkCreateImage(logicalDevice, &imageCreateInfo, nullptr, &imageSlot.m_image);
         if (vulkanResult != VK_SUCCESS) {
             return fail(ImageCreationFailed, slotIndex, vulkanResult);
         }
@@ -113,7 +113,7 @@ VulkanImageTable::createFromTable(const VulkanContext& vulkanContext,
         ImageSlot& ownedSlot = partialTable.m_imageSlots.back();
 
         VkMemoryRequirements memoryRequirements{};
-        vkGetImageMemoryRequirements(logicalDevice, ownedSlot.image, &memoryRequirements);
+        vkGetImageMemoryRequirements(logicalDevice, ownedSlot.m_image, &memoryRequirements);
         const std::int32_t memoryTypeIndex = selectDeviceLocalMemoryType(
             memoryProperties, memoryRequirements.memoryTypeBits);
         if (memoryTypeIndex < 0) {
@@ -125,17 +125,17 @@ VulkanImageTable::createFromTable(const VulkanContext& vulkanContext,
         memoryAllocateInfo.allocationSize = memoryRequirements.size;
         memoryAllocateInfo.memoryTypeIndex = static_cast<std::uint32_t>(memoryTypeIndex);
         vulkanResult = vkAllocateMemory(logicalDevice, &memoryAllocateInfo, nullptr,
-                                        &ownedSlot.deviceMemory);
+                                        &ownedSlot.m_deviceMemory);
         if (vulkanResult != VK_SUCCESS) {
             return fail(MemoryAllocationFailed, slotIndex, vulkanResult);
         }
 
-        vulkanResult = vkBindImageMemory(logicalDevice, ownedSlot.image,
-                                         ownedSlot.deviceMemory, 0);
+        vulkanResult = vkBindImageMemory(logicalDevice, ownedSlot.m_image,
+                                         ownedSlot.m_deviceMemory, 0);
         if (vulkanResult != VK_SUCCESS) {
             return fail(MemoryBindingFailed, slotIndex, vulkanResult);
         }
-        ownedSlot.isBound = true;
+        ownedSlot.m_isBound = true;
     }
 
     return partialTable;
@@ -143,11 +143,11 @@ VulkanImageTable::createFromTable(const VulkanContext& vulkanContext,
 
 VulkanImageTable::~VulkanImageTable() {
     for (ImageSlot& imageSlot : m_imageSlots) {
-        if (imageSlot.image != VK_NULL_HANDLE) {
-            vkDestroyImage(m_logicalDevice, imageSlot.image, nullptr);
+        if (imageSlot.m_image != VK_NULL_HANDLE) {
+            vkDestroyImage(m_logicalDevice, imageSlot.m_image, nullptr);
         }
-        if (imageSlot.deviceMemory != VK_NULL_HANDLE) {
-            vkFreeMemory(m_logicalDevice, imageSlot.deviceMemory, nullptr);
+        if (imageSlot.m_deviceMemory != VK_NULL_HANDLE) {
+            vkFreeMemory(m_logicalDevice, imageSlot.m_deviceMemory, nullptr);
         }
     }
 }

@@ -67,70 +67,70 @@ CommandStreamModuleValidator::validate(std::span<const std::byte> moduleBytes) {
         return fail(ModuleTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(moduleBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedModuleBase, 0u);
     }
 
     CommandStreamModuleHeader header{};
     std::memcpy(&header, moduleBytes.data(), moduleHeaderByteSize);
 
-    if (std::memcmp(header.magicBytes, CommandStreamModuleHeader::s_expectedMagicBytes,
-                    sizeof header.magicBytes) != 0) {
+    if (std::memcmp(header.m_magicBytes, CommandStreamModuleHeader::m_expectedMagicBytes,
+                    sizeof header.m_magicBytes) != 0) {
         return fail(InvalidModuleMagic, 0u);
     }
-    if (header.versionMajor != CommandStreamModuleHeader::s_currentVersionMajor
-        || header.versionMinor > CommandStreamModuleHeader::s_currentVersionMinor) {
+    if (header.m_versionMajor != CommandStreamModuleHeader::m_currentVersionMajor
+        || header.m_versionMinor > CommandStreamModuleHeader::m_currentVersionMinor) {
         return fail(UnsupportedModuleVersion, 4u);
     }
-    if (header.totalByteSize != moduleBytes.size()) {
+    if (header.m_totalByteSize != moduleBytes.size()) {
         return fail(ModuleSizeMismatch, 16u);
     }
 
     const std::uint64_t directoryEndOffset =
         moduleHeaderByteSize
-        + static_cast<std::uint64_t>(header.sectionCount) * directoryEntryByteSize;
-    if (directoryEndOffset > header.totalByteSize) {
+        + static_cast<std::uint64_t>(header.m_sectionCount) * directoryEntryByteSize;
+    if (directoryEndOffset > header.m_totalByteSize) {
         return fail(DirectoryOutOfBounds, 8u);
     }
 
     // Decode and individually check every directory entry.
-    std::vector<CommandStreamModuleSectionEntry> sectionEntries(header.sectionCount);
-    for (std::uint32_t entryIndex = 0; entryIndex < header.sectionCount; ++entryIndex) {
+    std::vector<CommandStreamModuleSectionEntry> sectionEntries(header.m_sectionCount);
+    for (std::uint32_t entryIndex = 0; entryIndex < header.m_sectionCount; ++entryIndex) {
         const std::uint64_t entryOffset =
             moduleHeaderByteSize + static_cast<std::uint64_t>(entryIndex) * directoryEntryByteSize;
         CommandStreamModuleSectionEntry& sectionEntry = sectionEntries[entryIndex];
         std::memcpy(&sectionEntry, moduleBytes.data() + entryOffset, directoryEntryByteSize);
 
-        if (sectionEntry.reservedFlags != 0u) {
+        if (sectionEntry.m_reservedFlags != 0u) {
             return fail(NonZeroReservedFlags, entryOffset);
         }
-        if (!isAssignedCommandStreamModuleSectionType(sectionEntry.sectionTypeValue)) {
+        if (!isAssignedCommandStreamModuleSectionType(sectionEntry.m_sectionTypeValue)) {
             return fail(UnknownSectionType, entryOffset);
         }
-        if (sectionEntry.byteOffset % CommandStreamHeader::s_commandAlignment != 0u) {
+        if (sectionEntry.m_byteOffset % CommandStreamHeader::m_commandAlignment != 0u) {
             return fail(MisalignedSectionOffset, entryOffset);
         }
-        if (sectionEntry.byteOffset < directoryEndOffset
-            || sectionEntry.byteOffset > header.totalByteSize
-            || sectionEntry.byteSize > header.totalByteSize - sectionEntry.byteOffset) {
+        if (sectionEntry.m_byteOffset < directoryEndOffset
+            || sectionEntry.m_byteOffset > header.m_totalByteSize
+            || sectionEntry.m_byteSize > header.m_totalByteSize - sectionEntry.m_byteOffset) {
             return fail(SectionOutOfBounds, entryOffset);
         }
     }
 
     // Overlap: sort by start offset, then every range must end before the next begins.
-    std::vector<std::uint32_t> entriesByOffset(header.sectionCount);
-    for (std::uint32_t entryIndex = 0; entryIndex < header.sectionCount; ++entryIndex) {
+    std::vector<std::uint32_t> entriesByOffset(header.m_sectionCount);
+    for (std::uint32_t entryIndex = 0; entryIndex < header.m_sectionCount; ++entryIndex) {
         entriesByOffset[entryIndex] = entryIndex;
     }
     std::ranges::sort(entriesByOffset, [&](std::uint32_t left, std::uint32_t right) {
-        return sectionEntries[left].byteOffset < sectionEntries[right].byteOffset;
+        return sectionEntries[left].m_byteOffset < sectionEntries[right].m_byteOffset;
     });
     for (std::size_t sortedPosition = 1; sortedPosition < entriesByOffset.size(); ++sortedPosition) {
         const CommandStreamModuleSectionEntry& previousEntry =
             sectionEntries[entriesByOffset[sortedPosition - 1]];
         const CommandStreamModuleSectionEntry& currentEntry =
             sectionEntries[entriesByOffset[sortedPosition]];
-        if (previousEntry.byteOffset + previousEntry.byteSize > currentEntry.byteOffset) {
+        if (previousEntry.m_byteOffset + previousEntry.m_byteSize > currentEntry.m_byteOffset) {
             return fail(SectionOverlap,
                         moduleHeaderByteSize
                             + static_cast<std::uint64_t>(entriesByOffset[sortedPosition])
@@ -143,16 +143,16 @@ CommandStreamModuleValidator::validate(std::span<const std::byte> moduleBytes) {
     std::ranges::sort(entriesByIdentity, [&](std::uint32_t left, std::uint32_t right) {
         const CommandStreamModuleSectionEntry& leftEntry = sectionEntries[left];
         const CommandStreamModuleSectionEntry& rightEntry = sectionEntries[right];
-        return std::pair{leftEntry.sectionTypeValue, leftEntry.sectionIndex}
-               < std::pair{rightEntry.sectionTypeValue, rightEntry.sectionIndex};
+        return std::pair{leftEntry.m_sectionTypeValue, leftEntry.m_sectionIndex}
+               < std::pair{rightEntry.m_sectionTypeValue, rightEntry.m_sectionIndex};
     });
     for (std::size_t sortedPosition = 1; sortedPosition < entriesByIdentity.size(); ++sortedPosition) {
         const CommandStreamModuleSectionEntry& previousEntry =
             sectionEntries[entriesByIdentity[sortedPosition - 1]];
         const CommandStreamModuleSectionEntry& currentEntry =
             sectionEntries[entriesByIdentity[sortedPosition]];
-        if (previousEntry.sectionTypeValue == currentEntry.sectionTypeValue
-            && previousEntry.sectionIndex == currentEntry.sectionIndex) {
+        if (previousEntry.m_sectionTypeValue == currentEntry.m_sectionTypeValue
+            && previousEntry.m_sectionIndex == currentEntry.m_sectionIndex) {
             return fail(DuplicateSection,
                         moduleHeaderByteSize
                             + static_cast<std::uint64_t>(entriesByIdentity[sortedPosition])
@@ -164,41 +164,41 @@ CommandStreamModuleValidator::validate(std::span<const std::byte> moduleBytes) {
     // each internally valid and consistent with the module header.
     std::vector<const CommandStreamModuleSectionEntry*> laneEntries;
     for (const CommandStreamModuleSectionEntry& sectionEntry : sectionEntries) {
-        if (sectionEntry.sectionTypeValue
+        if (sectionEntry.m_sectionTypeValue
             == static_cast<std::uint16_t>(CommandStreamModuleSectionType::LaneStream)) {
             laneEntries.push_back(&sectionEntry);
         }
     }
-    if (laneEntries.size() != header.laneStreamCount) {
+    if (laneEntries.size() != header.m_laneStreamCount) {
         return fail(LaneStreamCountMismatch, 12u);
     }
     std::ranges::sort(laneEntries,
                       [](const CommandStreamModuleSectionEntry* left,
                          const CommandStreamModuleSectionEntry* right) {
-                          return left->sectionIndex < right->sectionIndex;
+                          return left->m_sectionIndex < right->m_sectionIndex;
                       });
 
     std::vector<CommandStreamView> laneStreamViews;
     laneStreamViews.reserve(laneEntries.size());
     for (std::size_t lanePosition = 0; lanePosition < laneEntries.size(); ++lanePosition) {
         const CommandStreamModuleSectionEntry& laneEntry = *laneEntries[lanePosition];
-        if (laneEntry.sectionIndex != lanePosition) {
-            return fail(LaneIndexMismatch, laneEntry.byteOffset);
+        if (laneEntry.m_sectionIndex != lanePosition) {
+            return fail(LaneIndexMismatch, laneEntry.m_byteOffset);
         }
 
         const std::span<const std::byte> laneStreamBytes =
-            moduleBytes.subspan(static_cast<std::size_t>(laneEntry.byteOffset),
-                                static_cast<std::size_t>(laneEntry.byteSize));
+            moduleBytes.subspan(static_cast<std::size_t>(laneEntry.m_byteOffset),
+                                static_cast<std::size_t>(laneEntry.m_byteSize));
         const auto laneValidationResult = CommandStreamValidator::validate(laneStreamBytes);
         if (!laneValidationResult.has_value()) {
             return std::unexpected(CommandStreamModuleValidationFailure{
-                LaneStreamInvalid, laneEntry.byteOffset, laneValidationResult.error()});
+                LaneStreamInvalid, laneEntry.m_byteOffset, laneValidationResult.error()});
         }
-        if (laneValidationResult->laneIndex() != laneEntry.sectionIndex) {
-            return fail(LaneIndexMismatch, laneEntry.byteOffset);
+        if (laneValidationResult->laneIndex() != laneEntry.m_sectionIndex) {
+            return fail(LaneIndexMismatch, laneEntry.m_byteOffset);
         }
-        if (laneValidationResult->graphHash() != header.graphHash) {
-            return fail(GraphHashMismatch, laneEntry.byteOffset);
+        if (laneValidationResult->graphHash() != header.m_graphHash) {
+            return fail(GraphHashMismatch, laneEntry.m_byteOffset);
         }
         laneStreamViews.push_back(*laneValidationResult);
     }

@@ -14,14 +14,14 @@ namespace BarriEww {
  *        pinned by the static_asserts below.
  */
 struct CommandStreamGlobalBarrierRecord {
-    std::uint64_t sourceStageMask;
-    std::uint64_t sourceAccessMask;
-    std::uint64_t destinationStageMask;
-    std::uint64_t destinationAccessMask;
+    std::uint64_t m_sourceStageMask;
+    std::uint64_t m_sourceAccessMask;
+    std::uint64_t m_destinationStageMask;
+    std::uint64_t m_destinationAccessMask;
 };
 
 static_assert(sizeof(CommandStreamGlobalBarrierRecord) == 32u,
               "Global barrier records must be exactly 32 bytes");
-static_assert(offsetof(CommandStreamGlobalBarrierRecord, destinationAccessMask) == 24u);
+static_assert(offsetof(CommandStreamGlobalBarrierRecord, m_destinationAccessMask) == 24u);
 
 } // namespace BarriEww

@@ -22,8 +22,8 @@ NativePresentationRuntimeOperationResult executeNativePresentationSubmitFrameOpe
     try {
         const auto frameResult =
             std::forward<SubmitFrameOperation>(submitFrameOperation)();
-        submitResult->frameStatusValue = static_cast<std::uint32_t>(frameResult.status);
-        submitResult->vulkanResult = frameResult.vulkanResult;
+        submitResult->m_frameStatusValue = static_cast<std::uint32_t>(frameResult.m_status);
+        submitResult->m_vulkanResult = frameResult.m_vulkanResult;
         return NativePresentationRuntimeOperationResult::Success;
     } catch (...) {
         *submitResult = {};

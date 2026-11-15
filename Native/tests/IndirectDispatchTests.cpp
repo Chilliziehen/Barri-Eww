@@ -241,11 +241,11 @@ TEST_CASE("GPU-computed indirect arguments drive a prerecorded dispatch",
 
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(commandBuffer, *streamView,
-            {.bufferTable = &*bufferTable, .barrierBatchTableView = &*barrierTableView, .pipelineTable = &*pipelineTable})
+            {.m_bufferTable = &*bufferTable, .m_barrierBatchTableView = &*barrierTableView, .m_pipelineTable = &*pipelineTable})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* outputBytes = bufferTable->slot(1u).mappedPointer;
+    const std::byte* outputBytes = bufferTable->slot(1u).m_mappedPointer;
     REQUIRE(outputBytes != nullptr);
     for (std::uint32_t valueIndex = 0; valueIndex < 32u; ++valueIndex) {
         std::uint32_t writtenValue = 0;
@@ -293,7 +293,7 @@ TEST_CASE("Indirect dispatch recording rejects invalid streams with the precise 
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         return CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &bufferTable, .pipelineTable = &*pipelineTable});
+            {.m_bufferTable = &bufferTable, .m_pipelineTable = &*pipelineTable});
     };
 
     SECTION("arguments buffer without the Indirect usage bit") {
@@ -305,7 +305,7 @@ TEST_CASE("Indirect dispatch recording rejects invalid streams with the precise 
         REQUIRE(bufferTable.has_value());
         const auto recordingResult = recordSingleIndirect(*bufferTable, 0u);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingIndirectUsage);
     }
 
@@ -317,7 +317,7 @@ TEST_CASE("Indirect dispatch recording rejects invalid streams with the precise 
         REQUIRE(bufferTable.has_value());
         const auto recordingResult = recordSingleIndirect(*bufferTable, 2u);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MisalignedIndirectOffset);
     }
 
@@ -329,7 +329,7 @@ TEST_CASE("Indirect dispatch recording rejects invalid streams with the precise 
         REQUIRE(bufferTable.has_value());
         const auto recordingResult = recordSingleIndirect(*bufferTable, 8u); // 8 + 12 > 16
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::IndirectArgumentsOutOfBounds);
     }
 }

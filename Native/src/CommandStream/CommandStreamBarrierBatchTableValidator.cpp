@@ -65,7 +65,7 @@ CommandStreamBarrierBatchTableValidator::validate(
         return fail(TableTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(tableBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedTableBase, 0u);
     }
 
@@ -90,75 +90,75 @@ CommandStreamBarrierBatchTableValidator::validate(
         std::memcpy(&batchRecord, tableBytes.data() + directoryRecordOffset,
                     batchRecordByteSize);
 
-        if (batchRecord.reservedFlags != 0u) {
+        if (batchRecord.m_reservedFlags != 0u) {
             return fail(NonZeroReservedFlags, directoryRecordOffset);
         }
         const std::uint64_t regionByteSize =
-            static_cast<std::uint64_t>(batchRecord.globalBarrierCount) * globalRecordByteSize
-            + static_cast<std::uint64_t>(batchRecord.bufferBarrierCount)
+            static_cast<std::uint64_t>(batchRecord.m_globalBarrierCount) * globalRecordByteSize
+            + static_cast<std::uint64_t>(batchRecord.m_bufferBarrierCount)
                   * bufferRecordByteSize
-            + static_cast<std::uint64_t>(batchRecord.imageBarrierCount) * imageRecordByteSize;
-        if (batchRecord.barriersByteOffset % CommandStreamHeader::s_commandAlignment != 0u) {
+            + static_cast<std::uint64_t>(batchRecord.m_imageBarrierCount) * imageRecordByteSize;
+        if (batchRecord.m_barriersByteOffset % CommandStreamHeader::m_commandAlignment != 0u) {
             return fail(MisalignedBarrierRegion, directoryRecordOffset);
         }
-        if (batchRecord.barriersByteOffset < directoryEndOffset
-            || batchRecord.barriersByteOffset > tableBytes.size()
-            || regionByteSize > tableBytes.size() - batchRecord.barriersByteOffset) {
+        if (batchRecord.m_barriersByteOffset < directoryEndOffset
+            || batchRecord.m_barriersByteOffset > tableBytes.size()
+            || regionByteSize > tableBytes.size() - batchRecord.m_barriersByteOffset) {
             return fail(BarrierRegionOutOfBounds, directoryRecordOffset);
         }
 
-        for (std::uint32_t barrierIndex = 0; barrierIndex < batchRecord.globalBarrierCount;
+        for (std::uint32_t barrierIndex = 0; barrierIndex < batchRecord.m_globalBarrierCount;
              ++barrierIndex) {
             const std::uint64_t recordOffset =
-                batchRecord.barriersByteOffset
+                batchRecord.m_barriersByteOffset
                 + static_cast<std::uint64_t>(barrierIndex) * globalRecordByteSize;
             CommandStreamGlobalBarrierRecord globalRecord{};
             std::memcpy(&globalRecord, tableBytes.data() + recordOffset, globalRecordByteSize);
-            if (globalRecord.sourceStageMask == 0u
-                || globalRecord.destinationStageMask == 0u) {
+            if (globalRecord.m_sourceStageMask == 0u
+                || globalRecord.m_destinationStageMask == 0u) {
                 return fail(ZeroStageMask, recordOffset);
             }
         }
-        for (std::uint32_t barrierIndex = 0; barrierIndex < batchRecord.bufferBarrierCount;
+        for (std::uint32_t barrierIndex = 0; barrierIndex < batchRecord.m_bufferBarrierCount;
              ++barrierIndex) {
             const std::uint64_t recordOffset =
-                batchRecord.barriersByteOffset
-                + static_cast<std::uint64_t>(batchRecord.globalBarrierCount)
+                batchRecord.m_barriersByteOffset
+                + static_cast<std::uint64_t>(batchRecord.m_globalBarrierCount)
                       * globalRecordByteSize
                 + static_cast<std::uint64_t>(barrierIndex) * bufferRecordByteSize;
             CommandStreamBufferBarrierRecord bufferRecord{};
             std::memcpy(&bufferRecord, tableBytes.data() + recordOffset, bufferRecordByteSize);
-            if (bufferRecord.reservedFlags != 0u) {
+            if (bufferRecord.m_reservedFlags != 0u) {
                 return fail(NonZeroReservedFlags, recordOffset);
             }
-            if (bufferRecord.sourceStageMask == 0u
-                || bufferRecord.destinationStageMask == 0u) {
+            if (bufferRecord.m_sourceStageMask == 0u
+                || bufferRecord.m_destinationStageMask == 0u) {
                 return fail(ZeroStageMask, recordOffset);
             }
         }
-        for (std::uint32_t barrierIndex = 0; barrierIndex < batchRecord.imageBarrierCount;
+        for (std::uint32_t barrierIndex = 0; barrierIndex < batchRecord.m_imageBarrierCount;
              ++barrierIndex) {
             const std::uint64_t recordOffset =
-                batchRecord.barriersByteOffset
-                + static_cast<std::uint64_t>(batchRecord.globalBarrierCount)
+                batchRecord.m_barriersByteOffset
+                + static_cast<std::uint64_t>(batchRecord.m_globalBarrierCount)
                       * globalRecordByteSize
-                + static_cast<std::uint64_t>(batchRecord.bufferBarrierCount)
+                + static_cast<std::uint64_t>(batchRecord.m_bufferBarrierCount)
                       * bufferRecordByteSize
                 + static_cast<std::uint64_t>(barrierIndex) * imageRecordByteSize;
             CommandStreamImageBarrierRecord imageRecord{};
             std::memcpy(&imageRecord, tableBytes.data() + recordOffset, imageRecordByteSize);
-            if (imageRecord.sourceStageMask == 0u
-                || imageRecord.destinationStageMask == 0u) {
+            if (imageRecord.m_sourceStageMask == 0u
+                || imageRecord.m_destinationStageMask == 0u) {
                 return fail(ZeroStageMask, recordOffset);
             }
-            if (!isAssignedCommandStreamImageLayout(imageRecord.oldLayoutValue)
-                || !isAssignedCommandStreamImageLayout(imageRecord.newLayoutValue)) {
+            if (!isAssignedCommandStreamImageLayout(imageRecord.m_oldLayoutValue)
+                || !isAssignedCommandStreamImageLayout(imageRecord.m_newLayoutValue)) {
                 return fail(UnknownImageLayout, recordOffset);
             }
-            if (!isUsableCommandStreamImageAspectMask(imageRecord.aspectMaskValue)) {
+            if (!isUsableCommandStreamImageAspectMask(imageRecord.m_aspectMaskValue)) {
                 return fail(UnusableImageAspectMask, recordOffset);
             }
-            if (imageRecord.mipLevelCount == 0u || imageRecord.arrayLayerCount == 0u) {
+            if (imageRecord.m_mipLevelCount == 0u || imageRecord.m_arrayLayerCount == 0u) {
                 return fail(EmptyImageSubresourceRange, recordOffset);
             }
         }

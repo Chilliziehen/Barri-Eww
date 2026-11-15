@@ -44,8 +44,8 @@ public:
                         + static_cast<std::size_t>(slotIndex)
                               * sizeof(CommandStreamShaderModuleTableEntry),
                     sizeof tableEntry);
-        return m_tableBytes.subspan(static_cast<std::size_t>(tableEntry.blobByteOffset),
-                                    static_cast<std::size_t>(tableEntry.blobByteSize));
+        return m_tableBytes.subspan(static_cast<std::size_t>(tableEntry.m_blobByteOffset),
+                                    static_cast<std::size_t>(tableEntry.m_blobByteSize));
     }
 
 private:

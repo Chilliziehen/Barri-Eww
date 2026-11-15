@@ -52,7 +52,7 @@ CommandStreamImageViewHandleTableValidator::validate(
         return fail(TableTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(tableBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedTableBase, 0u);
     }
 
@@ -74,22 +74,22 @@ CommandStreamImageViewHandleTableValidator::validate(
         CommandStreamImageViewHandleTableEntry entry{};
         std::memcpy(&entry, tableBytes.data() + entryOffset, entryByteSize);
 
-        if (!isAssignedCommandStreamImageViewKind(entry.imageViewKindValue)) {
+        if (!isAssignedCommandStreamImageViewKind(entry.m_imageViewKindValue)) {
             return fail(UnknownImageViewKind, entryOffset);
         }
-        if (!isAssignedCommandStreamImageFormat(entry.formatValue)) {
+        if (!isAssignedCommandStreamImageFormat(entry.m_formatValue)) {
             return fail(UnknownImageFormat, entryOffset);
         }
-        if (!isUsableCommandStreamImageAspectMask(entry.aspectMaskValue)) {
+        if (!isUsableCommandStreamImageAspectMask(entry.m_aspectMaskValue)) {
             return fail(UnusableImageAspectMask, entryOffset);
         }
         const bool isThreeDimensional =
-            entry.imageViewKindValue
+            entry.m_imageViewKindValue
             == static_cast<std::uint32_t>(CommandStreamImageViewKind::ThreeDimensional);
-        if (entry.mipLevelCount == 0u
-            || entry.mipLevelCount == CommandStreamImageViewHandleTableEntry::s_remainingCount
-            || entry.arrayLayerCount != 1u
-            || (isThreeDimensional && entry.baseArrayLayer != 0u)) {
+        if (entry.m_mipLevelCount == 0u
+            || entry.m_mipLevelCount == CommandStreamImageViewHandleTableEntry::m_remainingCount
+            || entry.m_arrayLayerCount != 1u
+            || (isThreeDimensional && entry.m_baseArrayLayer != 0u)) {
             return fail(InvalidImageViewSubresourceCounts, entryOffset);
         }
     }

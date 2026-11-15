@@ -217,9 +217,9 @@ void appendImageBarrierRecord(std::vector<std::byte>& tableBytes,
     appendValue(tableBytes, oldLayoutValue);
     appendValue(tableBytes, newLayoutValue);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
 }
 
 /**
@@ -348,7 +348,7 @@ TEST_CASE("Recorded graphics draw pulls vertices through a buffer device address
 
     auto bufferTable = VulkanBufferTable::createFromTable(vulkanContext, *bufferTableView);
     REQUIRE(bufferTable.has_value());
-    REQUIRE(bufferTable->slot(0u).deviceAddress != 0u);
+    REQUIRE(bufferTable->slot(0u).m_deviceAddress != 0u);
     auto imageTable = VulkanImageTable::createFromTable(vulkanContext, *imageTableView);
     REQUIRE(imageTable.has_value());
     const auto sharedImageTable =
@@ -363,7 +363,7 @@ TEST_CASE("Recorded graphics draw pulls vertices through a buffer device address
     // Seed the fullscreen triangle from the CPU through the persistent mapping — the
     // GPU sees it only through the pushed device address.
     const float trianglePositions[6] = {-1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f};
-    std::byte* vertexBufferBytes = bufferTable->slot(0u).mappedPointer;
+    std::byte* vertexBufferBytes = bufferTable->slot(0u).m_mappedPointer;
     REQUIRE(vertexBufferBytes != nullptr);
     std::memcpy(vertexBufferBytes, trianglePositions, sizeof trianglePositions);
 
@@ -393,16 +393,16 @@ TEST_CASE("Recorded graphics draw pulls vertices through a buffer device address
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(
                 commandBuffer, *streamView,
-                {.bufferTable = &*bufferTable,
-                 .barrierBatchTableView = &*barrierTableView,
-                 .imageTable = sharedImageTable.get(),
-                 .imageViewTable = &*imageViewTable,
-                 .renderingTemplateTableView = &*renderingTemplateTableView,
-                 .graphicsPipelineTable = &*graphicsPipelineTable})
+                {.m_bufferTable = &*bufferTable,
+                 .m_barrierBatchTableView = &*barrierTableView,
+                 .m_imageTable = sharedImageTable.get(),
+                 .m_imageViewTable = &*imageViewTable,
+                 .m_renderingTemplateTableView = &*renderingTemplateTableView,
+                 .m_graphicsPipelineTable = &*graphicsPipelineTable})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* readbackBytes = bufferTable->slot(1u).mappedPointer;
+    const std::byte* readbackBytes = bufferTable->slot(1u).m_mappedPointer;
     REQUIRE(readbackBytes != nullptr);
     for (std::uint32_t texelIndex = 0; texelIndex < 64u; ++texelIndex) {
         REQUIRE(readbackBytes[texelIndex * 4u + 0u] == std::byte{0x00}); // red
@@ -486,12 +486,12 @@ TEST_CASE("Graphics push constant recording rejects range violations with the pr
 
     const auto recordingResult = CommandBufferRecorder::record(
         harness->allocateCommandBuffer(), *streamView,
-        {.bufferTable = &*bufferTable,
-         .imageTable = sharedImageTable.get(),
-         .imageViewTable = &*imageViewTable,
-         .renderingTemplateTableView = &*renderingTemplateTableView,
-         .graphicsPipelineTable = &*graphicsPipelineTable});
+        {.m_bufferTable = &*bufferTable,
+         .m_imageTable = sharedImageTable.get(),
+         .m_imageViewTable = &*imageViewTable,
+         .m_renderingTemplateTableView = &*renderingTemplateTableView,
+         .m_graphicsPipelineTable = &*graphicsPipelineTable});
     REQUIRE_FALSE(recordingResult.has_value());
-    REQUIRE(recordingResult.error().error
+    REQUIRE(recordingResult.error().m_error
             == CommandBufferRecordingError::PushConstantRangeExceeded);
 }

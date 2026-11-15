@@ -109,7 +109,7 @@ TEST_CASE("Frame loop paces six frames over two slots with prerecorded buffers",
         REQUIRE(streamView.has_value());
         frameCommandBuffers[frameSlot] = harness->allocateCommandBuffer();
         REQUIRE(CommandBufferRecorder::record(frameCommandBuffers[frameSlot], *streamView,
-            {.bufferTable = &bufferTable})
+            {.m_bufferTable = &bufferTable})
                     .has_value());
     }
 
@@ -126,7 +126,7 @@ TEST_CASE("Frame loop paces six frames over two slots with prerecorded buffers",
             REQUIRE(frameSlot == frameIndex % 2u);
 
             // Per-frame parameter write, legal exactly now (slot fence has signalled).
-            std::byte* stagingBytes = bufferTable.slot(frameSlot).mappedPointer;
+            std::byte* stagingBytes = bufferTable.slot(frameSlot).m_mappedPointer;
             for (std::uint32_t byteIndex = 0; byteIndex < 64u; ++byteIndex) {
                 stagingBytes[byteIndex] = static_cast<std::byte>(0x20u + frameIndex);
             }
@@ -139,7 +139,7 @@ TEST_CASE("Frame loop paces six frames over two slots with prerecorded buffers",
     } // Frame loop destructor drains the queue: all six frames have completed here.
 
     for (std::uint32_t frameSlot = 0; frameSlot < 2u; ++frameSlot) {
-        const std::byte* readbackBytes = bufferTable.slot(frameSlot + 2u).mappedPointer;
+        const std::byte* readbackBytes = bufferTable.slot(frameSlot + 2u).m_mappedPointer;
         const auto expectedPatternByte =
             static_cast<std::byte>(0x20u + 4u + frameSlot); // last frame on this slot
         for (std::uint32_t byteIndex = 0; byteIndex < 64u; ++byteIndex) {
@@ -158,10 +158,10 @@ TEST_CASE("Frame loop rejects misuse with the precise failure", "[vulkanFrameLoo
     SECTION("zero frames in flight") {
         const auto frameLoopResult = VulkanFrameLoop::create(vulkanContext, 0u);
         REQUIRE_FALSE(frameLoopResult.has_value());
-        REQUIRE(frameLoopResult.error().error
+        REQUIRE(frameLoopResult.error().m_error
                 == VulkanFrameLoopError::InvalidFramesInFlightCount);
-        REQUIRE(frameLoopResult.error().frameSlot == UINT32_MAX);
-        REQUIRE(frameLoopResult.error().resultValue == 0);
+        REQUIRE(frameLoopResult.error().m_frameSlot == UINT32_MAX);
+        REQUIRE(frameLoopResult.error().m_resultValue == 0);
     }
 
     SECTION("submit without an open frame") {
@@ -169,9 +169,9 @@ TEST_CASE("Frame loop rejects misuse with the precise failure", "[vulkanFrameLoo
         REQUIRE(frameLoopResult.has_value());
         const auto submitResult = frameLoopResult->submitFrame({});
         REQUIRE_FALSE(submitResult.has_value());
-        REQUIRE(submitResult.error().error == VulkanFrameLoopError::FrameNotOpen);
-        REQUIRE(submitResult.error().frameSlot == 0u);
-        REQUIRE(submitResult.error().resultValue == 0);
+        REQUIRE(submitResult.error().m_error == VulkanFrameLoopError::FrameNotOpen);
+        REQUIRE(submitResult.error().m_frameSlot == 0u);
+        REQUIRE(submitResult.error().m_resultValue == 0);
     }
 
     SECTION("double beginFrame") {
@@ -180,9 +180,9 @@ TEST_CASE("Frame loop rejects misuse with the precise failure", "[vulkanFrameLoo
         REQUIRE(frameLoopResult->beginFrame().has_value());
         const auto secondBeginResult = frameLoopResult->beginFrame();
         REQUIRE_FALSE(secondBeginResult.has_value());
-        REQUIRE(secondBeginResult.error().error == VulkanFrameLoopError::FrameAlreadyOpen);
-        REQUIRE(secondBeginResult.error().frameSlot == 0u);
-        REQUIRE(secondBeginResult.error().resultValue == 0);
+        REQUIRE(secondBeginResult.error().m_error == VulkanFrameLoopError::FrameAlreadyOpen);
+        REQUIRE(secondBeginResult.error().m_frameSlot == 0u);
+        REQUIRE(secondBeginResult.error().m_resultValue == 0);
         // Close the frame so the destructor's drain has a signalled fence to meet.
         REQUIRE(frameLoopResult->submitFrame({}).has_value());
     }

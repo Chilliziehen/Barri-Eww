@@ -34,14 +34,14 @@ executeNativeCommandStreamModuleValidationVersion1(
 
         const CommandStreamModuleValidationFailure& validationFailure =
             validationResult.error();
-        validationStatus->moduleValidationErrorCode =
-            static_cast<std::uint32_t>(validationFailure.error);
-        validationStatus->moduleByteOffset = validationFailure.byteOffset;
-        if (validationFailure.laneStreamFailure.has_value()) {
-            validationStatus->laneStreamValidationErrorCode =
-                static_cast<std::uint32_t>(validationFailure.laneStreamFailure->error);
-            validationStatus->laneStreamByteOffset =
-                validationFailure.laneStreamFailure->byteOffset;
+        validationStatus->m_moduleValidationErrorCode =
+            static_cast<std::uint32_t>(validationFailure.m_error);
+        validationStatus->m_moduleByteOffset = validationFailure.m_byteOffset;
+        if (validationFailure.m_laneStreamFailure.has_value()) {
+            validationStatus->m_laneStreamValidationErrorCode =
+                static_cast<std::uint32_t>(validationFailure.m_laneStreamFailure->m_error);
+            validationStatus->m_laneStreamByteOffset =
+                validationFailure.m_laneStreamFailure->m_byteOffset;
         }
         return NativeCommandStreamModuleValidationOperationResult::ValidationFailure;
     } catch (...) {

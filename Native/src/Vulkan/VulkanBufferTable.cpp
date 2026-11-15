@@ -106,15 +106,15 @@ VulkanBufferTable::createFromTable(const VulkanContext& vulkanContext,
 
         VkBufferCreateInfo bufferCreateInfo{};
         bufferCreateInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        bufferCreateInfo.size = entry.byteSize;
-        bufferCreateInfo.usage = mapUsageFlags(entry.usageFlags);
+        bufferCreateInfo.size = entry.m_byteSize;
+        bufferCreateInfo.usage = mapUsageFlags(entry.m_usageFlags);
         bufferCreateInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
         BufferSlot bufferSlot{};
-        bufferSlot.byteSize = entry.byteSize;
-        bufferSlot.neutralUsageFlags = entry.usageFlags;
+        bufferSlot.m_byteSize = entry.m_byteSize;
+        bufferSlot.m_neutralUsageFlags = entry.m_usageFlags;
         VkResult vulkanResult =
-            vkCreateBuffer(logicalDevice, &bufferCreateInfo, nullptr, &bufferSlot.buffer);
+            vkCreateBuffer(logicalDevice, &bufferCreateInfo, nullptr, &bufferSlot.m_buffer);
         if (vulkanResult != VK_SUCCESS) {
             return fail(BufferCreationFailed, slotIndex, vulkanResult);
         }
@@ -123,10 +123,10 @@ VulkanBufferTable::createFromTable(const VulkanContext& vulkanContext,
         BufferSlot& ownedSlot = partialTable.m_bufferSlots.back();
 
         VkMemoryRequirements memoryRequirements{};
-        vkGetBufferMemoryRequirements(logicalDevice, ownedSlot.buffer, &memoryRequirements);
+        vkGetBufferMemoryRequirements(logicalDevice, ownedSlot.m_buffer, &memoryRequirements);
 
         const auto memoryKind =
-            static_cast<CommandStreamBufferMemoryKind>(entry.memoryKindValue);
+            static_cast<CommandStreamBufferMemoryKind>(entry.m_memoryKindValue);
         VkMemoryPropertyFlags requiredProperties = 0;
         VkMemoryPropertyFlags preferredProperties = 0;
         switch (memoryKind) {
@@ -154,7 +154,7 @@ VulkanBufferTable::createFromTable(const VulkanContext& vulkanContext,
         }
 
         const bool wantsDeviceAddress =
-            (entry.usageFlags
+            (entry.m_usageFlags
              & static_cast<std::uint32_t>(CommandStreamBufferUsage::DeviceAddress))
             != 0u;
         VkMemoryAllocateFlagsInfo memoryAllocateFlagsInfo{};
@@ -166,13 +166,13 @@ VulkanBufferTable::createFromTable(const VulkanContext& vulkanContext,
         memoryAllocateInfo.allocationSize = memoryRequirements.size;
         memoryAllocateInfo.memoryTypeIndex = static_cast<std::uint32_t>(memoryTypeIndex);
         vulkanResult = vkAllocateMemory(logicalDevice, &memoryAllocateInfo, nullptr,
-                                        &ownedSlot.deviceMemory);
+                                        &ownedSlot.m_deviceMemory);
         if (vulkanResult != VK_SUCCESS) {
             return fail(MemoryAllocationFailed, slotIndex, vulkanResult);
         }
 
         vulkanResult =
-            vkBindBufferMemory(logicalDevice, ownedSlot.buffer, ownedSlot.deviceMemory, 0);
+            vkBindBufferMemory(logicalDevice, ownedSlot.m_buffer, ownedSlot.m_deviceMemory, 0);
         if (vulkanResult != VK_SUCCESS) {
             return fail(MemoryBindingFailed, slotIndex, vulkanResult);
         }
@@ -180,23 +180,23 @@ VulkanBufferTable::createFromTable(const VulkanContext& vulkanContext,
         if (memoryKind == CommandStreamBufferMemoryKind::HostVisiblePersistentMapped
             || memoryKind == CommandStreamBufferMemoryKind::HostVisibleReadback) {
             void* mappedAddress = nullptr;
-            vulkanResult = vkMapMemory(logicalDevice, ownedSlot.deviceMemory, 0,
+            vulkanResult = vkMapMemory(logicalDevice, ownedSlot.m_deviceMemory, 0,
                                        VK_WHOLE_SIZE, 0, &mappedAddress);
             if (vulkanResult != VK_SUCCESS) {
                 return fail(MemoryMappingFailed, slotIndex, vulkanResult);
             }
-            ownedSlot.mappedPointer = static_cast<std::byte*>(mappedAddress);
+            ownedSlot.m_mappedPointer = static_cast<std::byte*>(mappedAddress);
         }
         if (wantsDeviceAddress) {
             // Requires the bufferDeviceAddress device feature (core 1.2), enabled by
             // the host that owns the device (the test harness, later Minecraft).
             VkBufferDeviceAddressInfo bufferDeviceAddressInfo{};
             bufferDeviceAddressInfo.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
-            bufferDeviceAddressInfo.buffer = ownedSlot.buffer;
-            ownedSlot.deviceAddress =
+            bufferDeviceAddressInfo.buffer = ownedSlot.m_buffer;
+            ownedSlot.m_deviceAddress =
                 vkGetBufferDeviceAddress(logicalDevice, &bufferDeviceAddressInfo);
         }
-        ownedSlot.isBound = true;
+        ownedSlot.m_isBound = true;
     }
 
     return partialTable;
@@ -204,14 +204,14 @@ VulkanBufferTable::createFromTable(const VulkanContext& vulkanContext,
 
 VulkanBufferTable::~VulkanBufferTable() {
     for (BufferSlot& bufferSlot : m_bufferSlots) {
-        if (bufferSlot.mappedPointer != nullptr) {
-            vkUnmapMemory(m_logicalDevice, bufferSlot.deviceMemory);
+        if (bufferSlot.m_mappedPointer != nullptr) {
+            vkUnmapMemory(m_logicalDevice, bufferSlot.m_deviceMemory);
         }
-        if (bufferSlot.buffer != VK_NULL_HANDLE) {
-            vkDestroyBuffer(m_logicalDevice, bufferSlot.buffer, nullptr);
+        if (bufferSlot.m_buffer != VK_NULL_HANDLE) {
+            vkDestroyBuffer(m_logicalDevice, bufferSlot.m_buffer, nullptr);
         }
-        if (bufferSlot.deviceMemory != VK_NULL_HANDLE) {
-            vkFreeMemory(m_logicalDevice, bufferSlot.deviceMemory, nullptr);
+        if (bufferSlot.m_deviceMemory != VK_NULL_HANDLE) {
+            vkFreeMemory(m_logicalDevice, bufferSlot.m_deviceMemory, nullptr);
         }
     }
 }

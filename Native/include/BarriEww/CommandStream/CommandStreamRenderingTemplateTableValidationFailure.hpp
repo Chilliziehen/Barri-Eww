@@ -14,8 +14,8 @@ namespace BarriEww {
  *        attachment-level ones, 0 for whole-table failures).
  */
 struct CommandStreamRenderingTemplateTableValidationFailure {
-    CommandStreamRenderingTemplateTableValidationError error;
-    std::uint64_t byteOffset;
+    CommandStreamRenderingTemplateTableValidationError m_error;
+    std::uint64_t m_byteOffset;
 };
 
 } // namespace BarriEww

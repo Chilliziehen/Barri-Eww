@@ -51,20 +51,20 @@ public:
 
         std::uint32_t laneStreamCount = 0;
         for (const CommandStreamModuleSectionEntry& sectionEntry : sectionEntries) {
-            if (sectionEntry.sectionTypeValue == 0x0020u) {
+            if (sectionEntry.m_sectionTypeValue == 0x0020u) {
                 ++laneStreamCount;
             }
         }
 
         CommandStreamModuleHeader header{};
-        std::memcpy(header.magicBytes, CommandStreamModuleHeader::s_expectedMagicBytes, 4u);
-        header.versionMajor = CommandStreamModuleHeader::s_currentVersionMajor;
-        header.versionMinor = CommandStreamModuleHeader::s_currentVersionMinor;
-        header.sectionCount = static_cast<std::uint32_t>(sectionEntries.size());
-        header.laneStreamCount =
+        std::memcpy(header.m_magicBytes, CommandStreamModuleHeader::m_expectedMagicBytes, 4u);
+        header.m_versionMajor = CommandStreamModuleHeader::m_currentVersionMajor;
+        header.m_versionMinor = CommandStreamModuleHeader::m_currentVersionMinor;
+        header.m_sectionCount = static_cast<std::uint32_t>(sectionEntries.size());
+        header.m_laneStreamCount =
             overrideLaneStreamCount ? forcedLaneStreamCount : laneStreamCount;
-        header.totalByteSize = nextSectionOffset;
-        header.graphHash = m_graphHash;
+        header.m_totalByteSize = nextSectionOffset;
+        header.m_graphHash = m_graphHash;
 
         std::vector<std::byte> moduleBytes(nextSectionOffset, std::byte{0});
         std::memcpy(moduleBytes.data(), &header, headerByteSize);
@@ -73,7 +73,7 @@ public:
         for (std::size_t sectionPosition = 0; sectionPosition < m_pendingSections.size();
              ++sectionPosition) {
             const PendingSection& pendingSection = m_pendingSections[sectionPosition];
-            std::memcpy(moduleBytes.data() + sectionEntries[sectionPosition].byteOffset,
+            std::memcpy(moduleBytes.data() + sectionEntries[sectionPosition].m_byteOffset,
                         pendingSection.contentBytes.data(),
                         pendingSection.contentBytes.size());
         }

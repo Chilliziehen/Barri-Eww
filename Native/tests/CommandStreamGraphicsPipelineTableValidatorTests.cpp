@@ -68,8 +68,8 @@ void requireRejection(const RawGraphicsPipelineRecord& rawRecord,
     const auto validationResult =
         CommandStreamGraphicsPipelineTableValidator::validate(tableBytes);
     REQUIRE_FALSE(validationResult.has_value());
-    REQUIRE(validationResult.error().error == expectedError);
-    REQUIRE(validationResult.error().byteOffset == 8u);
+    REQUIRE(validationResult.error().m_error == expectedError);
+    REQUIRE(validationResult.error().m_byteOffset == 8u);
 }
 
 } // namespace
@@ -85,13 +85,13 @@ TEST_CASE("Graphics pipeline table validator accepts and decodes a color-only pi
     REQUIRE(validationResult->pipelineCount() == 1u);
 
     const auto record = validationResult->pipelineRecord(0u);
-    REQUIRE(record.vertexShaderModuleSlot == 0u);
-    REQUIRE(record.fragmentShaderModuleSlot == 1u);
-    REQUIRE(record.pushConstantByteSize == 8u);
-    REQUIRE(record.topologyValue == 4u); // TriangleList
-    REQUIRE(record.colorAttachmentCount == 1u);
-    REQUIRE(record.colorAttachmentFormatValues[0] == 1u); // R8G8B8A8Unorm
-    REQUIRE(record.depthAttachmentFormatValue == 0u);
+    REQUIRE(record.m_vertexShaderModuleSlot == 0u);
+    REQUIRE(record.m_fragmentShaderModuleSlot == 1u);
+    REQUIRE(record.m_pushConstantByteSize == 8u);
+    REQUIRE(record.m_topologyValue == 4u); // TriangleList
+    REQUIRE(record.m_colorAttachmentCount == 1u);
+    REQUIRE(record.m_colorAttachmentFormatValues[0] == 1u); // R8G8B8A8Unorm
+    REQUIRE(record.m_depthAttachmentFormatValue == 0u);
 }
 
 TEST_CASE("Graphics pipeline table validator accepts a depth-tested pipeline",
@@ -105,7 +105,7 @@ TEST_CASE("Graphics pipeline table validator accepts a depth-tested pipeline",
     const auto validationResult =
         CommandStreamGraphicsPipelineTableValidator::validate(tableBytes);
     REQUIRE(validationResult.has_value());
-    REQUIRE(validationResult->pipelineRecord(0u).depthCompareOperationValue == 4u);
+    REQUIRE(validationResult->pipelineRecord(0u).m_depthCompareOperationValue == 4u);
 }
 
 TEST_CASE("Graphics pipeline table validator rejects malformed tables with the precise failure",
@@ -115,7 +115,7 @@ TEST_CASE("Graphics pipeline table validator rejects malformed tables with the p
         const auto validationResult =
             CommandStreamGraphicsPipelineTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamGraphicsPipelineTableValidationError::TableTooSmall);
     }
 
@@ -125,7 +125,7 @@ TEST_CASE("Graphics pipeline table validator rejects malformed tables with the p
         const auto validationResult =
             CommandStreamGraphicsPipelineTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamGraphicsPipelineTableValidationError::TableSizeMismatch);
     }
 
@@ -135,7 +135,7 @@ TEST_CASE("Graphics pipeline table validator rejects malformed tables with the p
         const auto validationResult =
             CommandStreamGraphicsPipelineTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamGraphicsPipelineTableValidationError::NonZeroReservedFlags);
     }
 

@@ -18,28 +18,28 @@ namespace BarriEww {
  */
 struct CommandStreamModuleHeader {
     /** Expected magic bytes "BECM" identifying a module container. */
-    static constexpr std::uint8_t s_expectedMagicBytes[4] = {0x42u, 0x45u, 0x43u, 0x4Du};
+    static constexpr std::uint8_t m_expectedMagicBytes[4] = {0x42u, 0x45u, 0x43u, 0x4Du};
     /** Module version equals the lane-stream version (one format family). */
-    static constexpr std::uint16_t s_currentVersionMajor = CommandStreamHeader::s_currentVersionMajor;
+    static constexpr std::uint16_t m_currentVersionMajor = CommandStreamHeader::m_currentVersionMajor;
     /** Module minor version, additive like the lane-stream minor (ADR-0002 D6). */
-    static constexpr std::uint16_t s_currentVersionMinor = CommandStreamHeader::s_currentVersionMinor;
+    static constexpr std::uint16_t m_currentVersionMinor = CommandStreamHeader::m_currentVersionMinor;
 
-    std::uint8_t magicBytes[4];
-    std::uint16_t versionMajor;
-    std::uint16_t versionMinor;
-    std::uint32_t sectionCount;
-    std::uint32_t laneStreamCount;
-    std::uint64_t totalByteSize;
-    std::uint64_t graphHash;
+    std::uint8_t m_magicBytes[4];
+    std::uint16_t m_versionMajor;
+    std::uint16_t m_versionMinor;
+    std::uint32_t m_sectionCount;
+    std::uint32_t m_laneStreamCount;
+    std::uint64_t m_totalByteSize;
+    std::uint64_t m_graphHash;
 };
 
 static_assert(sizeof(CommandStreamModuleHeader) == 32u,
               "BECS module header must be exactly 32 bytes (ADR-0002 D2)");
-static_assert(offsetof(CommandStreamModuleHeader, versionMajor) == 4u);
-static_assert(offsetof(CommandStreamModuleHeader, versionMinor) == 6u);
-static_assert(offsetof(CommandStreamModuleHeader, sectionCount) == 8u);
-static_assert(offsetof(CommandStreamModuleHeader, laneStreamCount) == 12u);
-static_assert(offsetof(CommandStreamModuleHeader, totalByteSize) == 16u);
-static_assert(offsetof(CommandStreamModuleHeader, graphHash) == 24u);
+static_assert(offsetof(CommandStreamModuleHeader, m_versionMajor) == 4u);
+static_assert(offsetof(CommandStreamModuleHeader, m_versionMinor) == 6u);
+static_assert(offsetof(CommandStreamModuleHeader, m_sectionCount) == 8u);
+static_assert(offsetof(CommandStreamModuleHeader, m_laneStreamCount) == 12u);
+static_assert(offsetof(CommandStreamModuleHeader, m_totalByteSize) == 16u);
+static_assert(offsetof(CommandStreamModuleHeader, m_graphHash) == 24u);
 
 } // namespace BarriEww

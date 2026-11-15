@@ -35,8 +35,8 @@ public:
      *        bytes (everything after the 8-byte command header).
      */
     struct CommandRecord {
-        CommandStreamOpcode opcode;
-        std::span<const std::byte> payloadBytes;
+        CommandStreamOpcode m_opcode;
+        std::span<const std::byte> m_payloadBytes;
     };
 
     /**
@@ -92,22 +92,22 @@ public:
     };
 
     /** The lane index this stream was compiled for (see class notes). */
-    [[nodiscard]] std::uint32_t laneIndex() const noexcept { return m_header.laneIndex; }
+    [[nodiscard]] std::uint32_t laneIndex() const noexcept { return m_header.m_laneIndex; }
 
     /** The number of commands in the stream (see class notes). */
-    [[nodiscard]] std::uint32_t commandCount() const noexcept { return m_header.commandCount; }
+    [[nodiscard]] std::uint32_t commandCount() const noexcept { return m_header.m_commandCount; }
 
     /** The graph hash binding this stream to its §8 artifact set (see class notes). */
-    [[nodiscard]] std::uint64_t graphHash() const noexcept { return m_header.graphHash; }
+    [[nodiscard]] std::uint64_t graphHash() const noexcept { return m_header.m_graphHash; }
 
     /** The stream format version pair (see class notes). */
-    [[nodiscard]] std::uint16_t versionMajor() const noexcept { return m_header.versionMajor; }
+    [[nodiscard]] std::uint16_t versionMajor() const noexcept { return m_header.m_versionMajor; }
 
     /** The stream format minor version (see class notes). */
-    [[nodiscard]] std::uint16_t versionMinor() const noexcept { return m_header.versionMinor; }
+    [[nodiscard]] std::uint16_t versionMinor() const noexcept { return m_header.m_versionMinor; }
 
     /** The total stream byte size, header included (see class notes). */
-    [[nodiscard]] std::uint64_t totalByteSize() const noexcept { return m_header.totalByteSize; }
+    [[nodiscard]] std::uint64_t totalByteSize() const noexcept { return m_header.m_totalByteSize; }
 
     /** Iterator at the first command, immediately after the 32-byte header. */
     [[nodiscard]] ConstIterator begin() const noexcept {
@@ -116,7 +116,7 @@ public:
 
     /** Past-the-end iterator at totalByteSize. */
     [[nodiscard]] ConstIterator end() const noexcept {
-        return ConstIterator{m_streamBytes, static_cast<std::size_t>(m_header.totalByteSize)};
+        return ConstIterator{m_streamBytes, static_cast<std::size_t>(m_header.m_totalByteSize)};
     }
 
 private:

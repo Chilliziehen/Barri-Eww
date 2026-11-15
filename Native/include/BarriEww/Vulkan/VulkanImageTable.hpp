@@ -36,10 +36,10 @@ public:
      *        description (kept for recorder-side load-time checks).
      */
     struct ImageSlot {
-        VkImage image = VK_NULL_HANDLE;
-        VkDeviceMemory deviceMemory = VK_NULL_HANDLE;
-        CommandStreamImageHandleTableEntry description{};
-        bool isBound = false;
+        VkImage m_image = VK_NULL_HANDLE;
+        VkDeviceMemory m_deviceMemory = VK_NULL_HANDLE;
+        CommandStreamImageHandleTableEntry m_description{};
+        bool m_isBound = false;
     };
 
     /**

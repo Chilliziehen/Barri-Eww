@@ -14,10 +14,10 @@ namespace BarriEww {
  *        distinct.
  */
 struct VulkanQueueFamilyIndices {
-    std::optional<std::uint32_t> graphicsFamily;
-    std::optional<std::uint32_t> presentFamily;
-    std::optional<std::uint32_t> transferFamily;
-    std::optional<std::uint32_t> computeFamily;
+    std::optional<std::uint32_t> m_graphicsFamily;
+    std::optional<std::uint32_t> m_presentFamily;
+    std::optional<std::uint32_t> m_transferFamily;
+    std::optional<std::uint32_t> m_computeFamily;
 
     /**
      * @note ThreadSafety: Thread-safe; reads only local value fields.
@@ -26,7 +26,7 @@ struct VulkanQueueFamilyIndices {
      * @return bool True when both graphicsFamily and presentFamily are engaged.
      */
     [[nodiscard]] bool hasRequiredFamilies() const noexcept {
-        return graphicsFamily.has_value() && presentFamily.has_value();
+        return m_graphicsFamily.has_value() && m_presentFamily.has_value();
     }
 };
 

@@ -80,7 +80,7 @@ TEST_CASE("Module validator accepts tables plus two lanes and exposes them",
         const auto& laneStreamView = validationResult->laneStream(laneIndex);
         REQUIRE(laneStreamView.laneIndex() == laneIndex);
         REQUIRE(laneStreamView.commandCount() == 1u);
-        REQUIRE((*laneStreamView.begin()).opcode == CommandStreamOpcode::Draw);
+        REQUIRE((*laneStreamView.begin()).m_opcode == CommandStreamOpcode::Draw);
     }
 }
 
@@ -90,7 +90,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         const std::vector<std::byte> tinyBytes(16u, std::byte{0});
         const auto validationResult = CommandStreamModuleValidator::validate(tinyBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::ModuleTooSmall);
     }
 
@@ -100,7 +100,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         moduleBytes[3] = std::byte{0x00};
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::InvalidModuleMagic);
     }
 
@@ -110,7 +110,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         TestCommandStreamModuleBuilder::overwriteValueAt<std::uint16_t>(moduleBytes, 6u, 0x0063u);
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::UnsupportedModuleVersion);
     }
 
@@ -121,7 +121,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         TestCommandStreamModuleBuilder::overwriteValueAt<std::uint32_t>(moduleBytes, 8u, 3u);
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::DirectoryOutOfBounds);
     }
 
@@ -131,9 +131,9 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         const auto moduleBytes = moduleBuilder.build();
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::UnknownSectionType);
-        REQUIRE(validationResult.error().byteOffset == 32u);
+        REQUIRE(validationResult.error().m_byteOffset == 32u);
     }
 
     SECTION("non-zero reserved directory flags") {
@@ -144,7 +144,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         const auto moduleBytes = moduleBuilder.build();
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::NonZeroReservedFlags);
     }
 
@@ -157,7 +157,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         TestCommandStreamModuleBuilder::overwriteValueAt<std::uint64_t>(moduleBytes, 48u, 4096u);
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::SectionOutOfBounds);
     }
 
@@ -170,7 +170,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         TestCommandStreamModuleBuilder::overwriteValueAt<std::uint64_t>(moduleBytes, 40u, 57u);
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::MisalignedSectionOffset);
     }
 
@@ -185,7 +185,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         TestCommandStreamModuleBuilder::overwriteValueAt<std::uint64_t>(moduleBytes, 64u, 88u);
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::SectionOverlap);
     }
 
@@ -198,7 +198,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         const auto moduleBytes = moduleBuilder.build();
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::DuplicateSection);
     }
 
@@ -210,7 +210,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
             moduleBuilder.build(/*overrideLaneStreamCount=*/true, /*forced=*/2u);
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::LaneStreamCountMismatch);
     }
 
@@ -221,7 +221,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         const auto moduleBytes = moduleBuilder.build();
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::LaneIndexMismatch);
     }
 
@@ -234,10 +234,10 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         const auto moduleBytes = moduleBuilder.build();
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::LaneStreamInvalid);
-        REQUIRE(validationResult.error().laneStreamFailure.has_value());
-        REQUIRE(validationResult.error().laneStreamFailure->error
+        REQUIRE(validationResult.error().m_laneStreamFailure.has_value());
+        REQUIRE(validationResult.error().m_laneStreamFailure->m_error
                 == CommandStreamValidationError::InvalidMagic);
     }
 
@@ -252,7 +252,7 @@ TEST_CASE("Module validator rejects malformed containers with the precise failur
         const auto moduleBytes = moduleBuilder.build();
         const auto validationResult = CommandStreamModuleValidator::validate(moduleBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamModuleValidationError::GraphHashMismatch);
     }
 }

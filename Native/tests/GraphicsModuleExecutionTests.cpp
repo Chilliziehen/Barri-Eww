@@ -150,7 +150,7 @@ TEST_CASE("Committed first triangle module replays end-to-end on the GPU",
     // The only out-of-module input: the CPU seeds the fullscreen triangle into the
     // persistently mapped vertex buffer (slot 0) the pushed address points at.
     const float trianglePositions[6] = {-1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f};
-    std::byte* vertexBufferBytes = bufferTable->slot(0u).mappedPointer;
+    std::byte* vertexBufferBytes = bufferTable->slot(0u).m_mappedPointer;
     REQUIRE(vertexBufferBytes != nullptr);
     std::memcpy(vertexBufferBytes, trianglePositions, sizeof trianglePositions);
 
@@ -158,16 +158,16 @@ TEST_CASE("Committed first triangle module replays end-to-end on the GPU",
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(
                 commandBuffer, moduleView->laneStream(0u),
-                {.bufferTable = &*bufferTable,
-                 .barrierBatchTableView = &*barrierTableView,
-                 .imageTable = sharedImageTable.get(),
-                 .imageViewTable = &*imageViewTable,
-                 .renderingTemplateTableView = &*renderingTemplateTableView,
-                 .graphicsPipelineTable = &*graphicsPipelineTable})
+                {.m_bufferTable = &*bufferTable,
+                 .m_barrierBatchTableView = &*barrierTableView,
+                 .m_imageTable = sharedImageTable.get(),
+                 .m_imageViewTable = &*imageViewTable,
+                 .m_renderingTemplateTableView = &*renderingTemplateTableView,
+                 .m_graphicsPipelineTable = &*graphicsPipelineTable})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* readbackBytes = bufferTable->slot(1u).mappedPointer;
+    const std::byte* readbackBytes = bufferTable->slot(1u).m_mappedPointer;
     REQUIRE(readbackBytes != nullptr);
     for (std::uint32_t texelIndex = 0; texelIndex < 64u; ++texelIndex) {
         REQUIRE(readbackBytes[texelIndex * 4u + 0u] == std::byte{0x00}); // red

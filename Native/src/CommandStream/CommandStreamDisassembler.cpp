@@ -90,10 +90,10 @@ std::string CommandStreamDisassembler::disassemble(const CommandStreamView& stre
     for (const CommandStreamView::CommandRecord commandRecord : streamView) {
         renderedText += std::format(
             "  [{}] {} (0x{:04x}) byteSize={} payload: {}\n", commandIndex,
-            opcodeName(commandRecord.opcode),
-            static_cast<std::uint16_t>(commandRecord.opcode),
-            commandRecord.payloadBytes.size() + 8u,
-            renderHexBytes(commandRecord.payloadBytes));
+            opcodeName(commandRecord.m_opcode),
+            static_cast<std::uint16_t>(commandRecord.m_opcode),
+            commandRecord.m_payloadBytes.size() + 8u,
+            renderHexBytes(commandRecord.m_payloadBytes));
         ++commandIndex;
     }
     return renderedText;
@@ -108,8 +108,8 @@ std::string CommandStreamDisassembler::disassemble(const CommandStreamModuleView
     for (const CommandStreamModuleSectionEntry& sectionEntry : moduleView.sectionEntries()) {
         renderedText += std::format(
             "  section {} (0x{:04x}) index={} byteOffset={} byteSize={}\n",
-            sectionTypeName(sectionEntry.sectionTypeValue), sectionEntry.sectionTypeValue,
-            sectionEntry.sectionIndex, sectionEntry.byteOffset, sectionEntry.byteSize);
+            sectionTypeName(sectionEntry.m_sectionTypeValue), sectionEntry.m_sectionTypeValue,
+            sectionEntry.m_sectionIndex, sectionEntry.m_byteOffset, sectionEntry.m_byteSize);
     }
 
     for (std::uint32_t laneIndex = 0; laneIndex < moduleView.laneStreamCount(); ++laneIndex) {

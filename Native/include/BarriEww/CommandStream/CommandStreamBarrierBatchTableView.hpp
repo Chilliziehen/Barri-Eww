@@ -50,7 +50,7 @@ public:
         const CommandStreamBarrierBatchRecord batchRecord = batch(batchSlot);
         CommandStreamGlobalBarrierRecord barrierRecord{};
         std::memcpy(&barrierRecord,
-                    m_tableBytes.data() + batchRecord.barriersByteOffset
+                    m_tableBytes.data() + batchRecord.m_barriersByteOffset
                         + static_cast<std::size_t>(barrierIndex)
                               * sizeof(CommandStreamGlobalBarrierRecord),
                     sizeof barrierRecord);
@@ -63,8 +63,8 @@ public:
         const CommandStreamBarrierBatchRecord batchRecord = batch(batchSlot);
         CommandStreamBufferBarrierRecord barrierRecord{};
         std::memcpy(&barrierRecord,
-                    m_tableBytes.data() + batchRecord.barriersByteOffset
-                        + batchRecord.globalBarrierCount
+                    m_tableBytes.data() + batchRecord.m_barriersByteOffset
+                        + batchRecord.m_globalBarrierCount
                               * sizeof(CommandStreamGlobalBarrierRecord)
                         + static_cast<std::size_t>(barrierIndex)
                               * sizeof(CommandStreamBufferBarrierRecord),
@@ -78,10 +78,10 @@ public:
         const CommandStreamBarrierBatchRecord batchRecord = batch(batchSlot);
         CommandStreamImageBarrierRecord barrierRecord{};
         std::memcpy(&barrierRecord,
-                    m_tableBytes.data() + batchRecord.barriersByteOffset
-                        + batchRecord.globalBarrierCount
+                    m_tableBytes.data() + batchRecord.m_barriersByteOffset
+                        + batchRecord.m_globalBarrierCount
                               * sizeof(CommandStreamGlobalBarrierRecord)
-                        + batchRecord.bufferBarrierCount
+                        + batchRecord.m_bufferBarrierCount
                               * sizeof(CommandStreamBufferBarrierRecord)
                         + static_cast<std::size_t>(barrierIndex)
                               * sizeof(CommandStreamImageBarrierRecord),

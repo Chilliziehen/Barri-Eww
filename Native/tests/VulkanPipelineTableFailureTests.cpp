@@ -86,13 +86,13 @@ std::vector<std::byte> makePipelineTableBytes() {
  */
 VulkanContext makeVulkanContext() {
     VulkanContextCreateInfo createInfo{};
-    createInfo.instance = reinterpret_cast<VkInstance>(1u);
-    createInfo.physicalDevice = reinterpret_cast<VkPhysicalDevice>(2u);
-    createInfo.logicalDevice = reinterpret_cast<VkDevice>(3u);
-    createInfo.queueFamilyIndices.graphicsFamily = 0u;
-    createInfo.queueFamilyIndices.presentFamily = 0u;
-    createInfo.graphicsQueue = reinterpret_cast<VkQueue>(4u);
-    createInfo.presentQueue = reinterpret_cast<VkQueue>(4u);
+    createInfo.m_instance = reinterpret_cast<VkInstance>(1u);
+    createInfo.m_physicalDevice = reinterpret_cast<VkPhysicalDevice>(2u);
+    createInfo.m_logicalDevice = reinterpret_cast<VkDevice>(3u);
+    createInfo.m_queueFamilyIndices.m_graphicsFamily = 0u;
+    createInfo.m_queueFamilyIndices.m_presentFamily = 0u;
+    createInfo.m_graphicsQueue = reinterpret_cast<VkQueue>(4u);
+    createInfo.m_presentQueue = reinterpret_cast<VkQueue>(4u);
     return VulkanContext{createInfo};
 }
 
@@ -226,9 +226,9 @@ TEST_CASE("Vulkan pipeline table reports deterministic creation failures and rol
         const auto result = VulkanPipelineTable::createFromTables(
             vulkanContext, *pipelineTableView, *shaderTableView);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error == VulkanPipelineTableCreationError::ShaderModuleCreationFailed);
-        REQUIRE(result.error().slotIndex == 0u);
-        REQUIRE(result.error().resultValue == VK_ERROR_OUT_OF_HOST_MEMORY);
+        REQUIRE(result.error().m_error == VulkanPipelineTableCreationError::ShaderModuleCreationFailed);
+        REQUIRE(result.error().m_slotIndex == 0u);
+        REQUIRE(result.error().m_resultValue == VK_ERROR_OUT_OF_HOST_MEMORY);
         REQUIRE(g_destroyShaderModuleCount == 0u);
     }
 
@@ -238,8 +238,8 @@ TEST_CASE("Vulkan pipeline table reports deterministic creation failures and rol
         const auto result = VulkanPipelineTable::createFromTables(
             vulkanContext, *pipelineTableView, *shaderTableView);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error == VulkanPipelineTableCreationError::PipelineLayoutCreationFailed);
-        REQUIRE(result.error().resultValue == VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        REQUIRE(result.error().m_error == VulkanPipelineTableCreationError::PipelineLayoutCreationFailed);
+        REQUIRE(result.error().m_resultValue == VK_ERROR_OUT_OF_DEVICE_MEMORY);
         REQUIRE(g_destroyShaderModuleCount == 1u);
         REQUIRE(g_destroyPipelineLayoutCount == 0u);
     }
@@ -250,8 +250,8 @@ TEST_CASE("Vulkan pipeline table reports deterministic creation failures and rol
         const auto result = VulkanPipelineTable::createFromTables(
             vulkanContext, *pipelineTableView, *shaderTableView);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error == VulkanPipelineTableCreationError::PipelineCreationFailed);
-        REQUIRE(result.error().resultValue == VK_ERROR_DEVICE_LOST);
+        REQUIRE(result.error().m_error == VulkanPipelineTableCreationError::PipelineCreationFailed);
+        REQUIRE(result.error().m_resultValue == VK_ERROR_DEVICE_LOST);
         REQUIRE(g_destroyShaderModuleCount == 1u);
         REQUIRE(g_destroyPipelineLayoutCount == 1u);
         REQUIRE(g_destroyPipelineCount == 0u);

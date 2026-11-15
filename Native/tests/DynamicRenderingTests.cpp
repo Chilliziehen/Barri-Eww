@@ -144,9 +144,9 @@ void appendImageBarrierRecord(std::vector<std::byte>& tableBytes,
     appendValue(tableBytes, oldLayoutValue);
     appendValue(tableBytes, newLayoutValue);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
 }
 
 /**
@@ -249,7 +249,7 @@ TEST_CASE("Recorded dynamic-rendering clear round-trips image texels",
 
     auto imageTable = VulkanImageTable::createFromTable(vulkanContext, *imageTableView);
     REQUIRE(imageTable.has_value());
-    REQUIRE(imageTable->slot(0u).isBound);
+    REQUIRE(imageTable->slot(0u).m_isBound);
     const auto sharedImageTable =
         std::make_shared<const VulkanImageTable>(std::move(*imageTable));
     auto imageViewTable =
@@ -280,15 +280,15 @@ TEST_CASE("Recorded dynamic-rendering clear round-trips image texels",
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(
                 commandBuffer, *streamView,
-                {.bufferTable = &*bufferTable,
-                 .barrierBatchTableView = &*barrierTableView,
-                 .imageTable = sharedImageTable.get(),
-                 .imageViewTable = &*imageViewTable,
-                 .renderingTemplateTableView = &*renderingTemplateTableView})
+                {.m_bufferTable = &*bufferTable,
+                 .m_barrierBatchTableView = &*barrierTableView,
+                 .m_imageTable = sharedImageTable.get(),
+                 .m_imageViewTable = &*imageViewTable,
+                 .m_renderingTemplateTableView = &*renderingTemplateTableView})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* readbackBytes = bufferTable->slot(0u).mappedPointer;
+    const std::byte* readbackBytes = bufferTable->slot(0u).m_mappedPointer;
     REQUIRE(readbackBytes != nullptr);
     for (std::uint32_t texelIndex = 0; texelIndex < 64u; ++texelIndex) {
         REQUIRE(readbackBytes[texelIndex * 4u + 0u] == std::byte{0xFF}); // red
@@ -352,17 +352,17 @@ TEST_CASE("Dynamic-rendering recording rejects invalid streams with the precise 
             REQUIRE(streamView.has_value());
             return CommandBufferRecorder::record(
                 harness->allocateCommandBuffer(), *streamView,
-                {.bufferTable = &*bufferTable,
-                 .imageTable = sharedImageTable.get(),
-                 .imageViewTable = imageViewTablePointer,
-                 .renderingTemplateTableView = templateTablePointer});
+                {.m_bufferTable = &*bufferTable,
+                 .m_imageTable = sharedImageTable.get(),
+                 .m_imageViewTable = imageViewTablePointer,
+                 .m_renderingTemplateTableView = templateTablePointer});
         };
 
     SECTION("missing rendering template table") {
         const auto recordingResult =
             recordBeginRendering(0u, nullptr, &*imageViewTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingRenderingTemplateTable);
     }
 
@@ -370,7 +370,7 @@ TEST_CASE("Dynamic-rendering recording rejects invalid streams with the precise 
         const auto recordingResult =
             recordBeginRendering(9u, &*renderingTemplateTableView, &*imageViewTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::RenderingTemplateSlotOutOfRange);
     }
 
@@ -378,7 +378,7 @@ TEST_CASE("Dynamic-rendering recording rejects invalid streams with the precise 
         const auto recordingResult =
             recordBeginRendering(0u, &*renderingTemplateTableView, nullptr);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingImageViewTable);
     }
 
@@ -397,14 +397,14 @@ TEST_CASE("Dynamic-rendering recording rejects invalid streams with the precise 
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(
             harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable,
-             .imageTable = sharedImageTable.get(),
-             .imageViewTable = &*imageViewTable,
-             .renderingTemplateTableView = &*renderingTemplateTableView});
+            {.m_bufferTable = &*bufferTable,
+             .m_imageTable = sharedImageTable.get(),
+             .m_imageViewTable = &*imageViewTable,
+             .m_renderingTemplateTableView = &*renderingTemplateTableView});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::NestedRenderingScope);
-        REQUIRE(recordingResult.error().commandIndex == 1u);
+        REQUIRE(recordingResult.error().m_commandIndex == 1u);
     }
 
     SECTION("attachment referencing an image-view slot outside the table") {
@@ -417,7 +417,7 @@ TEST_CASE("Dynamic-rendering recording rejects invalid streams with the precise 
         const auto recordingResult =
             recordBeginRendering(0u, &*outOfRangeTemplateTableView, &*imageViewTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::ImageViewSlotOutOfRange);
     }
 
@@ -429,9 +429,9 @@ TEST_CASE("Dynamic-rendering recording rejects invalid streams with the precise 
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(
-            harness->allocateCommandBuffer(), *streamView, {.bufferTable = &*bufferTable});
+            harness->allocateCommandBuffer(), *streamView, {.m_bufferTable = &*bufferTable});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::RenderingScopeNotOpen);
     }
 }

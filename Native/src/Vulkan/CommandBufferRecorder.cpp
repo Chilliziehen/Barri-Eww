@@ -165,19 +165,19 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
     // Unpack the bundled inputs into the names the walk below uses. bufferTable is
     // required (almost every command may reference a buffer); the rest stay optional
     // pointers checked at their use sites (the matching Missing...Table errors).
-    if (recordingInputs.bufferTable == nullptr) {
+    if (recordingInputs.m_bufferTable == nullptr) {
         return fail(MissingBufferTable, noCommandIndex, VK_SUCCESS);
     }
-    const VulkanBufferTable& bufferTable = *recordingInputs.bufferTable;
+    const VulkanBufferTable& bufferTable = *recordingInputs.m_bufferTable;
     const CommandStreamBarrierBatchTableView* barrierBatchTableView =
-        recordingInputs.barrierBatchTableView;
-    const VulkanPipelineTable* pipelineTable = recordingInputs.pipelineTable;
-    const VulkanImageTable* imageTable = recordingInputs.imageTable;
-    const VulkanImageViewTable* imageViewTable = recordingInputs.imageViewTable;
+        recordingInputs.m_barrierBatchTableView;
+    const VulkanPipelineTable* pipelineTable = recordingInputs.m_pipelineTable;
+    const VulkanImageTable* imageTable = recordingInputs.m_imageTable;
+    const VulkanImageViewTable* imageViewTable = recordingInputs.m_imageViewTable;
     const CommandStreamRenderingTemplateTableView* renderingTemplateTableView =
-        recordingInputs.renderingTemplateTableView;
+        recordingInputs.m_renderingTemplateTableView;
     const VulkanGraphicsPipelineTable* graphicsPipelineTable =
-        recordingInputs.graphicsPipelineTable;
+        recordingInputs.m_graphicsPipelineTable;
 
     VkCommandBufferBeginInfo commandBufferBeginInfo{};
     commandBufferBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -205,20 +205,20 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
 
     std::uint32_t commandIndex = 0;
     for (const CommandStreamView::CommandRecord commandRecord : streamView) {
-        switch (commandRecord.opcode) {
+        switch (commandRecord.m_opcode) {
             case CommandStreamOpcode::CopyBuffer: {
                 // Pinned CopyBuffer payload layout (mirrored by the Java
                 // CommandStreamWriter.appendCopyBuffer).
                 const auto sourceBufferSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 const auto destinationBufferSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 4u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 4u);
                 const auto sourceByteOffset =
-                    readPayloadValue<std::uint64_t>(commandRecord.payloadBytes, 8u);
+                    readPayloadValue<std::uint64_t>(commandRecord.m_payloadBytes, 8u);
                 const auto destinationByteOffset =
-                    readPayloadValue<std::uint64_t>(commandRecord.payloadBytes, 16u);
+                    readPayloadValue<std::uint64_t>(commandRecord.m_payloadBytes, 16u);
                 const auto copyByteCount =
-                    readPayloadValue<std::uint64_t>(commandRecord.payloadBytes, 24u);
+                    readPayloadValue<std::uint64_t>(commandRecord.m_payloadBytes, 24u);
 
                 if (sourceBufferSlot >= bufferTable.slotCount()
                     || destinationBufferSlot >= bufferTable.slotCount()) {
@@ -228,11 +228,11 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     bufferTable.slot(sourceBufferSlot);
                 const VulkanBufferTable::BufferSlot& destinationSlot =
                     bufferTable.slot(destinationBufferSlot);
-                if (!sourceSlot.isBound || !destinationSlot.isBound) {
+                if (!sourceSlot.m_isBound || !destinationSlot.m_isBound) {
                     return fail(UnboundImportedBuffer, commandIndex, VK_SUCCESS);
                 }
-                if (sourceByteOffset + copyByteCount > sourceSlot.byteSize
-                    || destinationByteOffset + copyByteCount > destinationSlot.byteSize) {
+                if (sourceByteOffset + copyByteCount > sourceSlot.m_byteSize
+                    || destinationByteOffset + copyByteCount > destinationSlot.m_byteSize) {
                     return fail(CopyRangeOutOfBounds, commandIndex, VK_SUCCESS);
                 }
 
@@ -240,13 +240,13 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 bufferCopyRegion.srcOffset = sourceByteOffset;
                 bufferCopyRegion.dstOffset = destinationByteOffset;
                 bufferCopyRegion.size = copyByteCount;
-                vkCmdCopyBuffer(commandBuffer, sourceSlot.buffer, destinationSlot.buffer,
+                vkCmdCopyBuffer(commandBuffer, sourceSlot.m_buffer, destinationSlot.m_buffer,
                                 1u, &bufferCopyRegion);
                 break;
             }
             case CommandStreamOpcode::ExecuteBarrierBatch: {
                 const auto barrierBatchSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 if (barrierBatchTableView == nullptr) {
                     return fail(MissingBarrierBatchTable, commandIndex, VK_SUCCESS);
                 }
@@ -259,133 +259,133 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 VkPipelineStageFlags callSourceStageMask = 0;
                 VkPipelineStageFlags callDestinationStageMask = 0;
                 std::vector<VkMemoryBarrier> globalBarriers;
-                globalBarriers.reserve(batchRecord.globalBarrierCount);
+                globalBarriers.reserve(batchRecord.m_globalBarrierCount);
                 std::vector<VkBufferMemoryBarrier> bufferBarriers;
-                bufferBarriers.reserve(batchRecord.bufferBarrierCount);
+                bufferBarriers.reserve(batchRecord.m_bufferBarrierCount);
 
                 for (std::uint32_t barrierIndex = 0;
-                     barrierIndex < batchRecord.globalBarrierCount; ++barrierIndex) {
+                     barrierIndex < batchRecord.m_globalBarrierCount; ++barrierIndex) {
                     const CommandStreamGlobalBarrierRecord globalRecord =
                         barrierBatchTableView->globalBarrier(barrierBatchSlot, barrierIndex);
-                    if (!isLegacyMappableMask(globalRecord.sourceStageMask)
-                        || !isLegacyMappableMask(globalRecord.sourceAccessMask)
-                        || !isLegacyMappableMask(globalRecord.destinationStageMask)
-                        || !isLegacyMappableMask(globalRecord.destinationAccessMask)) {
+                    if (!isLegacyMappableMask(globalRecord.m_sourceStageMask)
+                        || !isLegacyMappableMask(globalRecord.m_sourceAccessMask)
+                        || !isLegacyMappableMask(globalRecord.m_destinationStageMask)
+                        || !isLegacyMappableMask(globalRecord.m_destinationAccessMask)) {
                         return fail(UnmappableSynchronizationScope, commandIndex, VK_SUCCESS);
                     }
                     callSourceStageMask |=
-                        static_cast<VkPipelineStageFlags>(globalRecord.sourceStageMask);
+                        static_cast<VkPipelineStageFlags>(globalRecord.m_sourceStageMask);
                     callDestinationStageMask |=
-                        static_cast<VkPipelineStageFlags>(globalRecord.destinationStageMask);
+                        static_cast<VkPipelineStageFlags>(globalRecord.m_destinationStageMask);
                     VkMemoryBarrier globalBarrier{};
                     globalBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
                     globalBarrier.srcAccessMask =
-                        static_cast<VkAccessFlags>(globalRecord.sourceAccessMask);
+                        static_cast<VkAccessFlags>(globalRecord.m_sourceAccessMask);
                     globalBarrier.dstAccessMask =
-                        static_cast<VkAccessFlags>(globalRecord.destinationAccessMask);
+                        static_cast<VkAccessFlags>(globalRecord.m_destinationAccessMask);
                     globalBarriers.push_back(globalBarrier);
                 }
 
                 for (std::uint32_t barrierIndex = 0;
-                     barrierIndex < batchRecord.bufferBarrierCount; ++barrierIndex) {
+                     barrierIndex < batchRecord.m_bufferBarrierCount; ++barrierIndex) {
                     const CommandStreamBufferBarrierRecord bufferRecord =
                         barrierBatchTableView->bufferBarrier(barrierBatchSlot, barrierIndex);
-                    if (!isLegacyMappableMask(bufferRecord.sourceStageMask)
-                        || !isLegacyMappableMask(bufferRecord.sourceAccessMask)
-                        || !isLegacyMappableMask(bufferRecord.destinationStageMask)
-                        || !isLegacyMappableMask(bufferRecord.destinationAccessMask)) {
+                    if (!isLegacyMappableMask(bufferRecord.m_sourceStageMask)
+                        || !isLegacyMappableMask(bufferRecord.m_sourceAccessMask)
+                        || !isLegacyMappableMask(bufferRecord.m_destinationStageMask)
+                        || !isLegacyMappableMask(bufferRecord.m_destinationAccessMask)) {
                         return fail(UnmappableSynchronizationScope, commandIndex, VK_SUCCESS);
                     }
-                    if (bufferRecord.bufferSlot >= bufferTable.slotCount()) {
+                    if (bufferRecord.m_bufferSlot >= bufferTable.slotCount()) {
                         return fail(BufferSlotOutOfRange, commandIndex, VK_SUCCESS);
                     }
                     const VulkanBufferTable::BufferSlot& barrierTargetSlot =
-                        bufferTable.slot(bufferRecord.bufferSlot);
-                    if (!barrierTargetSlot.isBound) {
+                        bufferTable.slot(bufferRecord.m_bufferSlot);
+                    if (!barrierTargetSlot.m_isBound) {
                         return fail(UnboundImportedBuffer, commandIndex, VK_SUCCESS);
                     }
-                    const bool isWholeSize = bufferRecord.byteCount
-                                             == CommandStreamBufferBarrierRecord::s_wholeByteCount;
+                    const bool isWholeSize = bufferRecord.m_byteCount
+                                             == CommandStreamBufferBarrierRecord::m_wholeByteCount;
                     if (isWholeSize
-                            ? bufferRecord.byteOffset >= barrierTargetSlot.byteSize
-                            : bufferRecord.byteOffset + bufferRecord.byteCount
-                                  > barrierTargetSlot.byteSize) {
+                            ? bufferRecord.m_byteOffset >= barrierTargetSlot.m_byteSize
+                            : bufferRecord.m_byteOffset + bufferRecord.m_byteCount
+                                  > barrierTargetSlot.m_byteSize) {
                         return fail(BarrierRangeOutOfBounds, commandIndex, VK_SUCCESS);
                     }
 
                     callSourceStageMask |=
-                        static_cast<VkPipelineStageFlags>(bufferRecord.sourceStageMask);
+                        static_cast<VkPipelineStageFlags>(bufferRecord.m_sourceStageMask);
                     callDestinationStageMask |=
-                        static_cast<VkPipelineStageFlags>(bufferRecord.destinationStageMask);
+                        static_cast<VkPipelineStageFlags>(bufferRecord.m_destinationStageMask);
                     VkBufferMemoryBarrier bufferBarrier{};
                     bufferBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
                     bufferBarrier.srcAccessMask =
-                        static_cast<VkAccessFlags>(bufferRecord.sourceAccessMask);
+                        static_cast<VkAccessFlags>(bufferRecord.m_sourceAccessMask);
                     bufferBarrier.dstAccessMask =
-                        static_cast<VkAccessFlags>(bufferRecord.destinationAccessMask);
+                        static_cast<VkAccessFlags>(bufferRecord.m_destinationAccessMask);
                     bufferBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
                     bufferBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                    bufferBarrier.buffer = barrierTargetSlot.buffer;
-                    bufferBarrier.offset = bufferRecord.byteOffset;
-                    bufferBarrier.size = isWholeSize ? VK_WHOLE_SIZE : bufferRecord.byteCount;
+                    bufferBarrier.buffer = barrierTargetSlot.m_buffer;
+                    bufferBarrier.offset = bufferRecord.m_byteOffset;
+                    bufferBarrier.size = isWholeSize ? VK_WHOLE_SIZE : bufferRecord.m_byteCount;
                     bufferBarriers.push_back(bufferBarrier);
                 }
 
                 std::vector<VkImageMemoryBarrier> imageBarriers;
-                imageBarriers.reserve(batchRecord.imageBarrierCount);
+                imageBarriers.reserve(batchRecord.m_imageBarrierCount);
                 for (std::uint32_t barrierIndex = 0;
-                     barrierIndex < batchRecord.imageBarrierCount; ++barrierIndex) {
+                     barrierIndex < batchRecord.m_imageBarrierCount; ++barrierIndex) {
                     const CommandStreamImageBarrierRecord imageRecord =
                         barrierBatchTableView->imageBarrier(barrierBatchSlot, barrierIndex);
-                    if (!isLegacyMappableMask(imageRecord.sourceStageMask)
-                        || !isLegacyMappableMask(imageRecord.sourceAccessMask)
-                        || !isLegacyMappableMask(imageRecord.destinationStageMask)
-                        || !isLegacyMappableMask(imageRecord.destinationAccessMask)) {
+                    if (!isLegacyMappableMask(imageRecord.m_sourceStageMask)
+                        || !isLegacyMappableMask(imageRecord.m_sourceAccessMask)
+                        || !isLegacyMappableMask(imageRecord.m_destinationStageMask)
+                        || !isLegacyMappableMask(imageRecord.m_destinationAccessMask)) {
                         return fail(UnmappableSynchronizationScope, commandIndex, VK_SUCCESS);
                     }
                     if (imageTable == nullptr) {
                         return fail(MissingImageTable, commandIndex, VK_SUCCESS);
                     }
-                    if (imageRecord.imageSlot >= imageTable->slotCount()) {
+                    if (imageRecord.m_imageSlot >= imageTable->slotCount()) {
                         return fail(ImageSlotOutOfRange, commandIndex, VK_SUCCESS);
                     }
                     const VulkanImageTable::ImageSlot& barrierImageSlot =
-                        imageTable->slot(imageRecord.imageSlot);
-                    if (!barrierImageSlot.isBound) {
+                        imageTable->slot(imageRecord.m_imageSlot);
+                    if (!barrierImageSlot.m_isBound) {
                         return fail(UnboundImportedImage, commandIndex, VK_SUCCESS);
                     }
 
                     callSourceStageMask |=
-                        static_cast<VkPipelineStageFlags>(imageRecord.sourceStageMask);
+                        static_cast<VkPipelineStageFlags>(imageRecord.m_sourceStageMask);
                     callDestinationStageMask |=
-                        static_cast<VkPipelineStageFlags>(imageRecord.destinationStageMask);
+                        static_cast<VkPipelineStageFlags>(imageRecord.m_destinationStageMask);
                     VkImageMemoryBarrier imageBarrier{};
                     imageBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
                     imageBarrier.srcAccessMask =
-                        static_cast<VkAccessFlags>(imageRecord.sourceAccessMask);
+                        static_cast<VkAccessFlags>(imageRecord.m_sourceAccessMask);
                     imageBarrier.dstAccessMask =
-                        static_cast<VkAccessFlags>(imageRecord.destinationAccessMask);
+                        static_cast<VkAccessFlags>(imageRecord.m_destinationAccessMask);
                     imageBarrier.oldLayout = mapCommandStreamImageLayout(
-                        static_cast<CommandStreamImageLayout>(imageRecord.oldLayoutValue));
+                        static_cast<CommandStreamImageLayout>(imageRecord.m_oldLayoutValue));
                     imageBarrier.newLayout = mapCommandStreamImageLayout(
-                        static_cast<CommandStreamImageLayout>(imageRecord.newLayoutValue));
+                        static_cast<CommandStreamImageLayout>(imageRecord.m_newLayoutValue));
                     imageBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
                     imageBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                    imageBarrier.image = barrierImageSlot.image;
+                    imageBarrier.image = barrierImageSlot.m_image;
                     imageBarrier.subresourceRange.aspectMask =
-                        mapCommandStreamImageAspectMask(imageRecord.aspectMaskValue);
-                    imageBarrier.subresourceRange.baseMipLevel = imageRecord.baseMipLevel;
+                        mapCommandStreamImageAspectMask(imageRecord.m_aspectMaskValue);
+                    imageBarrier.subresourceRange.baseMipLevel = imageRecord.m_baseMipLevel;
                     imageBarrier.subresourceRange.levelCount =
-                        imageRecord.mipLevelCount
-                                == CommandStreamImageBarrierRecord::s_remainingCount
+                        imageRecord.m_mipLevelCount
+                                == CommandStreamImageBarrierRecord::m_remainingCount
                             ? VK_REMAINING_MIP_LEVELS
-                            : imageRecord.mipLevelCount;
-                    imageBarrier.subresourceRange.baseArrayLayer = imageRecord.baseArrayLayer;
+                            : imageRecord.m_mipLevelCount;
+                    imageBarrier.subresourceRange.baseArrayLayer = imageRecord.m_baseArrayLayer;
                     imageBarrier.subresourceRange.layerCount =
-                        imageRecord.arrayLayerCount
-                                == CommandStreamImageBarrierRecord::s_remainingCount
+                        imageRecord.m_arrayLayerCount
+                                == CommandStreamImageBarrierRecord::m_remainingCount
                             ? VK_REMAINING_ARRAY_LAYERS
-                            : imageRecord.arrayLayerCount;
+                            : imageRecord.m_arrayLayerCount;
                     imageBarriers.push_back(imageBarrier);
                 }
 
@@ -398,7 +398,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
             }
             case CommandStreamOpcode::BindComputePipeline: {
                 const auto pipelineSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 if (pipelineTable == nullptr) {
                     return fail(MissingPipelineTable, commandIndex, VK_SUCCESS);
                 }
@@ -408,19 +408,19 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 const VulkanPipelineTable::PipelineSlot& boundSlot =
                     pipelineTable->slot(pipelineSlot);
                 vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
-                                  boundSlot.pipeline);
+                                  boundSlot.m_pipeline);
                 hasBoundComputePipeline = true;
-                pushTargetPipelineLayout = boundSlot.pipelineLayout;
+                pushTargetPipelineLayout = boundSlot.m_pipelineLayout;
                 pushTargetStageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
-                boundPushConstantByteSize = boundSlot.pushConstantByteSize;
+                boundPushConstantByteSize = boundSlot.m_pushConstantByteSize;
                 break;
             }
             case CommandStreamOpcode::PushBufferDeviceAddress: {
                 // Pinned payload: +0 bufferSlot u32, +4 pushConstantByteOffset u32.
                 const auto bufferSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 const auto pushConstantByteOffset =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 4u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 4u);
                 if (pushTargetPipelineLayout == VK_NULL_HANDLE) {
                     return fail(NoBoundComputePipeline, commandIndex, VK_SUCCESS);
                 }
@@ -429,10 +429,10 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 const VulkanBufferTable::BufferSlot& addressedSlot =
                     bufferTable.slot(bufferSlot);
-                if (!addressedSlot.isBound) {
+                if (!addressedSlot.m_isBound) {
                     return fail(UnboundImportedBuffer, commandIndex, VK_SUCCESS);
                 }
-                if (addressedSlot.deviceAddress == 0u) {
+                if (addressedSlot.m_deviceAddress == 0u) {
                     return fail(MissingBufferDeviceAddress, commandIndex, VK_SUCCESS);
                 }
                 if (pushConstantByteOffset + sizeof(VkDeviceAddress)
@@ -444,16 +444,16 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 // carries the resolved value (ADR-0003: decided at load, not per frame).
                 vkCmdPushConstants(commandBuffer, pushTargetPipelineLayout,
                                    pushTargetStageFlags, pushConstantByteOffset,
-                                   sizeof(VkDeviceAddress), &addressedSlot.deviceAddress);
+                                   sizeof(VkDeviceAddress), &addressedSlot.m_deviceAddress);
                 break;
             }
             case CommandStreamOpcode::Dispatch: {
                 const auto groupCountX =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 const auto groupCountY =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 4u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 4u);
                 const auto groupCountZ =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 8u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 8u);
                 if (!hasBoundComputePipeline) {
                     return fail(NoBoundComputePipeline, commandIndex, VK_SUCCESS);
                 }
@@ -463,9 +463,9 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
             case CommandStreamOpcode::DispatchIndirect: {
                 // Pinned payload: +0 bufferSlot u32, +4 reserved, +8 bufferOffset u64.
                 const auto bufferSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 const auto bufferOffset =
-                    readPayloadValue<std::uint64_t>(commandRecord.payloadBytes, 8u);
+                    readPayloadValue<std::uint64_t>(commandRecord.m_payloadBytes, 8u);
                 if (!hasBoundComputePipeline) {
                     return fail(NoBoundComputePipeline, commandIndex, VK_SUCCESS);
                 }
@@ -474,10 +474,10 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 const VulkanBufferTable::BufferSlot& argumentsSlot =
                     bufferTable.slot(bufferSlot);
-                if (!argumentsSlot.isBound) {
+                if (!argumentsSlot.m_isBound) {
                     return fail(UnboundImportedBuffer, commandIndex, VK_SUCCESS);
                 }
-                if ((argumentsSlot.neutralUsageFlags
+                if ((argumentsSlot.m_neutralUsageFlags
                      & static_cast<std::uint32_t>(CommandStreamBufferUsage::Indirect))
                     == 0u) {
                     return fail(MissingIndirectUsage, commandIndex, VK_SUCCESS);
@@ -486,28 +486,28 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     return fail(MisalignedIndirectOffset, commandIndex, VK_SUCCESS);
                 }
                 // VkDispatchIndirectCommand is three u32 workgroup counts (12 bytes).
-                if (bufferOffset + 12u > argumentsSlot.byteSize) {
+                if (bufferOffset + 12u > argumentsSlot.m_byteSize) {
                     return fail(IndirectArgumentsOutOfBounds, commandIndex, VK_SUCCESS);
                 }
-                vkCmdDispatchIndirect(commandBuffer, argumentsSlot.buffer, bufferOffset);
+                vkCmdDispatchIndirect(commandBuffer, argumentsSlot.m_buffer, bufferOffset);
                 break;
             }
             case CommandStreamOpcode::ClearColorImage: {
                 // Pinned payload: imageSlot, layout, RGBA floats, aspect, subresource.
                 const auto imageSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 const auto imageLayoutValue =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 4u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 4u);
                 const auto aspectMaskValue =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 24u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 24u);
                 const auto baseMipLevel =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 28u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 28u);
                 const auto mipLevelCount =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 32u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 32u);
                 const auto baseArrayLayer =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 36u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 36u);
                 const auto arrayLayerCount =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 40u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 40u);
 
                 if (imageTable == nullptr) {
                     return fail(MissingImageTable, commandIndex, VK_SUCCESS);
@@ -516,7 +516,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     return fail(ImageSlotOutOfRange, commandIndex, VK_SUCCESS);
                 }
                 const VulkanImageTable::ImageSlot& clearTargetSlot = imageTable->slot(imageSlot);
-                if (!clearTargetSlot.isBound) {
+                if (!clearTargetSlot.m_isBound) {
                     return fail(UnboundImportedImage, commandIndex, VK_SUCCESS);
                 }
                 if (!isAssignedCommandStreamImageLayout(imageLayoutValue)) {
@@ -526,28 +526,28 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     return fail(UnknownImageAspectMask, commandIndex, VK_SUCCESS);
                 }
                 constexpr std::uint32_t remainingCount =
-                    CommandStreamImageBarrierRecord::s_remainingCount;
-                const auto& imageDescription = clearTargetSlot.description;
+                    CommandStreamImageBarrierRecord::m_remainingCount;
+                const auto& imageDescription = clearTargetSlot.m_description;
                 if (mipLevelCount == 0u || arrayLayerCount == 0u
-                    || baseMipLevel >= imageDescription.mipLevelCount
-                    || baseArrayLayer >= imageDescription.arrayLayerCount
+                    || baseMipLevel >= imageDescription.m_mipLevelCount
+                    || baseArrayLayer >= imageDescription.m_arrayLayerCount
                     || (mipLevelCount != remainingCount
-                        && baseMipLevel + mipLevelCount > imageDescription.mipLevelCount)
+                        && baseMipLevel + mipLevelCount > imageDescription.m_mipLevelCount)
                     || (arrayLayerCount != remainingCount
                         && baseArrayLayer + arrayLayerCount
-                               > imageDescription.arrayLayerCount)) {
+                               > imageDescription.m_arrayLayerCount)) {
                     return fail(ImageSubresourceOutOfRange, commandIndex, VK_SUCCESS);
                 }
 
                 VkClearColorValue clearColorValue{};
                 clearColorValue.float32[0] =
-                    readPayloadValue<float>(commandRecord.payloadBytes, 8u);
+                    readPayloadValue<float>(commandRecord.m_payloadBytes, 8u);
                 clearColorValue.float32[1] =
-                    readPayloadValue<float>(commandRecord.payloadBytes, 12u);
+                    readPayloadValue<float>(commandRecord.m_payloadBytes, 12u);
                 clearColorValue.float32[2] =
-                    readPayloadValue<float>(commandRecord.payloadBytes, 16u);
+                    readPayloadValue<float>(commandRecord.m_payloadBytes, 16u);
                 clearColorValue.float32[3] =
-                    readPayloadValue<float>(commandRecord.payloadBytes, 20u);
+                    readPayloadValue<float>(commandRecord.m_payloadBytes, 20u);
                 VkImageSubresourceRange subresourceRange{};
                 subresourceRange.aspectMask =
                     mapCommandStreamImageAspectMask(aspectMaskValue);
@@ -560,7 +560,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                                                   ? VK_REMAINING_ARRAY_LAYERS
                                                   : arrayLayerCount;
                 vkCmdClearColorImage(
-                    commandBuffer, clearTargetSlot.image,
+                    commandBuffer, clearTargetSlot.m_image,
                     mapCommandStreamImageLayout(
                         static_cast<CommandStreamImageLayout>(imageLayoutValue)),
                     &clearColorValue, 1u, &subresourceRange);
@@ -571,27 +571,27 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 // bufferOffset, tightly packed extent. Mirror of CopyImageToBuffer with the
                 // source/destination roles reversed (buffer -> image).
                 const auto bufferSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 const auto imageSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 4u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 4u);
                 const auto imageLayoutValue =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 8u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 8u);
                 const auto aspectMaskValue =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 12u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 12u);
                 const auto mipLevel =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 16u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 16u);
                 const auto baseArrayLayer =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 20u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 20u);
                 const auto arrayLayerCount =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 24u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 24u);
                 const auto bufferByteOffset =
-                    readPayloadValue<std::uint64_t>(commandRecord.payloadBytes, 32u);
+                    readPayloadValue<std::uint64_t>(commandRecord.m_payloadBytes, 32u);
                 const auto copyWidth =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 40u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 40u);
                 const auto copyHeight =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 44u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 44u);
                 const auto copyDepth =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 48u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 48u);
 
                 if (imageTable == nullptr) {
                     return fail(MissingImageTable, commandIndex, VK_SUCCESS);
@@ -601,7 +601,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 const VulkanImageTable::ImageSlot& copyTargetImageSlot =
                     imageTable->slot(imageSlot);
-                if (!copyTargetImageSlot.isBound) {
+                if (!copyTargetImageSlot.m_isBound) {
                     return fail(UnboundImportedImage, commandIndex, VK_SUCCESS);
                 }
                 if (bufferSlot >= bufferTable.slotCount()) {
@@ -609,7 +609,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 const VulkanBufferTable::BufferSlot& copySourceBufferSlot =
                     bufferTable.slot(bufferSlot);
-                if (!copySourceBufferSlot.isBound) {
+                if (!copySourceBufferSlot.m_isBound) {
                     return fail(UnboundImportedBuffer, commandIndex, VK_SUCCESS);
                 }
                 if (!isAssignedCommandStreamImageLayout(imageLayoutValue)) {
@@ -619,16 +619,16 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     return fail(UnknownImageAspectMask, commandIndex, VK_SUCCESS);
                 }
 
-                const auto& targetImageDescription = copyTargetImageSlot.description;
+                const auto& targetImageDescription = copyTargetImageSlot.m_description;
                 const std::uint32_t targetMipWidth =
-                    std::max(1u, targetImageDescription.width >> mipLevel);
+                    std::max(1u, targetImageDescription.m_width >> mipLevel);
                 const std::uint32_t targetMipHeight =
-                    std::max(1u, targetImageDescription.height >> mipLevel);
+                    std::max(1u, targetImageDescription.m_height >> mipLevel);
                 const std::uint32_t targetMipDepth =
-                    std::max(1u, targetImageDescription.depth >> mipLevel);
-                if (mipLevel >= targetImageDescription.mipLevelCount || arrayLayerCount == 0u
+                    std::max(1u, targetImageDescription.m_depth >> mipLevel);
+                if (mipLevel >= targetImageDescription.m_mipLevelCount || arrayLayerCount == 0u
                     || baseArrayLayer + arrayLayerCount
-                           > targetImageDescription.arrayLayerCount
+                           > targetImageDescription.m_arrayLayerCount
                     || copyWidth == 0u || copyHeight == 0u || copyDepth == 0u
                     || copyWidth > targetMipWidth || copyHeight > targetMipHeight
                     || copyDepth > targetMipDepth) {
@@ -637,9 +637,9 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 const std::uint64_t copyByteCount =
                     static_cast<std::uint64_t>(commandStreamImageFormatTexelByteSize(
                         static_cast<CommandStreamImageFormat>(
-                            targetImageDescription.formatValue)))
+                            targetImageDescription.m_formatValue)))
                     * copyWidth * copyHeight * copyDepth * arrayLayerCount;
-                if (bufferByteOffset + copyByteCount > copySourceBufferSlot.byteSize) {
+                if (bufferByteOffset + copyByteCount > copySourceBufferSlot.m_byteSize) {
                     return fail(CopyRangeOutOfBounds, commandIndex, VK_SUCCESS);
                 }
 
@@ -654,7 +654,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 copyRegion.imageSubresource.layerCount = arrayLayerCount;
                 copyRegion.imageExtent = VkExtent3D{copyWidth, copyHeight, copyDepth};
                 vkCmdCopyBufferToImage(
-                    commandBuffer, copySourceBufferSlot.buffer, copyTargetImageSlot.image,
+                    commandBuffer, copySourceBufferSlot.m_buffer, copyTargetImageSlot.m_image,
                     mapCommandStreamImageLayout(
                         static_cast<CommandStreamImageLayout>(imageLayoutValue)),
                     1u, &copyRegion);
@@ -664,27 +664,27 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 // Pinned payload: imageSlot, bufferSlot, layout, aspect, mip, layers,
                 // bufferOffset, tightly packed extent.
                 const auto imageSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 const auto bufferSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 4u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 4u);
                 const auto imageLayoutValue =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 8u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 8u);
                 const auto aspectMaskValue =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 12u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 12u);
                 const auto mipLevel =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 16u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 16u);
                 const auto baseArrayLayer =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 20u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 20u);
                 const auto arrayLayerCount =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 24u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 24u);
                 const auto bufferByteOffset =
-                    readPayloadValue<std::uint64_t>(commandRecord.payloadBytes, 32u);
+                    readPayloadValue<std::uint64_t>(commandRecord.m_payloadBytes, 32u);
                 const auto copyWidth =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 40u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 40u);
                 const auto copyHeight =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 44u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 44u);
                 const auto copyDepth =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 48u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 48u);
 
                 if (imageTable == nullptr) {
                     return fail(MissingImageTable, commandIndex, VK_SUCCESS);
@@ -693,7 +693,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     return fail(ImageSlotOutOfRange, commandIndex, VK_SUCCESS);
                 }
                 const VulkanImageTable::ImageSlot& copySourceSlot = imageTable->slot(imageSlot);
-                if (!copySourceSlot.isBound) {
+                if (!copySourceSlot.m_isBound) {
                     return fail(UnboundImportedImage, commandIndex, VK_SUCCESS);
                 }
                 if (bufferSlot >= bufferTable.slotCount()) {
@@ -701,7 +701,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 const VulkanBufferTable::BufferSlot& copyTargetSlot =
                     bufferTable.slot(bufferSlot);
-                if (!copyTargetSlot.isBound) {
+                if (!copyTargetSlot.m_isBound) {
                     return fail(UnboundImportedBuffer, commandIndex, VK_SUCCESS);
                 }
                 if (!isAssignedCommandStreamImageLayout(imageLayoutValue)) {
@@ -711,15 +711,15 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     return fail(UnknownImageAspectMask, commandIndex, VK_SUCCESS);
                 }
 
-                const auto& imageDescription = copySourceSlot.description;
+                const auto& imageDescription = copySourceSlot.m_description;
                 const std::uint32_t mipWidth =
-                    std::max(1u, imageDescription.width >> mipLevel);
+                    std::max(1u, imageDescription.m_width >> mipLevel);
                 const std::uint32_t mipHeight =
-                    std::max(1u, imageDescription.height >> mipLevel);
+                    std::max(1u, imageDescription.m_height >> mipLevel);
                 const std::uint32_t mipDepth =
-                    std::max(1u, imageDescription.depth >> mipLevel);
-                if (mipLevel >= imageDescription.mipLevelCount || arrayLayerCount == 0u
-                    || baseArrayLayer + arrayLayerCount > imageDescription.arrayLayerCount
+                    std::max(1u, imageDescription.m_depth >> mipLevel);
+                if (mipLevel >= imageDescription.m_mipLevelCount || arrayLayerCount == 0u
+                    || baseArrayLayer + arrayLayerCount > imageDescription.m_arrayLayerCount
                     || copyWidth == 0u || copyHeight == 0u || copyDepth == 0u
                     || copyWidth > mipWidth || copyHeight > mipHeight
                     || copyDepth > mipDepth) {
@@ -727,9 +727,9 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 const std::uint64_t copyByteCount =
                     static_cast<std::uint64_t>(commandStreamImageFormatTexelByteSize(
-                        static_cast<CommandStreamImageFormat>(imageDescription.formatValue)))
+                        static_cast<CommandStreamImageFormat>(imageDescription.m_formatValue)))
                     * copyWidth * copyHeight * copyDepth * arrayLayerCount;
-                if (bufferByteOffset + copyByteCount > copyTargetSlot.byteSize) {
+                if (bufferByteOffset + copyByteCount > copyTargetSlot.m_byteSize) {
                     return fail(CopyRangeOutOfBounds, commandIndex, VK_SUCCESS);
                 }
 
@@ -744,16 +744,16 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 copyRegion.imageSubresource.layerCount = arrayLayerCount;
                 copyRegion.imageExtent = VkExtent3D{copyWidth, copyHeight, copyDepth};
                 vkCmdCopyImageToBuffer(
-                    commandBuffer, copySourceSlot.image,
+                    commandBuffer, copySourceSlot.m_image,
                     mapCommandStreamImageLayout(
                         static_cast<CommandStreamImageLayout>(imageLayoutValue)),
-                    copyTargetSlot.buffer, 1u, &copyRegion);
+                    copyTargetSlot.m_buffer, 1u, &copyRegion);
                 break;
             }
             case CommandStreamOpcode::BeginRendering: {
                 // Pinned payload: +0 renderingTemplateSlot u32, +4 reserved.
                 const auto renderingTemplateSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 if (hasOpenRenderingScope) {
                     return fail(NestedRenderingScope, commandIndex, VK_SUCCESS);
                 }
@@ -777,62 +777,62 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     if (imageViewTable == nullptr) {
                         return MissingImageViewTable;
                     }
-                    if (outRecord.imageViewSlot >= imageViewTable->slotCount()) {
+                    if (outRecord.m_imageViewSlot >= imageViewTable->slotCount()) {
                         return ImageViewSlotOutOfRange;
                     }
                     outInfo = VkRenderingAttachmentInfo{};
                     outInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-                    outInfo.imageView = imageViewTable->imageView(outRecord.imageViewSlot);
+                    outInfo.imageView = imageViewTable->imageView(outRecord.m_imageViewSlot);
                     outInfo.imageLayout = mapCommandStreamImageLayout(
-                        static_cast<CommandStreamImageLayout>(outRecord.imageLayoutValue));
+                        static_cast<CommandStreamImageLayout>(outRecord.m_imageLayoutValue));
                     outInfo.loadOp = mapCommandStreamAttachmentLoadOperation(
-                        static_cast<CommandStreamAttachmentLoadOperation>(outRecord.loadOpValue));
+                        static_cast<CommandStreamAttachmentLoadOperation>(outRecord.m_loadOpValue));
                     outInfo.storeOp = mapCommandStreamAttachmentStoreOperation(
-                        static_cast<CommandStreamAttachmentStoreOperation>(outRecord.storeOpValue));
+                        static_cast<CommandStreamAttachmentStoreOperation>(outRecord.m_storeOpValue));
                     return std::nullopt;
                 };
 
                 std::vector<VkRenderingAttachmentInfo> colorAttachmentInfos;
-                colorAttachmentInfos.reserve(templateRecord.colorAttachmentCount);
+                colorAttachmentInfos.reserve(templateRecord.m_colorAttachmentCount);
                 for (std::uint32_t colorIndex = 0;
-                     colorIndex < templateRecord.colorAttachmentCount; ++colorIndex) {
+                     colorIndex < templateRecord.m_colorAttachmentCount; ++colorIndex) {
                     VkRenderingAttachmentInfo colorInfo{};
                     CommandStreamRenderingAttachmentRecord colorRecord{};
                     if (const auto attachmentError =
                             resolveAttachment(colorIndex, colorInfo, colorRecord)) {
                         return fail(*attachmentError, commandIndex, VK_SUCCESS);
                     }
-                    std::memcpy(&colorInfo.clearValue.color.float32, colorRecord.clearValue,
-                                sizeof colorRecord.clearValue);
+                    std::memcpy(&colorInfo.clearValue.color.float32, colorRecord.m_clearValue,
+                                sizeof colorRecord.m_clearValue);
                     colorAttachmentInfos.push_back(colorInfo);
                 }
 
                 VkRenderingAttachmentInfo depthAttachmentInfo{};
-                const bool hasDepthAttachment = templateRecord.depthAttachmentPresent != 0u;
+                const bool hasDepthAttachment = templateRecord.m_depthAttachmentPresent != 0u;
                 if (hasDepthAttachment) {
                     CommandStreamRenderingAttachmentRecord depthRecord{};
                     if (const auto attachmentError = resolveAttachment(
-                            templateRecord.colorAttachmentCount, depthAttachmentInfo,
+                            templateRecord.m_colorAttachmentCount, depthAttachmentInfo,
                             depthRecord)) {
                         return fail(*attachmentError, commandIndex, VK_SUCCESS);
                     }
                     // Depth clear: clearValue[0] = depth (float), clearValue[1] bits = stencil.
-                    depthAttachmentInfo.clearValue.depthStencil.depth = depthRecord.clearValue[0];
+                    depthAttachmentInfo.clearValue.depthStencil.depth = depthRecord.m_clearValue[0];
                     std::memcpy(&depthAttachmentInfo.clearValue.depthStencil.stencil,
-                                &depthRecord.clearValue[1],
+                                &depthRecord.m_clearValue[1],
                                 sizeof depthAttachmentInfo.clearValue.depthStencil.stencil);
                 }
 
                 VkRenderingInfo renderingInfo{};
                 renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
                 renderingInfo.renderArea.offset =
-                    VkOffset2D{templateRecord.renderAreaOffsetX,
-                               templateRecord.renderAreaOffsetY};
+                    VkOffset2D{templateRecord.m_renderAreaOffsetX,
+                               templateRecord.m_renderAreaOffsetY};
                 renderingInfo.renderArea.extent =
-                    VkExtent2D{templateRecord.renderAreaWidth,
-                               templateRecord.renderAreaHeight};
-                renderingInfo.layerCount = templateRecord.layerCount;
-                renderingInfo.viewMask = templateRecord.viewMask;
+                    VkExtent2D{templateRecord.m_renderAreaWidth,
+                               templateRecord.m_renderAreaHeight};
+                renderingInfo.layerCount = templateRecord.m_layerCount;
+                renderingInfo.viewMask = templateRecord.m_viewMask;
                 renderingInfo.colorAttachmentCount =
                     static_cast<std::uint32_t>(colorAttachmentInfos.size());
                 renderingInfo.pColorAttachments = colorAttachmentInfos.data();
@@ -854,7 +854,7 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
             case CommandStreamOpcode::BindGraphicsPipeline: {
                 // Pinned payload: +0 graphicsPipelineSlot u32, +4 reserved.
                 const auto graphicsPipelineSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 if (!hasOpenRenderingScope) {
                     return fail(GraphicsCommandOutsideRenderingScope, commandIndex,
                                 VK_SUCCESS);
@@ -874,31 +874,31 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     graphicsPipelineTable->pipelineRecord(graphicsPipelineSlot);
                 const CommandStreamRenderingTemplateRecord templateRecord =
                     renderingTemplateTableView->templateRecord(openRenderingTemplateSlot);
-                if (pipelineRecord.colorAttachmentCount
-                    != templateRecord.colorAttachmentCount) {
+                if (pipelineRecord.m_colorAttachmentCount
+                    != templateRecord.m_colorAttachmentCount) {
                     return fail(AttachmentFormatMismatch, commandIndex, VK_SUCCESS);
                 }
                 const bool pipelineHasDepthAttachment =
-                    pipelineRecord.depthAttachmentFormatValue != 0u;
+                    pipelineRecord.m_depthAttachmentFormatValue != 0u;
                 if (pipelineHasDepthAttachment
-                    != (templateRecord.depthAttachmentPresent == 1u)) {
+                    != (templateRecord.m_depthAttachmentPresent == 1u)) {
                     return fail(AttachmentFormatMismatch, commandIndex, VK_SUCCESS);
                 }
                 const std::uint32_t attachmentCount =
-                    templateRecord.colorAttachmentCount
-                    + templateRecord.depthAttachmentPresent;
+                    templateRecord.m_colorAttachmentCount
+                    + templateRecord.m_depthAttachmentPresent;
                 for (std::uint32_t attachmentIndex = 0; attachmentIndex < attachmentCount;
                      ++attachmentIndex) {
                     const CommandStreamRenderingAttachmentRecord attachmentRecord =
                         renderingTemplateTableView->attachmentRecord(
                             openRenderingTemplateSlot, attachmentIndex);
                     const std::uint32_t attachmentFormatValue =
-                        imageViewTable->description(attachmentRecord.imageViewSlot)
-                            .formatValue;
+                        imageViewTable->description(attachmentRecord.m_imageViewSlot)
+                            .m_formatValue;
                     const std::uint32_t pipelineFormatValue =
-                        attachmentIndex < templateRecord.colorAttachmentCount
-                            ? pipelineRecord.colorAttachmentFormatValues[attachmentIndex]
-                            : pipelineRecord.depthAttachmentFormatValue;
+                        attachmentIndex < templateRecord.m_colorAttachmentCount
+                            ? pipelineRecord.m_colorAttachmentFormatValues[attachmentIndex]
+                            : pipelineRecord.m_depthAttachmentFormatValue;
                     if (attachmentFormatValue != pipelineFormatValue) {
                         return fail(AttachmentFormatMismatch, commandIndex, VK_SUCCESS);
                     }
@@ -907,12 +907,12 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 const VulkanGraphicsPipelineTable::GraphicsPipelineSlot& boundGraphicsSlot =
                     graphicsPipelineTable->slot(graphicsPipelineSlot);
                 vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                  boundGraphicsSlot.pipeline);
+                                  boundGraphicsSlot.m_pipeline);
                 hasBoundGraphicsPipeline = true;
-                pushTargetPipelineLayout = boundGraphicsSlot.pipelineLayout;
+                pushTargetPipelineLayout = boundGraphicsSlot.m_pipelineLayout;
                 pushTargetStageFlags =
                     VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-                boundPushConstantByteSize = boundGraphicsSlot.pushConstantByteSize;
+                boundPushConstantByteSize = boundGraphicsSlot.m_pushConstantByteSize;
                 break;
             }
             case CommandStreamOpcode::SetViewport: {
@@ -923,12 +923,12 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                                 VK_SUCCESS);
                 }
                 VkViewport viewport{};
-                viewport.x = readPayloadValue<float>(commandRecord.payloadBytes, 0u);
-                viewport.y = readPayloadValue<float>(commandRecord.payloadBytes, 4u);
-                viewport.width = readPayloadValue<float>(commandRecord.payloadBytes, 8u);
-                viewport.height = readPayloadValue<float>(commandRecord.payloadBytes, 12u);
-                viewport.minDepth = readPayloadValue<float>(commandRecord.payloadBytes, 16u);
-                viewport.maxDepth = readPayloadValue<float>(commandRecord.payloadBytes, 20u);
+                viewport.x = readPayloadValue<float>(commandRecord.m_payloadBytes, 0u);
+                viewport.y = readPayloadValue<float>(commandRecord.m_payloadBytes, 4u);
+                viewport.width = readPayloadValue<float>(commandRecord.m_payloadBytes, 8u);
+                viewport.height = readPayloadValue<float>(commandRecord.m_payloadBytes, 12u);
+                viewport.minDepth = readPayloadValue<float>(commandRecord.m_payloadBytes, 16u);
+                viewport.maxDepth = readPayloadValue<float>(commandRecord.m_payloadBytes, 20u);
                 vkCmdSetViewport(commandBuffer, 0u, 1u, &viewport);
                 hasSetViewport = true;
                 break;
@@ -942,13 +942,13 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 VkRect2D scissor{};
                 scissor.offset.x =
-                    readPayloadValue<std::int32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::int32_t>(commandRecord.m_payloadBytes, 0u);
                 scissor.offset.y =
-                    readPayloadValue<std::int32_t>(commandRecord.payloadBytes, 4u);
+                    readPayloadValue<std::int32_t>(commandRecord.m_payloadBytes, 4u);
                 scissor.extent.width =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 8u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 8u);
                 scissor.extent.height =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 12u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 12u);
                 vkCmdSetScissor(commandBuffer, 0u, 1u, &scissor);
                 hasSetScissor = true;
                 break;
@@ -967,23 +967,23 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     return fail(ViewportOrScissorNotSet, commandIndex, VK_SUCCESS);
                 }
                 vkCmdDraw(commandBuffer,
-                          readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u),
-                          readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 4u),
-                          readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 8u),
-                          readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 12u));
+                          readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u),
+                          readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 4u),
+                          readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 8u),
+                          readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 12u));
                 break;
             }
             case CommandStreamOpcode::DrawIndirect: {
                 // Pinned payload: +0 bufferSlot u32, +4 drawCount u32,
                 // +8 bufferOffset u64, +16 strideByteCount u32, +20 reserved.
                 const auto bufferSlot =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 0u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 0u);
                 const auto drawCount =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 4u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 4u);
                 const auto bufferOffset =
-                    readPayloadValue<std::uint64_t>(commandRecord.payloadBytes, 8u);
+                    readPayloadValue<std::uint64_t>(commandRecord.m_payloadBytes, 8u);
                 const auto strideByteCount =
-                    readPayloadValue<std::uint32_t>(commandRecord.payloadBytes, 16u);
+                    readPayloadValue<std::uint32_t>(commandRecord.m_payloadBytes, 16u);
                 if (!hasOpenRenderingScope) {
                     return fail(GraphicsCommandOutsideRenderingScope, commandIndex,
                                 VK_SUCCESS);
@@ -1005,10 +1005,10 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 const VulkanBufferTable::BufferSlot& drawArgumentsSlot =
                     bufferTable.slot(bufferSlot);
-                if (!drawArgumentsSlot.isBound) {
+                if (!drawArgumentsSlot.m_isBound) {
                     return fail(UnboundImportedBuffer, commandIndex, VK_SUCCESS);
                 }
-                if ((drawArgumentsSlot.neutralUsageFlags
+                if ((drawArgumentsSlot.m_neutralUsageFlags
                      & static_cast<std::uint32_t>(CommandStreamBufferUsage::Indirect))
                     == 0u) {
                     return fail(MissingIndirectUsage, commandIndex, VK_SUCCESS);
@@ -1018,12 +1018,12 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                 }
                 if (bufferOffset + static_cast<std::uint64_t>(drawCount)
                         * sizeof(VkDrawIndirectCommand)
-                    > drawArgumentsSlot.byteSize) {
+                    > drawArgumentsSlot.m_byteSize) {
                     return fail(IndirectArgumentsOutOfBounds, commandIndex, VK_SUCCESS);
                 }
                 // The GPU decides the workload at execution time; the CPU prerecorded
                 // everything (the GPU-driven shape of ADR-0001).
-                vkCmdDrawIndirect(commandBuffer, drawArgumentsSlot.buffer, bufferOffset,
+                vkCmdDrawIndirect(commandBuffer, drawArgumentsSlot.m_buffer, bufferOffset,
                                   drawCount, strideByteCount);
                 break;
             }

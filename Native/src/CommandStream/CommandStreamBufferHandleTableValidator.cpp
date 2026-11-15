@@ -53,7 +53,7 @@ CommandStreamBufferHandleTableValidator::validate(
         return fail(TableTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(tableBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedTableBase, 0u);
     }
 
@@ -76,21 +76,21 @@ CommandStreamBufferHandleTableValidator::validate(
         CommandStreamBufferHandleTableEntry entry{};
         std::memcpy(&entry, tableBytes.data() + entryOffset, entryByteSize);
 
-        if (entry.reservedFlags != 0u) {
+        if (entry.m_reservedFlags != 0u) {
             return fail(NonZeroReservedFlags, entryOffset);
         }
-        if (!isKnownCommandStreamBufferUsageMask(entry.usageFlags)) {
+        if (!isKnownCommandStreamBufferUsageMask(entry.m_usageFlags)) {
             return fail(UnknownUsageFlags, entryOffset);
         }
-        if (!isAssignedCommandStreamBufferMemoryKind(entry.memoryKindValue)) {
+        if (!isAssignedCommandStreamBufferMemoryKind(entry.m_memoryKindValue)) {
             return fail(UnknownMemoryKind, entryOffset);
         }
 
         const bool isMemoryKindNone =
-            entry.memoryKindValue
+            entry.m_memoryKindValue
             == static_cast<std::uint32_t>(CommandStreamBufferMemoryKind::None);
         if (!entry.isImported()) {
-            if (entry.byteSize == 0u || entry.usageFlags == 0u || isMemoryKindNone) {
+            if (entry.m_byteSize == 0u || entry.m_usageFlags == 0u || isMemoryKindNone) {
                 return fail(InvalidCreatedBufferDescription, entryOffset);
             }
         } else if (!isMemoryKindNone) {

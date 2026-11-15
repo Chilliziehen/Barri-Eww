@@ -17,9 +17,9 @@ namespace BarriEww {
  *        failure with its offset relative to that lane stream's own base.
  */
 struct CommandStreamModuleValidationFailure {
-    CommandStreamModuleValidationError error;
-    std::uint64_t byteOffset;
-    std::optional<CommandStreamValidationFailure> laneStreamFailure;
+    CommandStreamModuleValidationError m_error;
+    std::uint64_t m_byteOffset;
+    std::optional<CommandStreamValidationFailure> m_laneStreamFailure;
 };
 
 } // namespace BarriEww

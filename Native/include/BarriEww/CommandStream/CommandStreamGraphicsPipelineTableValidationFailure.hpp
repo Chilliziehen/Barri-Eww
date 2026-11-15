@@ -13,8 +13,8 @@ namespace BarriEww {
  *        for record-level failures, 0 for whole-table failures).
  */
 struct CommandStreamGraphicsPipelineTableValidationFailure {
-    CommandStreamGraphicsPipelineTableValidationError error;
-    std::uint64_t byteOffset;
+    CommandStreamGraphicsPipelineTableValidationError m_error;
+    std::uint64_t m_byteOffset;
 };
 
 } // namespace BarriEww

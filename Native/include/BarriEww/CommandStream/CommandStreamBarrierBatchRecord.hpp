@@ -15,17 +15,17 @@ namespace BarriEww {
  *        format, pinned by the static_asserts below (ADR-0002 D1).
  */
 struct CommandStreamBarrierBatchRecord {
-    std::uint32_t globalBarrierCount;
-    std::uint32_t bufferBarrierCount;
-    std::uint32_t imageBarrierCount;
-    std::uint32_t reservedFlags;
-    std::uint64_t barriersByteOffset;
+    std::uint32_t m_globalBarrierCount;
+    std::uint32_t m_bufferBarrierCount;
+    std::uint32_t m_imageBarrierCount;
+    std::uint32_t m_reservedFlags;
+    std::uint64_t m_barriersByteOffset;
 };
 
 static_assert(sizeof(CommandStreamBarrierBatchRecord) == 24u,
               "BarrierBatchTable directory records must be exactly 24 bytes");
-static_assert(offsetof(CommandStreamBarrierBatchRecord, imageBarrierCount) == 8u);
-static_assert(offsetof(CommandStreamBarrierBatchRecord, reservedFlags) == 12u);
-static_assert(offsetof(CommandStreamBarrierBatchRecord, barriersByteOffset) == 16u);
+static_assert(offsetof(CommandStreamBarrierBatchRecord, m_imageBarrierCount) == 8u);
+static_assert(offsetof(CommandStreamBarrierBatchRecord, m_reservedFlags) == 12u);
+static_assert(offsetof(CommandStreamBarrierBatchRecord, m_barriersByteOffset) == 16u);
 
 } // namespace BarriEww

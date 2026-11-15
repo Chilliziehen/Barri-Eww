@@ -72,14 +72,14 @@ TEST_CASE("Image-view table validator accepts and decodes v0.1 entries",
     REQUIRE(validationResult.has_value());
     REQUIRE(validationResult->entryCount() == 2u);
     const auto entry = validationResult->entry(1u);
-    REQUIRE(entry.imageSlot == 9u);
-    REQUIRE(entry.imageViewKindValue == 3u);
-    REQUIRE(entry.formatValue == 5u);
-    REQUIRE(entry.aspectMaskValue == 0x2u);
-    REQUIRE(entry.baseMipLevel == 1u);
-    REQUIRE(entry.mipLevelCount == 2u);
-    REQUIRE(entry.baseArrayLayer == 0u);
-    REQUIRE(entry.arrayLayerCount == 1u);
+    REQUIRE(entry.m_imageSlot == 9u);
+    REQUIRE(entry.m_imageViewKindValue == 3u);
+    REQUIRE(entry.m_formatValue == 5u);
+    REQUIRE(entry.m_aspectMaskValue == 0x2u);
+    REQUIRE(entry.m_baseMipLevel == 1u);
+    REQUIRE(entry.m_mipLevelCount == 2u);
+    REQUIRE(entry.m_baseArrayLayer == 0u);
+    REQUIRE(entry.m_arrayLayerCount == 1u);
 }
 
 TEST_CASE("Image format aspect compatibility accepts legal combined-format subsets",
@@ -101,7 +101,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::TableTooSmall);
     }
 
@@ -109,7 +109,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({}, 1u));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::NonZeroReservedFlags);
     }
 
@@ -119,7 +119,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::TableSizeMismatch);
     }
 
@@ -129,9 +129,9 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownImageViewKind);
-        REQUIRE(validationResult.error().byteOffset == 8u);
+        REQUIRE(validationResult.error().m_byteOffset == 8u);
     }
 
     SECTION("image format is unassigned") {
@@ -140,7 +140,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownImageFormat);
     }
 
@@ -150,7 +150,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnusableImageAspectMask);
     }
 
@@ -160,7 +160,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnusableImageAspectMask);
     }
 
@@ -170,7 +170,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidImageViewSubresourceCounts);
     }
 
@@ -180,7 +180,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidImageViewSubresourceCounts);
     }
 
@@ -191,7 +191,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidImageViewSubresourceCounts);
     }
 
@@ -201,7 +201,7 @@ TEST_CASE("Image-view table validator rejects malformed tables with the precise 
         const auto validationResult =
             CommandStreamImageViewHandleTableValidator::validate(buildTable({badEntry}));
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidImageViewSubresourceCounts);
     }
 }

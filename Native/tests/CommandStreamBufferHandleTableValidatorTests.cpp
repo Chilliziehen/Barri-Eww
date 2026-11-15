@@ -65,17 +65,17 @@ TEST_CASE("Buffer table validator accepts created and imported entries",
     REQUIRE(validationResult->entryCount() == 3u);
 
     const auto stagingEntry = validationResult->entry(0u);
-    REQUIRE(stagingEntry.byteSize == 256u);
-    REQUIRE(stagingEntry.usageFlags
+    REQUIRE(stagingEntry.m_byteSize == 256u);
+    REQUIRE(stagingEntry.m_usageFlags
             == static_cast<std::uint32_t>(CommandStreamBufferUsage::TransferSource));
-    REQUIRE(stagingEntry.memoryKindValue
+    REQUIRE(stagingEntry.m_memoryKindValue
             == static_cast<std::uint32_t>(
                    CommandStreamBufferMemoryKind::HostVisiblePersistentMapped));
     REQUIRE_FALSE(stagingEntry.isImported());
 
     const auto importedEntry = validationResult->entry(2u);
     REQUIRE(importedEntry.isImported());
-    REQUIRE(importedEntry.importIdentifier == 77u);
+    REQUIRE(importedEntry.m_importIdentifier == 77u);
 }
 
 TEST_CASE("Buffer table validator rejects malformed tables with the precise failure",
@@ -85,7 +85,7 @@ TEST_CASE("Buffer table validator rejects malformed tables with the precise fail
         const auto validationResult =
             CommandStreamBufferHandleTableValidator::validate(tinyBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::TableTooSmall);
     }
 
@@ -95,7 +95,7 @@ TEST_CASE("Buffer table validator rejects malformed tables with the precise fail
         const auto validationResult =
             CommandStreamBufferHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::TableSizeMismatch);
     }
 
@@ -104,7 +104,7 @@ TEST_CASE("Buffer table validator rejects malformed tables with the precise fail
         const auto validationResult =
             CommandStreamBufferHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::NonZeroReservedFlags);
     }
 
@@ -114,9 +114,9 @@ TEST_CASE("Buffer table validator rejects malformed tables with the precise fail
         const auto validationResult =
             CommandStreamBufferHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownUsageFlags);
-        REQUIRE(validationResult.error().byteOffset == 8u);
+        REQUIRE(validationResult.error().m_byteOffset == 8u);
     }
 
     SECTION("unassigned memory kind") {
@@ -124,7 +124,7 @@ TEST_CASE("Buffer table validator rejects malformed tables with the precise fail
         const auto validationResult =
             CommandStreamBufferHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::UnknownMemoryKind);
     }
 
@@ -133,7 +133,7 @@ TEST_CASE("Buffer table validator rejects malformed tables with the precise fail
         const auto validationResult =
             CommandStreamBufferHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidCreatedBufferDescription);
     }
 
@@ -142,7 +142,7 @@ TEST_CASE("Buffer table validator rejects malformed tables with the precise fail
         const auto validationResult =
             CommandStreamBufferHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidCreatedBufferDescription);
     }
 
@@ -151,7 +151,7 @@ TEST_CASE("Buffer table validator rejects malformed tables with the precise fail
         const auto validationResult =
             CommandStreamBufferHandleTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
-        REQUIRE(validationResult.error().error
+        REQUIRE(validationResult.error().m_error
                 == CommandStreamHandleTableValidationError::InvalidImportedBufferDescription);
     }
 }

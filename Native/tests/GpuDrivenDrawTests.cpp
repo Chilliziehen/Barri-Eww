@@ -235,9 +235,9 @@ void appendImageBarrierRecord(std::vector<std::byte>& tableBytes,
     appendValue(tableBytes, oldLayoutValue);
     appendValue(tableBytes, newLayoutValue);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
 }
 
 /**
@@ -405,8 +405,8 @@ TEST_CASE("Recorded GPU-driven indirect draw round-trips rasterized texels",
 
     auto bufferTable = VulkanBufferTable::createFromTable(vulkanContext, *bufferTableView);
     REQUIRE(bufferTable.has_value());
-    REQUIRE(bufferTable->slot(0u).deviceAddress != 0u);
-    REQUIRE(bufferTable->slot(2u).deviceAddress != 0u);
+    REQUIRE(bufferTable->slot(0u).m_deviceAddress != 0u);
+    REQUIRE(bufferTable->slot(2u).m_deviceAddress != 0u);
     auto imageTable = VulkanImageTable::createFromTable(vulkanContext, *imageTableView);
     REQUIRE(imageTable.has_value());
     const auto sharedImageTable =
@@ -424,7 +424,7 @@ TEST_CASE("Recorded GPU-driven indirect draw round-trips rasterized texels",
     // The CPU seeds ONLY the fullscreen-triangle positions; the draw arguments buffer
     // (slot 2) stays untouched — the compute stage below is its sole writer.
     const float trianglePositions[6] = {-1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f};
-    std::byte* vertexBufferBytes = bufferTable->slot(0u).mappedPointer;
+    std::byte* vertexBufferBytes = bufferTable->slot(0u).m_mappedPointer;
     REQUIRE(vertexBufferBytes != nullptr);
     std::memcpy(vertexBufferBytes, trianglePositions, sizeof trianglePositions);
 
@@ -463,17 +463,17 @@ TEST_CASE("Recorded GPU-driven indirect draw round-trips rasterized texels",
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(
                 commandBuffer, *streamView,
-                {.bufferTable = &*bufferTable,
-                 .barrierBatchTableView = &*barrierTableView,
-                 .pipelineTable = &*computePipelineTable,
-                 .imageTable = sharedImageTable.get(),
-                 .imageViewTable = &*imageViewTable,
-                 .renderingTemplateTableView = &*renderingTemplateTableView,
-                 .graphicsPipelineTable = &*graphicsPipelineTable})
+                {.m_bufferTable = &*bufferTable,
+                 .m_barrierBatchTableView = &*barrierTableView,
+                 .m_pipelineTable = &*computePipelineTable,
+                 .m_imageTable = sharedImageTable.get(),
+                 .m_imageViewTable = &*imageViewTable,
+                 .m_renderingTemplateTableView = &*renderingTemplateTableView,
+                 .m_graphicsPipelineTable = &*graphicsPipelineTable})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* readbackBytes = bufferTable->slot(1u).mappedPointer;
+    const std::byte* readbackBytes = bufferTable->slot(1u).m_mappedPointer;
     REQUIRE(readbackBytes != nullptr);
     for (std::uint32_t texelIndex = 0; texelIndex < 64u; ++texelIndex) {
         REQUIRE(readbackBytes[texelIndex * 4u + 0u] == std::byte{0x00}); // red
@@ -555,18 +555,18 @@ TEST_CASE("GPU-driven indirect draw recording rejects invalid streams with the p
         REQUIRE(streamView.has_value());
         return CommandBufferRecorder::record(
             harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable,
-             .imageTable = sharedImageTable.get(),
-             .imageViewTable = &*imageViewTable,
-             .renderingTemplateTableView = &*renderingTemplateTableView,
-             .graphicsPipelineTable = &*graphicsPipelineTable});
+            {.m_bufferTable = &*bufferTable,
+             .m_imageTable = sharedImageTable.get(),
+             .m_imageViewTable = &*imageViewTable,
+             .m_renderingTemplateTableView = &*renderingTemplateTableView,
+             .m_graphicsPipelineTable = &*graphicsPipelineTable});
     };
 
     SECTION("outside a rendering scope") {
         const auto recordingResult = recordIndirectDraw(
             makeDrawIndirectPayload(2u, 1u, 0u, 16u), /*prepareScope=*/false);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::GraphicsCommandOutsideRenderingScope);
     }
 
@@ -574,7 +574,7 @@ TEST_CASE("GPU-driven indirect draw recording rejects invalid streams with the p
         const auto recordingResult =
             recordIndirectDraw(makeDrawIndirectPayload(2u, 2u, 0u, 16u));
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnsupportedIndirectDrawCount);
     }
 
@@ -582,7 +582,7 @@ TEST_CASE("GPU-driven indirect draw recording rejects invalid streams with the p
         const auto recordingResult =
             recordIndirectDraw(makeDrawIndirectPayload(2u, 1u, 0u, 8u));
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::InvalidIndirectDrawStride);
     }
 
@@ -591,7 +591,7 @@ TEST_CASE("GPU-driven indirect draw recording rejects invalid streams with the p
         const auto recordingResult =
             recordIndirectDraw(makeDrawIndirectPayload(0u, 1u, 0u, 16u));
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingIndirectUsage);
     }
 
@@ -599,7 +599,7 @@ TEST_CASE("GPU-driven indirect draw recording rejects invalid streams with the p
         const auto recordingResult =
             recordIndirectDraw(makeDrawIndirectPayload(2u, 1u, 2u, 16u));
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MisalignedIndirectOffset);
     }
 
@@ -608,7 +608,7 @@ TEST_CASE("GPU-driven indirect draw recording rejects invalid streams with the p
         const auto recordingResult =
             recordIndirectDraw(makeDrawIndirectPayload(2u, 1u, 8u, 16u));
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::IndirectArgumentsOutOfBounds);
     }
 }

@@ -12,10 +12,10 @@ namespace BarriEww {
  *        slot, its source image slot and the raw VkResult where a Vulkan call occurred.
  */
 struct VulkanImageViewTableCreationFailure {
-    VulkanImageViewTableCreationError error;
-    std::uint32_t imageViewSlotIndex;
-    std::uint32_t sourceImageSlotIndex;
-    std::int32_t resultValue;
+    VulkanImageViewTableCreationError m_error;
+    std::uint32_t m_imageViewSlotIndex;
+    std::uint32_t m_sourceImageSlotIndex;
+    std::int32_t m_resultValue;
 };
 
 } // namespace BarriEww

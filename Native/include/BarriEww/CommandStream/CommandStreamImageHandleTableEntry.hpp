@@ -18,26 +18,26 @@ namespace BarriEww {
  *        Layout is the wire format, pinned by the static_asserts below (ADR-0002 D1).
  */
 struct CommandStreamImageHandleTableEntry {
-    std::uint32_t imageKindValue;
-    std::uint32_t formatValue;
-    std::uint32_t width;
-    std::uint32_t height;
-    std::uint32_t depth;
-    std::uint32_t mipLevelCount;
-    std::uint32_t arrayLayerCount;
-    std::uint32_t sampleCountValue;
-    std::uint32_t usageFlags;
-    std::uint32_t importIdentifier;
+    std::uint32_t m_imageKindValue;
+    std::uint32_t m_formatValue;
+    std::uint32_t m_width;
+    std::uint32_t m_height;
+    std::uint32_t m_depth;
+    std::uint32_t m_mipLevelCount;
+    std::uint32_t m_arrayLayerCount;
+    std::uint32_t m_sampleCountValue;
+    std::uint32_t m_usageFlags;
+    std::uint32_t m_importIdentifier;
 
     /** Whether this entry is imported rather than loader-created (see struct notes). */
-    [[nodiscard]] bool isImported() const noexcept { return importIdentifier != 0u; }
+    [[nodiscard]] bool isImported() const noexcept { return m_importIdentifier != 0u; }
 };
 
 static_assert(sizeof(CommandStreamImageHandleTableEntry) == 40u,
               "ImageHandleTable entries must be exactly 40 bytes (schema v0.1)");
-static_assert(offsetof(CommandStreamImageHandleTableEntry, formatValue) == 4u);
-static_assert(offsetof(CommandStreamImageHandleTableEntry, depth) == 16u);
-static_assert(offsetof(CommandStreamImageHandleTableEntry, sampleCountValue) == 28u);
-static_assert(offsetof(CommandStreamImageHandleTableEntry, importIdentifier) == 36u);
+static_assert(offsetof(CommandStreamImageHandleTableEntry, m_formatValue) == 4u);
+static_assert(offsetof(CommandStreamImageHandleTableEntry, m_depth) == 16u);
+static_assert(offsetof(CommandStreamImageHandleTableEntry, m_sampleCountValue) == 28u);
+static_assert(offsetof(CommandStreamImageHandleTableEntry, m_importIdentifier) == 36u);
 
 } // namespace BarriEww

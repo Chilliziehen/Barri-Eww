@@ -23,14 +23,14 @@ std::uint64_t elapsedNanosecondsSince(
 
 std::expected<VulkanPresentationRuntime, VulkanPresentationRuntime::CreationFailure>
 VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
-    if (createInfo.framebufferWidth == 0u || createInfo.framebufferHeight == 0u
-        || createInfo.framesInFlightCount == 0u) {
+    if (createInfo.m_framebufferWidth == 0u || createInfo.m_framebufferHeight == 0u
+        || createInfo.m_framesInFlightCount == 0u) {
         return std::unexpected(CreationFailure{VK_SUCCESS, true});
     }
 
     VkSurfaceCapabilitiesKHR surfaceCapabilities{};
     VkResult vulkanResult = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
-        createInfo.physicalDevice, createInfo.surface, &surfaceCapabilities);
+        createInfo.m_physicalDevice, createInfo.m_surface, &surfaceCapabilities);
     if (vulkanResult != VK_SUCCESS) {
         return std::unexpected(CreationFailure{vulkanResult, false});
     }
@@ -40,13 +40,13 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
 
     std::uint32_t surfaceFormatCount = 0u;
     vulkanResult = vkGetPhysicalDeviceSurfaceFormatsKHR(
-        createInfo.physicalDevice, createInfo.surface, &surfaceFormatCount, nullptr);
+        createInfo.m_physicalDevice, createInfo.m_surface, &surfaceFormatCount, nullptr);
     if (vulkanResult != VK_SUCCESS || surfaceFormatCount == 0u) {
         return std::unexpected(CreationFailure{vulkanResult, surfaceFormatCount == 0u});
     }
     std::vector<VkSurfaceFormatKHR> surfaceFormats(surfaceFormatCount);
     vulkanResult = vkGetPhysicalDeviceSurfaceFormatsKHR(
-        createInfo.physicalDevice, createInfo.surface, &surfaceFormatCount,
+        createInfo.m_physicalDevice, createInfo.m_surface, &surfaceFormatCount,
         surfaceFormats.data());
     if (vulkanResult != VK_SUCCESS) {
         return std::unexpected(CreationFailure{vulkanResult, false});
@@ -68,13 +68,13 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
 
     std::uint32_t presentModeCount = 0u;
     vulkanResult = vkGetPhysicalDeviceSurfacePresentModesKHR(
-        createInfo.physicalDevice, createInfo.surface, &presentModeCount, nullptr);
+        createInfo.m_physicalDevice, createInfo.m_surface, &presentModeCount, nullptr);
     if (vulkanResult != VK_SUCCESS || presentModeCount == 0u) {
         return std::unexpected(CreationFailure{vulkanResult, presentModeCount == 0u});
     }
     std::vector<VkPresentModeKHR> presentModes(presentModeCount);
     vulkanResult = vkGetPhysicalDeviceSurfacePresentModesKHR(
-        createInfo.physicalDevice, createInfo.surface, &presentModeCount,
+        createInfo.m_physicalDevice, createInfo.m_surface, &presentModeCount,
         presentModes.data());
     if (vulkanResult != VK_SUCCESS) {
         return std::unexpected(CreationFailure{vulkanResult, false});
@@ -87,10 +87,10 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     const VkExtent2D extent = surfaceCapabilities.currentExtent.width != UINT32_MAX
         ? surfaceCapabilities.currentExtent
         : VkExtent2D{
-              std::clamp(createInfo.framebufferWidth,
+              std::clamp(createInfo.m_framebufferWidth,
                          surfaceCapabilities.minImageExtent.width,
                          surfaceCapabilities.maxImageExtent.width),
-              std::clamp(createInfo.framebufferHeight,
+              std::clamp(createInfo.m_framebufferHeight,
                          surfaceCapabilities.minImageExtent.height,
                          surfaceCapabilities.maxImageExtent.height)};
     std::uint32_t imageCount = surfaceCapabilities.minImageCount + 1u;
@@ -99,16 +99,16 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     }
 
     const std::array queueFamilyIndices{
-        createInfo.graphicsQueueFamilyIndex, createInfo.presentQueueFamilyIndex};
+        createInfo.m_graphicsQueueFamilyIndex, createInfo.m_presentQueueFamilyIndex};
     const bool splitQueueFamilies =
-        createInfo.graphicsQueueFamilyIndex != createInfo.presentQueueFamilyIndex;
+        createInfo.m_graphicsQueueFamilyIndex != createInfo.m_presentQueueFamilyIndex;
     const VkSharingMode sharingMode = splitQueueFamilies
         ? VK_SHARING_MODE_CONCURRENT
         : VK_SHARING_MODE_EXCLUSIVE;
 
     VkSwapchainCreateInfoKHR swapchainCreateInfo{};
     swapchainCreateInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-    swapchainCreateInfo.surface = createInfo.surface;
+    swapchainCreateInfo.surface = createInfo.m_surface;
     swapchainCreateInfo.minImageCount = imageCount;
     swapchainCreateInfo.imageFormat = surfaceFormat.format;
     swapchainCreateInfo.imageColorSpace = surfaceFormat.colorSpace;
@@ -127,7 +127,7 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
 
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     vulkanResult = vkCreateSwapchainKHR(
-        createInfo.logicalDevice, &swapchainCreateInfo, nullptr, &swapchain);
+        createInfo.m_logicalDevice, &swapchainCreateInfo, nullptr, &swapchain);
     if (vulkanResult != VK_SUCCESS) {
         return std::unexpected(CreationFailure{vulkanResult, false});
     }
@@ -136,22 +136,22 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
                                         std::vector<FrameSlot>& frameSlots,
                                         VkResult failureResult, bool unsupportedSurface) {
         for (const FrameSlot& frameSlot : frameSlots) {
-            if (frameSlot.imageAvailableSemaphore != VK_NULL_HANDLE) {
-                vkDestroySemaphore(createInfo.logicalDevice,
-                                   frameSlot.imageAvailableSemaphore, nullptr);
+            if (frameSlot.m_imageAvailableSemaphore != VK_NULL_HANDLE) {
+                vkDestroySemaphore(createInfo.m_logicalDevice,
+                                   frameSlot.m_imageAvailableSemaphore, nullptr);
             }
-            if (frameSlot.renderFinishedSemaphore != VK_NULL_HANDLE) {
-                vkDestroySemaphore(createInfo.logicalDevice,
-                                   frameSlot.renderFinishedSemaphore, nullptr);
+            if (frameSlot.m_renderFinishedSemaphore != VK_NULL_HANDLE) {
+                vkDestroySemaphore(createInfo.m_logicalDevice,
+                                   frameSlot.m_renderFinishedSemaphore, nullptr);
             }
-            if (frameSlot.inFlightFence != VK_NULL_HANDLE) {
-                vkDestroyFence(createInfo.logicalDevice, frameSlot.inFlightFence, nullptr);
+            if (frameSlot.m_inFlightFence != VK_NULL_HANDLE) {
+                vkDestroyFence(createInfo.m_logicalDevice, frameSlot.m_inFlightFence, nullptr);
             }
         }
         for (VkImageView createdView : imageViews) {
-            vkDestroyImageView(createInfo.logicalDevice, createdView, nullptr);
+            vkDestroyImageView(createInfo.m_logicalDevice, createdView, nullptr);
         }
-        vkDestroySwapchainKHR(createInfo.logicalDevice, swapchain, nullptr);
+        vkDestroySwapchainKHR(createInfo.m_logicalDevice, swapchain, nullptr);
         return std::unexpected(CreationFailure{failureResult, unsupportedSurface});
     };
 
@@ -159,14 +159,14 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     std::vector<VkImageView> imageViews;
     std::vector<FrameSlot> frameSlots;
     vulkanResult = vkGetSwapchainImagesKHR(
-        createInfo.logicalDevice, swapchain, &actualImageCount, nullptr);
+        createInfo.m_logicalDevice, swapchain, &actualImageCount, nullptr);
     if (vulkanResult != VK_SUCCESS || actualImageCount == 0u) {
         return failAfterSwapchain(imageViews, frameSlots, vulkanResult,
                                   actualImageCount == 0u);
     }
     std::vector<VkImage> images(actualImageCount);
     vulkanResult = vkGetSwapchainImagesKHR(
-        createInfo.logicalDevice, swapchain, &actualImageCount, images.data());
+        createInfo.m_logicalDevice, swapchain, &actualImageCount, images.data());
     if (vulkanResult != VK_SUCCESS) {
         return failAfterSwapchain(imageViews, frameSlots, vulkanResult, false);
     }
@@ -183,26 +183,26 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
         imageViewCreateInfo.subresourceRange.layerCount = 1u;
         VkImageView imageView = VK_NULL_HANDLE;
         vulkanResult = vkCreateImageView(
-            createInfo.logicalDevice, &imageViewCreateInfo, nullptr, &imageView);
+            createInfo.m_logicalDevice, &imageViewCreateInfo, nullptr, &imageView);
         if (vulkanResult != VK_SUCCESS) {
             return failAfterSwapchain(imageViews, frameSlots, vulkanResult, false);
         }
         imageViews.push_back(imageView);
     }
 
-    frameSlots.resize(createInfo.framesInFlightCount);
+    frameSlots.resize(createInfo.m_framesInFlightCount);
     VkSemaphoreCreateInfo semaphoreCreateInfo{};
     semaphoreCreateInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     VkFenceCreateInfo fenceCreateInfo{};
     fenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     fenceCreateInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
     for (FrameSlot& frameSlot : frameSlots) {
-        if (vkCreateSemaphore(createInfo.logicalDevice, &semaphoreCreateInfo, nullptr,
-                              &frameSlot.imageAvailableSemaphore) != VK_SUCCESS
-            || vkCreateSemaphore(createInfo.logicalDevice, &semaphoreCreateInfo, nullptr,
-                                 &frameSlot.renderFinishedSemaphore) != VK_SUCCESS
-            || vkCreateFence(createInfo.logicalDevice, &fenceCreateInfo, nullptr,
-                             &frameSlot.inFlightFence) != VK_SUCCESS) {
+        if (vkCreateSemaphore(createInfo.m_logicalDevice, &semaphoreCreateInfo, nullptr,
+                              &frameSlot.m_imageAvailableSemaphore) != VK_SUCCESS
+            || vkCreateSemaphore(createInfo.m_logicalDevice, &semaphoreCreateInfo, nullptr,
+                                 &frameSlot.m_renderFinishedSemaphore) != VK_SUCCESS
+            || vkCreateFence(createInfo.m_logicalDevice, &fenceCreateInfo, nullptr,
+                             &frameSlot.m_inFlightFence) != VK_SUCCESS) {
             return failAfterSwapchain(imageViews, frameSlots, VK_ERROR_OUT_OF_DEVICE_MEMORY,
                                       false);
         }
@@ -211,30 +211,30 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     VkCommandPoolCreateInfo commandPoolCreateInfo{};
     commandPoolCreateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     commandPoolCreateInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-    commandPoolCreateInfo.queueFamilyIndex = createInfo.graphicsQueueFamilyIndex;
+    commandPoolCreateInfo.queueFamilyIndex = createInfo.m_graphicsQueueFamilyIndex;
     VkCommandPool commandPool = VK_NULL_HANDLE;
-    if (vkCreateCommandPool(createInfo.logicalDevice, &commandPoolCreateInfo, nullptr,
+    if (vkCreateCommandPool(createInfo.m_logicalDevice, &commandPoolCreateInfo, nullptr,
                             &commandPool) != VK_SUCCESS) {
         return failAfterSwapchain(imageViews, frameSlots, VK_ERROR_OUT_OF_DEVICE_MEMORY,
                                   false);
     }
-    std::vector<VkCommandBuffer> frameCommandBuffers(createInfo.framesInFlightCount,
+    std::vector<VkCommandBuffer> frameCommandBuffers(createInfo.m_framesInFlightCount,
                                                      VK_NULL_HANDLE);
     VkCommandBufferAllocateInfo commandBufferAllocateInfo{};
     commandBufferAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     commandBufferAllocateInfo.commandPool = commandPool;
     commandBufferAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    commandBufferAllocateInfo.commandBufferCount = createInfo.framesInFlightCount;
-    if (vkAllocateCommandBuffers(createInfo.logicalDevice, &commandBufferAllocateInfo,
+    commandBufferAllocateInfo.commandBufferCount = createInfo.m_framesInFlightCount;
+    if (vkAllocateCommandBuffers(createInfo.m_logicalDevice, &commandBufferAllocateInfo,
                                  frameCommandBuffers.data()) != VK_SUCCESS) {
-        vkDestroyCommandPool(createInfo.logicalDevice, commandPool, nullptr);
+        vkDestroyCommandPool(createInfo.m_logicalDevice, commandPool, nullptr);
         return failAfterSwapchain(imageViews, frameSlots, VK_ERROR_OUT_OF_DEVICE_MEMORY,
                                   false);
     }
 
     return VulkanPresentationRuntime{
-        createInfo.logicalDevice, createInfo.graphicsQueue, createInfo.presentQueue,
-        createInfo.surface, swapchain, commandPool, surfaceFormat, presentMode, sharingMode,
+        createInfo.m_logicalDevice, createInfo.m_graphicsQueue, createInfo.m_presentQueue,
+        createInfo.m_surface, swapchain, commandPool, surfaceFormat, presentMode, sharingMode,
         std::move(images), std::move(imageViews), std::move(frameCommandBuffers),
         std::move(frameSlots)};
 }
@@ -301,14 +301,14 @@ void VulkanPresentationRuntime::destroyOwnedObjects() noexcept {
         vkQueueWaitIdle(m_presentQueue);
     }
     for (const FrameSlot& frameSlot : m_frameSlots) {
-        if (frameSlot.imageAvailableSemaphore != VK_NULL_HANDLE) {
-            vkDestroySemaphore(m_logicalDevice, frameSlot.imageAvailableSemaphore, nullptr);
+        if (frameSlot.m_imageAvailableSemaphore != VK_NULL_HANDLE) {
+            vkDestroySemaphore(m_logicalDevice, frameSlot.m_imageAvailableSemaphore, nullptr);
         }
-        if (frameSlot.renderFinishedSemaphore != VK_NULL_HANDLE) {
-            vkDestroySemaphore(m_logicalDevice, frameSlot.renderFinishedSemaphore, nullptr);
+        if (frameSlot.m_renderFinishedSemaphore != VK_NULL_HANDLE) {
+            vkDestroySemaphore(m_logicalDevice, frameSlot.m_renderFinishedSemaphore, nullptr);
         }
-        if (frameSlot.inFlightFence != VK_NULL_HANDLE) {
-            vkDestroyFence(m_logicalDevice, frameSlot.inFlightFence, nullptr);
+        if (frameSlot.m_inFlightFence != VK_NULL_HANDLE) {
+            vkDestroyFence(m_logicalDevice, frameSlot.m_inFlightFence, nullptr);
         }
     }
     if (m_commandPool != VK_NULL_HANDLE) {
@@ -329,64 +329,64 @@ VulkanPresentationRuntime::~VulkanPresentationRuntime() {
 VulkanPresentationRuntime::BeginFrameResult VulkanPresentationRuntime::beginFrame(
     std::uint32_t framebufferWidth, std::uint32_t framebufferHeight) {
     BeginFrameResult beginResult{};
-    beginResult.frameSlotIndex = m_currentFrameSlot;
-    beginResult.swapchainGeneration = m_swapchainGeneration;
+    beginResult.m_frameSlotIndex = m_currentFrameSlot;
+    beginResult.m_swapchainGeneration = m_swapchainGeneration;
     if (framebufferWidth == 0u || framebufferHeight == 0u) {
-        beginResult.status = FrameStatus::SurfaceUnavailable;
+        beginResult.m_status = FrameStatus::SurfaceUnavailable;
         return beginResult;
     }
 
     FrameSlot& frameSlot = m_frameSlots[m_currentFrameSlot];
-    if (frameSlot.hasCompletedMetrics) {
-        beginResult.priorMetricsValid = true;
-        beginResult.priorMetrics = frameSlot.completedMetrics;
+    if (frameSlot.m_hasCompletedMetrics) {
+        beginResult.m_priorMetricsValid = true;
+        beginResult.m_priorMetrics = frameSlot.m_completedMetrics;
     }
 
     const auto fenceWaitStart = std::chrono::steady_clock::now();
-    VkResult vulkanResult = vkWaitForFences(m_logicalDevice, 1u, &frameSlot.inFlightFence,
+    VkResult vulkanResult = vkWaitForFences(m_logicalDevice, 1u, &frameSlot.m_inFlightFence,
                                             VK_TRUE, UINT64_MAX);
     if (vulkanResult != VK_SUCCESS) {
-        beginResult.status = FrameStatus::RecreateRequired;
-        beginResult.vulkanResult = vulkanResult;
+        beginResult.m_status = FrameStatus::RecreateRequired;
+        beginResult.m_vulkanResult = vulkanResult;
         return beginResult;
     }
     m_openFrameMetrics = FrameMetrics{};
-    m_openFrameMetrics.fenceWaitNanoseconds = elapsedNanosecondsSince(fenceWaitStart);
+    m_openFrameMetrics.m_fenceWaitNanoseconds = elapsedNanosecondsSince(fenceWaitStart);
 
     const auto acquireStart = std::chrono::steady_clock::now();
     std::uint32_t imageIndex = 0u;
     vulkanResult = vkAcquireNextImageKHR(m_logicalDevice, m_swapchain, UINT64_MAX,
-                                         frameSlot.imageAvailableSemaphore, VK_NULL_HANDLE,
+                                         frameSlot.m_imageAvailableSemaphore, VK_NULL_HANDLE,
                                          &imageIndex);
     if (vulkanResult == VK_ERROR_OUT_OF_DATE_KHR) {
-        beginResult.status = FrameStatus::RecreateRequired;
-        beginResult.vulkanResult = vulkanResult;
+        beginResult.m_status = FrameStatus::RecreateRequired;
+        beginResult.m_vulkanResult = vulkanResult;
         return beginResult;
     }
     if (vulkanResult != VK_SUCCESS && vulkanResult != VK_SUBOPTIMAL_KHR) {
-        beginResult.status = FrameStatus::RecreateRequired;
-        beginResult.vulkanResult = vulkanResult;
+        beginResult.m_status = FrameStatus::RecreateRequired;
+        beginResult.m_vulkanResult = vulkanResult;
         return beginResult;
     }
-    m_openFrameMetrics.acquireNanoseconds = elapsedNanosecondsSince(acquireStart);
+    m_openFrameMetrics.m_acquireNanoseconds = elapsedNanosecondsSince(acquireStart);
 
     if (m_imageInFlightFences[imageIndex] != VK_NULL_HANDLE) {
         vkWaitForFences(m_logicalDevice, 1u, &m_imageInFlightFences[imageIndex], VK_TRUE,
                         UINT64_MAX);
     }
-    m_imageInFlightFences[imageIndex] = frameSlot.inFlightFence;
-    vkResetFences(m_logicalDevice, 1u, &frameSlot.inFlightFence);
+    m_imageInFlightFences[imageIndex] = frameSlot.m_inFlightFence;
+    vkResetFences(m_logicalDevice, 1u, &frameSlot.m_inFlightFence);
 
     m_acquiredImageIndex = imageIndex;
     m_isFrameOpen = true;
     m_frameStartTimePoint = std::chrono::steady_clock::now();
 
-    beginResult.status = vulkanResult == VK_SUBOPTIMAL_KHR
+    beginResult.m_status = vulkanResult == VK_SUBOPTIMAL_KHR
         ? FrameStatus::Suboptimal
         : FrameStatus::Success;
-    beginResult.imageIndex = imageIndex;
-    beginResult.frameSequence = m_frameSequence;
-    beginResult.vulkanResult = vulkanResult;
+    beginResult.m_imageIndex = imageIndex;
+    beginResult.m_frameSequence = m_frameSequence;
+    beginResult.m_vulkanResult = vulkanResult;
     return beginResult;
 }
 
@@ -394,7 +394,7 @@ VulkanPresentationRuntime::SubmitFrameResult
 VulkanPresentationRuntime::submitAndPresentFrame(VkCommandBuffer commandBuffer) {
     SubmitFrameResult submitResult{};
     if (!m_isFrameOpen) {
-        submitResult.vulkanResult = VK_NOT_READY;
+        submitResult.m_vulkanResult = VK_NOT_READY;
         return submitResult;
     }
 
@@ -405,59 +405,59 @@ VulkanPresentationRuntime::submitAndPresentFrame(VkCommandBuffer commandBuffer) 
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submitInfo.waitSemaphoreCount = 1u;
-    submitInfo.pWaitSemaphores = &frameSlot.imageAvailableSemaphore;
+    submitInfo.pWaitSemaphores = &frameSlot.m_imageAvailableSemaphore;
     submitInfo.pWaitDstStageMask = waitStages.data();
     submitInfo.commandBufferCount = commandBuffer == VK_NULL_HANDLE ? 0u : 1u;
     submitInfo.pCommandBuffers = commandBuffer == VK_NULL_HANDLE ? nullptr : &commandBuffer;
     submitInfo.signalSemaphoreCount = 1u;
-    submitInfo.pSignalSemaphores = &frameSlot.renderFinishedSemaphore;
+    submitInfo.pSignalSemaphores = &frameSlot.m_renderFinishedSemaphore;
 
     const auto submitStart = std::chrono::steady_clock::now();
     VkResult vulkanResult = vkQueueSubmit(m_graphicsQueue, 1u, &submitInfo,
-                                          frameSlot.inFlightFence);
-    m_openFrameMetrics.nativeSubmitCallNanoseconds = elapsedNanosecondsSince(submitStart);
+                                          frameSlot.m_inFlightFence);
+    m_openFrameMetrics.m_nativeSubmitCallNanoseconds = elapsedNanosecondsSince(submitStart);
     if (vulkanResult != VK_SUCCESS) {
         m_isFrameOpen = false;
-        submitResult.status = FrameStatus::RecreateRequired;
-        submitResult.vulkanResult = vulkanResult;
+        submitResult.m_status = FrameStatus::RecreateRequired;
+        submitResult.m_vulkanResult = vulkanResult;
         return submitResult;
     }
 
     VkPresentInfoKHR presentInfo{};
     presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     presentInfo.waitSemaphoreCount = 1u;
-    presentInfo.pWaitSemaphores = &frameSlot.renderFinishedSemaphore;
+    presentInfo.pWaitSemaphores = &frameSlot.m_renderFinishedSemaphore;
     presentInfo.swapchainCount = 1u;
     presentInfo.pSwapchains = &m_swapchain;
     presentInfo.pImageIndices = &m_acquiredImageIndex;
 
     const auto presentStart = std::chrono::steady_clock::now();
     const VkResult presentResult = vkQueuePresentKHR(m_presentQueue, &presentInfo);
-    m_openFrameMetrics.presentCallNanoseconds = elapsedNanosecondsSince(presentStart);
-    m_openFrameMetrics.totalCpuFrameNanoseconds =
+    m_openFrameMetrics.m_presentCallNanoseconds = elapsedNanosecondsSince(presentStart);
+    m_openFrameMetrics.m_totalCpuFrameNanoseconds =
         elapsedNanosecondsSince(m_frameStartTimePoint);
-    m_openFrameMetrics.frameSequence = m_frameSequence;
-    m_openFrameMetrics.swapchainGeneration = m_swapchainGeneration;
-    m_openFrameMetrics.frameSlotIndex = m_currentFrameSlot;
-    m_openFrameMetrics.imageIndex = m_acquiredImageIndex;
-    m_openFrameMetrics.presentResultValue = static_cast<std::int32_t>(presentResult);
-    m_openFrameMetrics.validFlags = s_cpuMetricsValidFlag;
+    m_openFrameMetrics.m_frameSequence = m_frameSequence;
+    m_openFrameMetrics.m_swapchainGeneration = m_swapchainGeneration;
+    m_openFrameMetrics.m_frameSlotIndex = m_currentFrameSlot;
+    m_openFrameMetrics.m_imageIndex = m_acquiredImageIndex;
+    m_openFrameMetrics.m_presentResultValue = static_cast<std::int32_t>(presentResult);
+    m_openFrameMetrics.m_validFlags = m_cpuMetricsValidFlag;
 
-    frameSlot.completedMetrics = m_openFrameMetrics;
-    frameSlot.hasCompletedMetrics = true;
+    frameSlot.m_completedMetrics = m_openFrameMetrics;
+    frameSlot.m_hasCompletedMetrics = true;
 
     m_isFrameOpen = false;
     m_currentFrameSlot = (m_currentFrameSlot + 1u) % framesInFlightCount();
     ++m_frameSequence;
 
     if (presentResult == VK_ERROR_OUT_OF_DATE_KHR) {
-        submitResult.status = FrameStatus::RecreateRequired;
+        submitResult.m_status = FrameStatus::RecreateRequired;
     } else if (presentResult == VK_SUBOPTIMAL_KHR) {
-        submitResult.status = FrameStatus::Suboptimal;
+        submitResult.m_status = FrameStatus::Suboptimal;
     } else if (presentResult != VK_SUCCESS) {
-        submitResult.status = FrameStatus::RecreateRequired;
+        submitResult.m_status = FrameStatus::RecreateRequired;
     }
-    submitResult.vulkanResult = presentResult;
+    submitResult.m_vulkanResult = presentResult;
     return submitResult;
 }
 
@@ -465,7 +465,7 @@ VulkanPresentationRuntime::SubmitFrameResult
 VulkanPresentationRuntime::submitAndPresentClearFrame(const float clearColor[3]) {
     if (!m_isFrameOpen) {
         SubmitFrameResult submitResult{};
-        submitResult.vulkanResult = VK_NOT_READY;
+        submitResult.m_vulkanResult = VK_NOT_READY;
         return submitResult;
     }
 
@@ -531,11 +531,11 @@ VulkanPresentationRuntime::SubmitFrameResult VulkanPresentationRuntime::presentC
     std::uint32_t framebufferWidth, std::uint32_t framebufferHeight,
     const float clearColor[3], BeginFrameResult& outBeginResult) {
     outBeginResult = beginFrame(framebufferWidth, framebufferHeight);
-    if (outBeginResult.status != FrameStatus::Success
-        && outBeginResult.status != FrameStatus::Suboptimal) {
+    if (outBeginResult.m_status != FrameStatus::Success
+        && outBeginResult.m_status != FrameStatus::Suboptimal) {
         SubmitFrameResult submitResult{};
-        submitResult.status = outBeginResult.status;
-        submitResult.vulkanResult = outBeginResult.vulkanResult;
+        submitResult.m_status = outBeginResult.m_status;
+        submitResult.m_vulkanResult = outBeginResult.m_vulkanResult;
         return submitResult;
     }
     return submitAndPresentClearFrame(clearColor);

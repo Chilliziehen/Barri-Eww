@@ -169,9 +169,9 @@ TEST_CASE("Vulkan image-view table materializes validated compatible views",
     auto sourceImageTable = std::make_shared<VulkanImageTable>(
         std::move(*materializedSourceImageTable));
     REQUIRE(sourceImageTable->slotCount() == 1u);
-    REQUIRE(sourceImageTable->slot(0u).description.importIdentifier == 0u);
-    REQUIRE(sourceImageTable->slot(0u).description.mipLevelCount == 2u);
-    REQUIRE(sourceImageTable->slot(0u).isBound);
+    REQUIRE(sourceImageTable->slot(0u).m_description.m_importIdentifier == 0u);
+    REQUIRE(sourceImageTable->slot(0u).m_description.m_mipLevelCount == 2u);
+    REQUIRE(sourceImageTable->slot(0u).m_isBound);
 
     RawImageViewEntry secondEntry{};
     secondEntry.baseMipLevel = 1u;
@@ -190,8 +190,8 @@ TEST_CASE("Vulkan image-view table materializes validated compatible views",
     REQUIRE(imageViewTable->slotCount() == 2u);
     REQUIRE(imageViewTable->imageView(0u) != VK_NULL_HANDLE);
     REQUIRE(imageViewTable->imageView(1u) != VK_NULL_HANDLE);
-    REQUIRE(imageViewTable->description(1u).baseMipLevel == 1u);
-    REQUIRE(imageViewTable->description(1u).baseArrayLayer == 1u);
+    REQUIRE(imageViewTable->description(1u).m_baseMipLevel == 1u);
+    REQUIRE(imageViewTable->description(1u).m_baseArrayLayer == 1u);
 }
 
 TEST_CASE("Vulkan image-view table reports source relationship failures",
@@ -231,7 +231,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         const auto result = VulkanImageViewTable::createFromTable(nullptr,
                                                                   *imageViewTableView);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::MissingSourceImageTable);
     }
 
@@ -240,7 +240,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         imageViewEntry.imageSlot = 1u;
         const auto result = runMaterialization(RawImageEntry{}, imageViewEntry);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::SourceImageSlotOutOfRange);
     }
 
@@ -250,7 +250,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         imageEntry.usageFlags = 0u;
         const auto result = runMaterialization(imageEntry, RawImageViewEntry{});
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::SourceImageSlotUnbound);
     }
 
@@ -259,7 +259,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         imageViewEntry.formatValue = 2u;
         const auto result = runMaterialization(RawImageEntry{}, imageViewEntry);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::SourceImageFormatMismatch);
     }
 
@@ -268,7 +268,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         imageViewEntry.aspectMaskValue = 0x2u;
         const auto result = runMaterialization(RawImageEntry{}, imageViewEntry);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::SourceImageAspectMismatch);
     }
 
@@ -277,7 +277,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         imageViewEntry.imageViewKindValue = 1u;
         const auto result = runMaterialization(RawImageEntry{}, imageViewEntry);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::SourceImageKindMismatch);
     }
 
@@ -287,7 +287,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         imageViewEntry.mipLevelCount = 2u;
         const auto result = runMaterialization(RawImageEntry{}, imageViewEntry);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::SourceImageSubresourceRangeOutOfBounds);
     }
 
@@ -296,7 +296,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         imageViewEntry.baseArrayLayer = 2u;
         const auto result = runMaterialization(RawImageEntry{}, imageViewEntry);
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::SourceImageSubresourceRangeOutOfBounds);
     }
 
@@ -305,7 +305,7 @@ TEST_CASE("Vulkan image-view table reports source relationship failures",
         imageEntry.usageFlags = 0x3u;
         const auto result = runMaterialization(imageEntry, RawImageViewEntry{});
         REQUIRE_FALSE(result.has_value());
-        REQUIRE(result.error().error
+        REQUIRE(result.error().m_error
                 == VulkanImageViewTableCreationError::SourceImageUsageDoesNotSupportImageViews);
     }
 }

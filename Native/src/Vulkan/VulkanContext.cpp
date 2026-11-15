@@ -5,14 +5,14 @@
 namespace BarriEww {
 
 VulkanContext::VulkanContext(const VulkanContextCreateInfo& createInfo)
-    : m_instance(createInfo.instance)
-    , m_physicalDevice(createInfo.physicalDevice)
-    , m_logicalDevice(createInfo.logicalDevice)
-    , m_queueFamilyIndices(createInfo.queueFamilyIndices)
-    , m_graphicsQueue(createInfo.graphicsQueue)
-    , m_presentQueue(createInfo.presentQueue)
-    , m_transferQueue(createInfo.transferQueue)
-    , m_computeQueue(createInfo.computeQueue) {
+    : m_instance(createInfo.m_instance)
+    , m_physicalDevice(createInfo.m_physicalDevice)
+    , m_logicalDevice(createInfo.m_logicalDevice)
+    , m_queueFamilyIndices(createInfo.m_queueFamilyIndices)
+    , m_graphicsQueue(createInfo.m_graphicsQueue)
+    , m_presentQueue(createInfo.m_presentQueue)
+    , m_transferQueue(createInfo.m_transferQueue)
+    , m_computeQueue(createInfo.m_computeQueue) {
     // Slow-path validation (init). Exceptions are acceptable here and must never cross the
     // FFM boundary (§6.4 / §7.1.2): the Java layer translates a failed construction into a
     // checked exception on its own side.

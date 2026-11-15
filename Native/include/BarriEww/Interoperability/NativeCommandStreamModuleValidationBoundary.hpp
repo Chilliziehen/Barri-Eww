@@ -39,20 +39,20 @@ enum class NativeCommandStreamModuleValidationOperationResult : std::uint32_t {
  *          downcall. Native writes it synchronously and retains no pointer after return.
  */
 struct NativeCommandStreamModuleValidationStatus {
-    std::uint32_t moduleValidationErrorCode;
-    std::uint32_t laneStreamValidationErrorCode;
-    std::uint64_t moduleByteOffset;
-    std::uint64_t laneStreamByteOffset;
+    std::uint32_t m_moduleValidationErrorCode;
+    std::uint32_t m_laneStreamValidationErrorCode;
+    std::uint64_t m_moduleByteOffset;
+    std::uint64_t m_laneStreamByteOffset;
 };
 
 static_assert(sizeof(NativeCommandStreamModuleValidationStatus) == 24u);
 static_assert(alignof(NativeCommandStreamModuleValidationStatus) == 8u);
 static_assert(offsetof(NativeCommandStreamModuleValidationStatus,
-                       moduleValidationErrorCode) == 0u);
+                       m_moduleValidationErrorCode) == 0u);
 static_assert(offsetof(NativeCommandStreamModuleValidationStatus,
-                       laneStreamValidationErrorCode) == 4u);
-static_assert(offsetof(NativeCommandStreamModuleValidationStatus, moduleByteOffset) == 8u);
-static_assert(offsetof(NativeCommandStreamModuleValidationStatus, laneStreamByteOffset) == 16u);
+                       m_laneStreamValidationErrorCode) == 4u);
+static_assert(offsetof(NativeCommandStreamModuleValidationStatus, m_moduleByteOffset) == 8u);
+static_assert(offsetof(NativeCommandStreamModuleValidationStatus, m_laneStreamByteOffset) == 16u);
 static_assert(std::is_standard_layout_v<NativeCommandStreamModuleValidationStatus>);
 static_assert(std::is_trivially_copyable_v<NativeCommandStreamModuleValidationStatus>);
 

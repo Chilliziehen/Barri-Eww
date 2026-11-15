@@ -14,18 +14,18 @@ namespace BarriEww {
  *        pinned by the static_asserts below.
  */
 struct CommandStreamModuleSectionEntry {
-    std::uint16_t sectionTypeValue;
-    std::uint16_t reservedFlags;
-    std::uint32_t sectionIndex;
-    std::uint64_t byteOffset;
-    std::uint64_t byteSize;
+    std::uint16_t m_sectionTypeValue;
+    std::uint16_t m_reservedFlags;
+    std::uint32_t m_sectionIndex;
+    std::uint64_t m_byteOffset;
+    std::uint64_t m_byteSize;
 };
 
 static_assert(sizeof(CommandStreamModuleSectionEntry) == 24u,
               "BECS module directory entries must be exactly 24 bytes");
-static_assert(offsetof(CommandStreamModuleSectionEntry, reservedFlags) == 2u);
-static_assert(offsetof(CommandStreamModuleSectionEntry, sectionIndex) == 4u);
-static_assert(offsetof(CommandStreamModuleSectionEntry, byteOffset) == 8u);
-static_assert(offsetof(CommandStreamModuleSectionEntry, byteSize) == 16u);
+static_assert(offsetof(CommandStreamModuleSectionEntry, m_reservedFlags) == 2u);
+static_assert(offsetof(CommandStreamModuleSectionEntry, m_sectionIndex) == 4u);
+static_assert(offsetof(CommandStreamModuleSectionEntry, m_byteOffset) == 8u);
+static_assert(offsetof(CommandStreamModuleSectionEntry, m_byteSize) == 16u);
 
 } // namespace BarriEww

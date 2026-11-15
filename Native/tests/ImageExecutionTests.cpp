@@ -94,9 +94,9 @@ void appendImageBarrierRecord(std::vector<std::byte>& tableBytes,
     appendValue(tableBytes, oldLayoutValue);
     appendValue(tableBytes, newLayoutValue);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
 }
 
 /**
@@ -137,9 +137,9 @@ std::vector<std::byte> makeClearColorImagePayload(std::uint32_t imageSlot,
     appendValue(payloadBytes, 1.0f);
     appendValue(payloadBytes, aspectMaskValue);
     appendValue(payloadBytes, baseMipLevel);
-    appendValue(payloadBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(payloadBytes, CommandStreamImageBarrierRecord::m_remainingCount);
     appendValue(payloadBytes, std::uint32_t{0});
-    appendValue(payloadBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(payloadBytes, CommandStreamImageBarrierRecord::m_remainingCount);
     appendValue(payloadBytes, std::uint32_t{0});
     return payloadBytes;
 }
@@ -238,7 +238,7 @@ TEST_CASE("Recorded buffer-to-image copy round-trips a texel pattern",
     auto bufferTable = VulkanBufferTable::createFromTable(vulkanContext, *bufferTableView);
     REQUIRE(bufferTable.has_value());
 
-    std::byte* sourceBytes = bufferTable->slot(0u).mappedPointer;
+    std::byte* sourceBytes = bufferTable->slot(0u).m_mappedPointer;
     REQUIRE(sourceBytes != nullptr);
     for (std::uint32_t texelIndex = 0u; texelIndex < 64u; ++texelIndex) {
         sourceBytes[texelIndex * 4u + 0u] = static_cast<std::byte>(texelIndex);
@@ -276,11 +276,11 @@ TEST_CASE("Recorded buffer-to-image copy round-trips a texel pattern",
 
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(commandBuffer, *streamView,
-            {.bufferTable = &*bufferTable, .barrierBatchTableView = &*barrierTableView, .imageTable = &*imageTable})
+            {.m_bufferTable = &*bufferTable, .m_barrierBatchTableView = &*barrierTableView, .m_imageTable = &*imageTable})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* readbackBytes = bufferTable->slot(1u).mappedPointer;
+    const std::byte* readbackBytes = bufferTable->slot(1u).m_mappedPointer;
     REQUIRE(readbackBytes != nullptr);
     for (std::uint32_t texelIndex = 0u; texelIndex < 64u; ++texelIndex) {
         REQUIRE(readbackBytes[texelIndex * 4u + 0u] == static_cast<std::byte>(texelIndex));
@@ -320,7 +320,7 @@ TEST_CASE("Recorded clear and copy chain round-trips image texels",
 
     auto imageTable = VulkanImageTable::createFromTable(vulkanContext, *imageTableView);
     REQUIRE(imageTable.has_value());
-    REQUIRE(imageTable->slot(0u).isBound);
+    REQUIRE(imageTable->slot(0u).m_isBound);
     auto bufferTable = VulkanBufferTable::createFromTable(vulkanContext, *bufferTableView);
     REQUIRE(bufferTable.has_value());
 
@@ -353,11 +353,11 @@ TEST_CASE("Recorded clear and copy chain round-trips image texels",
 
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(commandBuffer, *streamView,
-            {.bufferTable = &*bufferTable, .barrierBatchTableView = &*barrierTableView, .imageTable = &*imageTable})
+            {.m_bufferTable = &*bufferTable, .m_barrierBatchTableView = &*barrierTableView, .m_imageTable = &*imageTable})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* readbackBytes = bufferTable->slot(0u).mappedPointer;
+    const std::byte* readbackBytes = bufferTable->slot(0u).m_mappedPointer;
     REQUIRE(readbackBytes != nullptr);
     for (std::uint32_t texelIndex = 0; texelIndex < 64u; ++texelIndex) {
         REQUIRE(readbackBytes[texelIndex * 4u + 0u] == std::byte{0xFF}); // red
@@ -398,14 +398,14 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         return CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable, .imageTable = imageTablePointer});
+            {.m_bufferTable = &*bufferTable, .m_imageTable = imageTablePointer});
     };
 
     SECTION("missing image table") {
         const auto recordingResult =
             recordSingleClear(makeClearColorImagePayload(0u, 6u), nullptr);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingImageTable);
     }
 
@@ -413,7 +413,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult =
             recordSingleClear(makeClearColorImagePayload(9u, 6u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::ImageSlotOutOfRange);
     }
 
@@ -421,7 +421,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult =
             recordSingleClear(makeClearColorImagePayload(0u, 99u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnknownImageLayoutValue);
     }
 
@@ -429,7 +429,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult = recordSingleClear(
             makeClearColorImagePayload(0u, 6u, /*baseMipLevel=*/5u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::ImageSubresourceOutOfRange);
     }
 
@@ -437,7 +437,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult = recordSingleClear(
             makeClearColorImagePayload(0u, 6u, 0u, /*aspectMaskValue=*/0u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnknownImageAspectMask);
     }
 
@@ -450,11 +450,11 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         auto importedImageTable =
             VulkanImageTable::createFromTable(vulkanContext, *importedTableView);
         REQUIRE(importedImageTable.has_value());
-        REQUIRE_FALSE(importedImageTable->slot(0u).isBound);
+        REQUIRE_FALSE(importedImageTable->slot(0u).m_isBound);
         const auto recordingResult = recordSingleClear(
             makeClearColorImagePayload(0u, 6u), &*importedImageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnboundImportedImage);
     }
 
@@ -469,14 +469,14 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
             const auto streamView = CommandStreamValidator::validate(streamBytes);
             REQUIRE(streamView.has_value());
             return CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-                {.bufferTable = &*bufferTable, .imageTable = imageTablePointer});
+                {.m_bufferTable = &*bufferTable, .m_imageTable = imageTablePointer});
         };
 
     SECTION("buffer-to-image missing image table") {
         const auto recordingResult =
             recordSingleCopyBufferToImage(makeCopyBufferToImagePayload(0u, 0u, 6u), nullptr);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingImageTable);
     }
 
@@ -484,7 +484,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult = recordSingleCopyBufferToImage(
             makeCopyBufferToImagePayload(0u, 9u, 6u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::ImageSlotOutOfRange);
     }
 
@@ -492,7 +492,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult = recordSingleCopyBufferToImage(
             makeCopyBufferToImagePayload(9u, 0u, 6u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::BufferSlotOutOfRange);
     }
 
@@ -500,7 +500,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult = recordSingleCopyBufferToImage(
             makeCopyBufferToImagePayload(0u, 0u, 99u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnknownImageLayoutValue);
     }
 
@@ -508,7 +508,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult = recordSingleCopyBufferToImage(
             makeCopyBufferToImagePayload(0u, 0u, 6u, /*aspectMaskValue=*/0u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnknownImageAspectMask);
     }
 
@@ -516,7 +516,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult = recordSingleCopyBufferToImage(
             makeCopyBufferToImagePayload(0u, 0u, 6u, 0x1u, /*mipLevel=*/5u), &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::ImageSubresourceOutOfRange);
     }
 
@@ -525,7 +525,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
             makeCopyBufferToImagePayload(0u, 0u, 6u, 0x1u, 0u, /*bufferByteOffset=*/4u),
             &*imageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::CopyRangeOutOfBounds);
     }
 
@@ -541,7 +541,7 @@ TEST_CASE("Image command recording rejects invalid streams with the precise fail
         const auto recordingResult = recordSingleCopyBufferToImage(
             makeCopyBufferToImagePayload(0u, 0u, 6u), &*importedImageTable);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::UnboundImportedImage);
     }
 }

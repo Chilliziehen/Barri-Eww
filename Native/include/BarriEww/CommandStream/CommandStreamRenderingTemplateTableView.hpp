@@ -62,7 +62,7 @@ public:
         const CommandStreamRenderingTemplateRecord record = templateRecord(templateSlot);
         CommandStreamRenderingAttachmentRecord attachment{};
         std::memcpy(&attachment,
-                    m_tableBytes.data() + record.attachmentsByteOffset
+                    m_tableBytes.data() + record.m_attachmentsByteOffset
                         + static_cast<std::size_t>(attachmentIndex)
                               * sizeof(CommandStreamRenderingAttachmentRecord),
                     sizeof attachment);

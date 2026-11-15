@@ -41,13 +41,13 @@ void resetVulkanCallState() {
  */
 VulkanContext makeVulkanContext() {
     VulkanContextCreateInfo createInfo{};
-    createInfo.instance = reinterpret_cast<VkInstance>(1u);
-    createInfo.physicalDevice = reinterpret_cast<VkPhysicalDevice>(2u);
-    createInfo.logicalDevice = reinterpret_cast<VkDevice>(3u);
-    createInfo.queueFamilyIndices.graphicsFamily = 0u;
-    createInfo.queueFamilyIndices.presentFamily = 0u;
-    createInfo.graphicsQueue = reinterpret_cast<VkQueue>(4u);
-    createInfo.presentQueue = reinterpret_cast<VkQueue>(4u);
+    createInfo.m_instance = reinterpret_cast<VkInstance>(1u);
+    createInfo.m_physicalDevice = reinterpret_cast<VkPhysicalDevice>(2u);
+    createInfo.m_logicalDevice = reinterpret_cast<VkDevice>(3u);
+    createInfo.m_queueFamilyIndices.m_graphicsFamily = 0u;
+    createInfo.m_queueFamilyIndices.m_presentFamily = 0u;
+    createInfo.m_graphicsQueue = reinterpret_cast<VkQueue>(4u);
+    createInfo.m_presentQueue = reinterpret_cast<VkQueue>(4u);
     return VulkanContext{createInfo};
 }
 
@@ -162,9 +162,9 @@ TEST_CASE("Frame loop reports fence creation failure and rolls back prior fences
     const auto frameLoopResult = VulkanFrameLoop::create(vulkanContext, 4u);
 
     REQUIRE_FALSE(frameLoopResult.has_value());
-    REQUIRE(frameLoopResult.error().error == VulkanFrameLoopError::FenceCreationFailed);
-    REQUIRE(frameLoopResult.error().frameSlot == 2u);
-    REQUIRE(frameLoopResult.error().resultValue == VK_ERROR_OUT_OF_HOST_MEMORY);
+    REQUIRE(frameLoopResult.error().m_error == VulkanFrameLoopError::FenceCreationFailed);
+    REQUIRE(frameLoopResult.error().m_frameSlot == 2u);
+    REQUIRE(frameLoopResult.error().m_resultValue == VK_ERROR_OUT_OF_HOST_MEMORY);
     REQUIRE(g_destroyFenceCallCount == 2u);
 }
 
@@ -179,9 +179,9 @@ TEST_CASE("Frame loop reports wait reset and submission Vulkan failures",
         REQUIRE(frameLoopResult.has_value());
         const auto beginResult = frameLoopResult->beginFrame();
         REQUIRE_FALSE(beginResult.has_value());
-        REQUIRE(beginResult.error().error == VulkanFrameLoopError::FenceWaitFailed);
-        REQUIRE(beginResult.error().frameSlot == 0u);
-        REQUIRE(beginResult.error().resultValue == VK_ERROR_DEVICE_LOST);
+        REQUIRE(beginResult.error().m_error == VulkanFrameLoopError::FenceWaitFailed);
+        REQUIRE(beginResult.error().m_frameSlot == 0u);
+        REQUIRE(beginResult.error().m_resultValue == VK_ERROR_DEVICE_LOST);
     }
 
     SECTION("fence reset failure") {
@@ -191,9 +191,9 @@ TEST_CASE("Frame loop reports wait reset and submission Vulkan failures",
         REQUIRE(frameLoopResult.has_value());
         const auto beginResult = frameLoopResult->beginFrame();
         REQUIRE_FALSE(beginResult.has_value());
-        REQUIRE(beginResult.error().error == VulkanFrameLoopError::FenceResetFailed);
-        REQUIRE(beginResult.error().frameSlot == 0u);
-        REQUIRE(beginResult.error().resultValue == VK_ERROR_DEVICE_LOST);
+        REQUIRE(beginResult.error().m_error == VulkanFrameLoopError::FenceResetFailed);
+        REQUIRE(beginResult.error().m_frameSlot == 0u);
+        REQUIRE(beginResult.error().m_resultValue == VK_ERROR_DEVICE_LOST);
     }
 
     SECTION("submission failure") {
@@ -204,8 +204,8 @@ TEST_CASE("Frame loop reports wait reset and submission Vulkan failures",
         REQUIRE(frameLoopResult->beginFrame().has_value());
         const auto submitResult = frameLoopResult->submitFrame({});
         REQUIRE_FALSE(submitResult.has_value());
-        REQUIRE(submitResult.error().error == VulkanFrameLoopError::SubmissionFailed);
-        REQUIRE(submitResult.error().frameSlot == 0u);
-        REQUIRE(submitResult.error().resultValue == VK_ERROR_DEVICE_LOST);
+        REQUIRE(submitResult.error().m_error == VulkanFrameLoopError::SubmissionFailed);
+        REQUIRE(submitResult.error().m_frameSlot == 0u);
+        REQUIRE(submitResult.error().m_resultValue == VK_ERROR_DEVICE_LOST);
     }
 }

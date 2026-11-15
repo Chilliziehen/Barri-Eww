@@ -159,7 +159,7 @@ TEST_CASE("Recorded compute dispatch writes the arithmetic pattern through a dev
 
     auto bufferTable = VulkanBufferTable::createFromTable(vulkanContext, *bufferTableView);
     REQUIRE(bufferTable.has_value());
-    REQUIRE(bufferTable->slot(0u).deviceAddress != 0u);
+    REQUIRE(bufferTable->slot(0u).m_deviceAddress != 0u);
     auto pipelineTable = VulkanPipelineTable::createFromTables(
         vulkanContext, *pipelineTableView, *shaderTableView);
     REQUIRE(pipelineTable.has_value());
@@ -170,11 +170,11 @@ TEST_CASE("Recorded compute dispatch writes the arithmetic pattern through a dev
 
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(commandBuffer, *streamView,
-            {.bufferTable = &*bufferTable, .pipelineTable = &*pipelineTable})
+            {.m_bufferTable = &*bufferTable, .m_pipelineTable = &*pipelineTable})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* outputBytes = bufferTable->slot(0u).mappedPointer;
+    const std::byte* outputBytes = bufferTable->slot(0u).m_mappedPointer;
     REQUIRE(outputBytes != nullptr);
     for (std::uint32_t valueIndex = 0; valueIndex < 16u; ++valueIndex) {
         std::uint32_t writtenValue = 0;
@@ -220,9 +220,9 @@ TEST_CASE("Compute recording rejects invalid streams with the precise failure",
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable});
+            {.m_bufferTable = &*bufferTable});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingPipelineTable);
     }
 
@@ -239,9 +239,9 @@ TEST_CASE("Compute recording rejects invalid streams with the precise failure",
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(
             harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable, .pipelineTable = &*pipelineTable});
+            {.m_bufferTable = &*bufferTable, .m_pipelineTable = &*pipelineTable});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::PipelineSlotOutOfRange);
     }
 
@@ -259,9 +259,9 @@ TEST_CASE("Compute recording rejects invalid streams with the precise failure",
         REQUIRE(streamView.has_value());
         const auto recordingResult =
             CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable, .pipelineTable = &*pipelineTable});
+            {.m_bufferTable = &*bufferTable, .m_pipelineTable = &*pipelineTable});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::NoBoundComputePipeline);
     }
 
@@ -274,16 +274,16 @@ TEST_CASE("Compute recording rejects invalid streams with the precise failure",
         auto plainBufferTable =
             VulkanBufferTable::createFromTable(vulkanContext, *plainBufferTableView);
         REQUIRE(plainBufferTable.has_value());
-        REQUIRE(plainBufferTable->slot(0u).deviceAddress == 0u);
+        REQUIRE(plainBufferTable->slot(0u).m_deviceAddress == 0u);
 
         const std::vector<std::byte> streamBytes = makeComputeStreamBytes(1u);
         const auto streamView = CommandStreamValidator::validate(streamBytes);
         REQUIRE(streamView.has_value());
         const auto recordingResult =
             CommandBufferRecorder::record(harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*plainBufferTable, .pipelineTable = &*pipelineTable});
+            {.m_bufferTable = &*plainBufferTable, .m_pipelineTable = &*pipelineTable});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingBufferDeviceAddress);
     }
 }

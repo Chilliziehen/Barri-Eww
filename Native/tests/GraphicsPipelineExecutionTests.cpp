@@ -219,9 +219,9 @@ void appendImageBarrierRecord(std::vector<std::byte>& tableBytes,
     appendValue(tableBytes, oldLayoutValue);
     appendValue(tableBytes, newLayoutValue);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
     appendValue(tableBytes, std::uint32_t{0});
-    appendValue(tableBytes, CommandStreamImageBarrierRecord::s_remainingCount);
+    appendValue(tableBytes, CommandStreamImageBarrierRecord::m_remainingCount);
 }
 
 /**
@@ -402,7 +402,7 @@ TEST_CASE("Recorded graphics pipeline draw round-trips rasterized texels",
         vulkanContext, *graphicsPipelineTableView, *shaderTableView);
     REQUIRE(graphicsPipelineTable.has_value());
     REQUIRE(graphicsPipelineTable->slotCount() == 1u);
-    REQUIRE(graphicsPipelineTable->slot(0u).pipeline != VK_NULL_HANDLE);
+    REQUIRE(graphicsPipelineTable->slot(0u).m_pipeline != VK_NULL_HANDLE);
 
     TestCommandStreamBuilder streamBuilder{0u};
     appendExecuteBarrierBatch(streamBuilder, 0u); // Undefined -> ColorAttachment
@@ -424,16 +424,16 @@ TEST_CASE("Recorded graphics pipeline draw round-trips rasterized texels",
     const VkCommandBuffer commandBuffer = harness->allocateCommandBuffer();
     REQUIRE(CommandBufferRecorder::record(
                 commandBuffer, *streamView,
-                {.bufferTable = &*bufferTable,
-                 .barrierBatchTableView = &*barrierTableView,
-                 .imageTable = sharedImageTable.get(),
-                 .imageViewTable = &*imageViewTable,
-                 .renderingTemplateTableView = &*renderingTemplateTableView,
-                 .graphicsPipelineTable = &*graphicsPipelineTable})
+                {.m_bufferTable = &*bufferTable,
+                 .m_barrierBatchTableView = &*barrierTableView,
+                 .m_imageTable = sharedImageTable.get(),
+                 .m_imageViewTable = &*imageViewTable,
+                 .m_renderingTemplateTableView = &*renderingTemplateTableView,
+                 .m_graphicsPipelineTable = &*graphicsPipelineTable})
                 .has_value());
     REQUIRE(harness->submitAndWait(commandBuffer));
 
-    const std::byte* readbackBytes = bufferTable->slot(0u).mappedPointer;
+    const std::byte* readbackBytes = bufferTable->slot(0u).m_mappedPointer;
     REQUIRE(readbackBytes != nullptr);
     for (std::uint32_t texelIndex = 0; texelIndex < 64u; ++texelIndex) {
         REQUIRE(readbackBytes[texelIndex * 4u + 0u] == std::byte{0x00}); // red
@@ -487,7 +487,7 @@ TEST_CASE("Graphics pipeline materialization creates depth-carrying pipelines",
         const auto creationResult = VulkanGraphicsPipelineTable::createFromTables(
             vulkanContext, *tableView, *shaderTableView);
         REQUIRE(creationResult.has_value());
-        REQUIRE(creationResult->slot(0u).pipeline != VK_NULL_HANDLE);
+        REQUIRE(creationResult->slot(0u).m_pipeline != VK_NULL_HANDLE);
     }
 
     SECTION("D24UnormS8Uint pipeline chains the stencil attachment format") {
@@ -499,8 +499,8 @@ TEST_CASE("Graphics pipeline materialization creates depth-carrying pipelines",
         const auto creationResult = VulkanGraphicsPipelineTable::createFromTables(
             vulkanContext, *tableView, *shaderTableView);
         REQUIRE(creationResult.has_value());
-        REQUIRE(creationResult->slot(0u).pipeline != VK_NULL_HANDLE);
-        REQUIRE(creationResult->pipelineRecord(0u).depthAttachmentFormatValue == 6u);
+        REQUIRE(creationResult->slot(0u).m_pipeline != VK_NULL_HANDLE);
+        REQUIRE(creationResult->pipelineRecord(0u).m_depthAttachmentFormatValue == 6u);
     }
 }
 
@@ -538,7 +538,7 @@ TEST_CASE("Graphics pipeline materialization rejects a shader slot outside the t
     const auto creationResult = VulkanGraphicsPipelineTable::createFromTables(
         vulkanContext, *graphicsPipelineTableView, *shaderTableView);
     REQUIRE_FALSE(creationResult.has_value());
-    REQUIRE(creationResult.error().error
+    REQUIRE(creationResult.error().m_error
             == VulkanGraphicsPipelineTableCreationError::ShaderModuleSlotOutOfRange);
 }
 
@@ -603,11 +603,11 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
         REQUIRE(streamView.has_value());
         return CommandBufferRecorder::record(
             harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable,
-             .imageTable = sharedImageTable.get(),
-             .imageViewTable = &*imageViewTable,
-             .renderingTemplateTableView = &*renderingTemplateTableView,
-             .graphicsPipelineTable = &*graphicsPipelineTable});
+            {.m_bufferTable = &*bufferTable,
+             .m_imageTable = sharedImageTable.get(),
+             .m_imageViewTable = &*imageViewTable,
+             .m_renderingTemplateTableView = &*renderingTemplateTableView,
+             .m_graphicsPipelineTable = &*graphicsPipelineTable});
     };
 
     SECTION("graphics command outside a rendering scope") {
@@ -617,7 +617,7 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
             },
             /*openScope=*/false);
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::GraphicsCommandOutsideRenderingScope);
     }
 
@@ -627,7 +627,7 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
                 appendBindGraphicsPipeline(streamBuilder, 9u);
             });
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::GraphicsPipelineSlotOutOfRange);
     }
 
@@ -639,7 +639,7 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
                 appendDraw(streamBuilder);
             });
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::NoBoundGraphicsPipeline);
     }
 
@@ -650,7 +650,7 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
                 appendDraw(streamBuilder);
             });
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::ViewportOrScissorNotSet);
     }
 
@@ -673,11 +673,11 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
         REQUIRE(streamView.has_value());
         return CommandBufferRecorder::record(
             harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable,
-             .imageTable = sharedImageTable.get(),
-             .imageViewTable = &*imageViewTable,
-             .renderingTemplateTableView = &*renderingTemplateTableView,
-             .graphicsPipelineTable = &*boundPipelineTable});
+            {.m_bufferTable = &*bufferTable,
+             .m_imageTable = sharedImageTable.get(),
+             .m_imageViewTable = &*imageViewTable,
+             .m_renderingTemplateTableView = &*renderingTemplateTableView,
+             .m_graphicsPipelineTable = &*boundPipelineTable});
     };
 
     SECTION("pipeline attachment format not matching the scope's template") {
@@ -685,7 +685,7 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
         const auto recordingResult =
             recordBindAgainstScope(makeGraphicsPipelineTableBytes(/*colorFormatValue=*/2u));
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::AttachmentFormatMismatch);
     }
 
@@ -694,7 +694,7 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
         const auto recordingResult = recordBindAgainstScope(
             makeGraphicsPipelineTableBytes(1u, /*colorAttachmentCount=*/2u));
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::AttachmentFormatMismatch);
     }
 
@@ -703,7 +703,7 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
         const auto recordingResult = recordBindAgainstScope(
             makeGraphicsPipelineTableBytes(1u, 1u, /*depthFormatValue=*/5u));
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::AttachmentFormatMismatch);
     }
 
@@ -716,12 +716,12 @@ TEST_CASE("Graphics recording rejects invalid streams with the precise failure",
         REQUIRE(streamView.has_value());
         const auto recordingResult = CommandBufferRecorder::record(
             harness->allocateCommandBuffer(), *streamView,
-            {.bufferTable = &*bufferTable,
-             .imageTable = sharedImageTable.get(),
-             .imageViewTable = &*imageViewTable,
-             .renderingTemplateTableView = &*renderingTemplateTableView});
+            {.m_bufferTable = &*bufferTable,
+             .m_imageTable = sharedImageTable.get(),
+             .m_imageViewTable = &*imageViewTable,
+             .m_renderingTemplateTableView = &*renderingTemplateTableView});
         REQUIRE_FALSE(recordingResult.has_value());
-        REQUIRE(recordingResult.error().error
+        REQUIRE(recordingResult.error().m_error
                 == CommandBufferRecordingError::MissingGraphicsPipelineTable);
     }
 }

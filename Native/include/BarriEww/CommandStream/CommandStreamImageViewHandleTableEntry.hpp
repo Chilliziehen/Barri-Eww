@@ -17,23 +17,23 @@ struct CommandStreamImageViewHandleTableEntry {
     /** Count sentinel meaning "all remaining mip levels/array layers from the base"
      *  (mirrors Vulkan's VK_REMAINING_*); a view must resolve mip counts explicitly, so
      *  the validator rejects this value for mipLevelCount. */
-    static constexpr std::uint32_t s_remainingCount = 0xFFFFFFFFu;
+    static constexpr std::uint32_t m_remainingCount = 0xFFFFFFFFu;
 
-    std::uint32_t imageSlot;
-    std::uint32_t imageViewKindValue;
-    std::uint32_t formatValue;
-    std::uint32_t aspectMaskValue;
-    std::uint32_t baseMipLevel;
-    std::uint32_t mipLevelCount;
-    std::uint32_t baseArrayLayer;
-    std::uint32_t arrayLayerCount;
+    std::uint32_t m_imageSlot;
+    std::uint32_t m_imageViewKindValue;
+    std::uint32_t m_formatValue;
+    std::uint32_t m_aspectMaskValue;
+    std::uint32_t m_baseMipLevel;
+    std::uint32_t m_mipLevelCount;
+    std::uint32_t m_baseArrayLayer;
+    std::uint32_t m_arrayLayerCount;
 };
 
 static_assert(sizeof(CommandStreamImageViewHandleTableEntry) == 32u,
               "ImageViewHandleTable entries must be exactly 32 bytes (schema v0.1)");
-static_assert(offsetof(CommandStreamImageViewHandleTableEntry, imageViewKindValue) == 4u);
-static_assert(offsetof(CommandStreamImageViewHandleTableEntry, aspectMaskValue) == 12u);
-static_assert(offsetof(CommandStreamImageViewHandleTableEntry, mipLevelCount) == 20u);
-static_assert(offsetof(CommandStreamImageViewHandleTableEntry, arrayLayerCount) == 28u);
+static_assert(offsetof(CommandStreamImageViewHandleTableEntry, m_imageViewKindValue) == 4u);
+static_assert(offsetof(CommandStreamImageViewHandleTableEntry, m_aspectMaskValue) == 12u);
+static_assert(offsetof(CommandStreamImageViewHandleTableEntry, m_mipLevelCount) == 20u);
+static_assert(offsetof(CommandStreamImageViewHandleTableEntry, m_arrayLayerCount) == 28u);
 
 } // namespace BarriEww

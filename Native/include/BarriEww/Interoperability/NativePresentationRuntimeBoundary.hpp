@@ -47,18 +47,18 @@ enum class NativePresentationFrameStatus : std::uint32_t {
  *          none of the borrowed bootstrap objects.
  */
 struct NativePresentationRuntimeCreateInfoVersion1 {
-    std::uint64_t instanceHandle;
-    std::uint64_t physicalDeviceHandle;
-    std::uint64_t logicalDeviceHandle;
-    std::uint64_t surfaceHandle;
-    std::uint64_t graphicsQueueHandle;
-    std::uint64_t presentQueueHandle;
-    std::uint32_t graphicsQueueFamilyIndex;
-    std::uint32_t presentQueueFamilyIndex;
-    std::uint32_t framebufferWidth;
-    std::uint32_t framebufferHeight;
-    std::uint32_t framesInFlightCount;
-    std::uint32_t reservedFlags;
+    std::uint64_t m_instanceHandle;
+    std::uint64_t m_physicalDeviceHandle;
+    std::uint64_t m_logicalDeviceHandle;
+    std::uint64_t m_surfaceHandle;
+    std::uint64_t m_graphicsQueueHandle;
+    std::uint64_t m_presentQueueHandle;
+    std::uint32_t m_graphicsQueueFamilyIndex;
+    std::uint32_t m_presentQueueFamilyIndex;
+    std::uint32_t m_framebufferWidth;
+    std::uint32_t m_framebufferHeight;
+    std::uint32_t m_framesInFlightCount;
+    std::uint32_t m_reservedFlags;
 };
 
 /**
@@ -68,19 +68,19 @@ struct NativePresentationRuntimeCreateInfoVersion1 {
  *          exactly once before destroying any borrowed Vulkan bootstrap object.
  */
 struct NativePresentationRuntimeCreateResultVersion1 {
-    std::uint64_t runtimeAddress;
-    std::int32_t vulkanResult;
-    std::uint32_t selectedFormatValue;
-    std::uint32_t selectedPresentModeValue;
-    std::uint32_t selectedSharingModeValue;
-    std::uint32_t swapchainImageCount;
-    std::uint32_t reserved;
+    std::uint64_t m_runtimeAddress;
+    std::int32_t m_vulkanResult;
+    std::uint32_t m_selectedFormatValue;
+    std::uint32_t m_selectedPresentModeValue;
+    std::uint32_t m_selectedSharingModeValue;
+    std::uint32_t m_swapchainImageCount;
+    std::uint32_t m_reserved;
 };
 
 static_assert(sizeof(NativePresentationRuntimeCreateInfoVersion1) == 72u);
-static_assert(offsetof(NativePresentationRuntimeCreateInfoVersion1, surfaceHandle) == 24u);
+static_assert(offsetof(NativePresentationRuntimeCreateInfoVersion1, m_surfaceHandle) == 24u);
 static_assert(offsetof(NativePresentationRuntimeCreateInfoVersion1,
-                       graphicsQueueFamilyIndex) == 48u);
+                       m_graphicsQueueFamilyIndex) == 48u);
 static_assert(std::is_standard_layout_v<NativePresentationRuntimeCreateInfoVersion1>);
 static_assert(std::is_trivially_copyable_v<NativePresentationRuntimeCreateInfoVersion1>);
 static_assert(sizeof(NativePresentationRuntimeCreateResultVersion1) == 32u);
@@ -92,28 +92,28 @@ static_assert(std::is_standard_layout_v<NativePresentationRuntimeCreateResultVer
  *        only when timestamp metrics are compiled in; validFlags reports which are valid.
  */
 struct NativePresentationFrameMetricsVersion1 {
-    std::uint64_t frameSequence;
-    std::uint64_t swapchainGeneration;
-    std::uint32_t frameSlotIndex;
-    std::uint32_t imageIndex;
-    std::uint32_t validFlags;
-    std::int32_t presentResultValue;
-    std::uint64_t fenceWaitNanoseconds;
-    std::uint64_t acquireNanoseconds;
-    std::uint64_t nativeSubmitCallNanoseconds;
-    std::uint64_t presentCallNanoseconds;
-    std::uint64_t totalCpuFrameNanoseconds;
-    std::uint64_t computeGpuNanoseconds;
-    std::uint64_t graphicsGpuNanoseconds;
-    std::uint64_t finalTransferGpuNanoseconds;
-    std::uint64_t totalSubmittedGpuNanoseconds;
-    std::uint32_t presentModeValue;
-    std::uint32_t sharingModeValue;
+    std::uint64_t m_frameSequence;
+    std::uint64_t m_swapchainGeneration;
+    std::uint32_t m_frameSlotIndex;
+    std::uint32_t m_imageIndex;
+    std::uint32_t m_validFlags;
+    std::int32_t m_presentResultValue;
+    std::uint64_t m_fenceWaitNanoseconds;
+    std::uint64_t m_acquireNanoseconds;
+    std::uint64_t m_nativeSubmitCallNanoseconds;
+    std::uint64_t m_presentCallNanoseconds;
+    std::uint64_t m_totalCpuFrameNanoseconds;
+    std::uint64_t m_computeGpuNanoseconds;
+    std::uint64_t m_graphicsGpuNanoseconds;
+    std::uint64_t m_finalTransferGpuNanoseconds;
+    std::uint64_t m_totalSubmittedGpuNanoseconds;
+    std::uint32_t m_presentModeValue;
+    std::uint32_t m_sharingModeValue;
 };
 
 static_assert(sizeof(NativePresentationFrameMetricsVersion1) == 112u);
-static_assert(offsetof(NativePresentationFrameMetricsVersion1, fenceWaitNanoseconds) == 32u);
-static_assert(offsetof(NativePresentationFrameMetricsVersion1, presentModeValue) == 104u);
+static_assert(offsetof(NativePresentationFrameMetricsVersion1, m_fenceWaitNanoseconds) == 32u);
+static_assert(offsetof(NativePresentationFrameMetricsVersion1, m_presentModeValue) == 104u);
 static_assert(std::is_standard_layout_v<NativePresentationFrameMetricsVersion1>);
 static_assert(std::is_trivially_copyable_v<NativePresentationFrameMetricsVersion1>);
 
@@ -123,14 +123,14 @@ static_assert(std::is_trivially_copyable_v<NativePresentationFrameMetricsVersion
  *        out-parameter for the prior frame that reused this slot.
  */
 struct NativePresentationBeginFrameResultVersion1 {
-    std::uint32_t frameStatusValue;
-    std::uint32_t frameSlotIndex;
-    std::uint32_t imageIndex;
-    std::uint32_t priorMetricsValid;
-    std::uint64_t frameSequence;
-    std::uint64_t swapchainGeneration;
-    std::int32_t vulkanResult;
-    std::uint32_t reserved;
+    std::uint32_t m_frameStatusValue;
+    std::uint32_t m_frameSlotIndex;
+    std::uint32_t m_imageIndex;
+    std::uint32_t m_priorMetricsValid;
+    std::uint64_t m_frameSequence;
+    std::uint64_t m_swapchainGeneration;
+    std::int32_t m_vulkanResult;
+    std::uint32_t m_reserved;
 };
 
 static_assert(sizeof(NativePresentationBeginFrameResultVersion1) == 40u);
@@ -141,8 +141,8 @@ static_assert(std::is_standard_layout_v<NativePresentationBeginFrameResultVersio
  * @brief Submit-and-present status and raw Vulkan result.
  */
 struct NativePresentationSubmitFrameResultVersion1 {
-    std::uint32_t frameStatusValue;
-    std::int32_t vulkanResult;
+    std::uint32_t m_frameStatusValue;
+    std::int32_t m_vulkanResult;
 };
 
 static_assert(sizeof(NativePresentationSubmitFrameResultVersion1) == 8u);

@@ -58,28 +58,28 @@ CommandStreamValidator::validate(std::span<const std::byte> streamBytes) noexcep
         return fail(StreamTooSmall, 0u);
     }
     if (reinterpret_cast<std::uintptr_t>(streamBytes.data())
-            % CommandStreamHeader::s_commandAlignment != 0u) {
+            % CommandStreamHeader::m_commandAlignment != 0u) {
         return fail(MisalignedStreamBase, 0u);
     }
 
     CommandStreamHeader header{};
     std::memcpy(&header, streamBytes.data(), headerByteSize);
 
-    if (std::memcmp(header.magicBytes, CommandStreamHeader::s_expectedMagicBytes,
-                    sizeof header.magicBytes) != 0) {
+    if (std::memcmp(header.m_magicBytes, CommandStreamHeader::m_expectedMagicBytes,
+                    sizeof header.m_magicBytes) != 0) {
         return fail(InvalidMagic, 0u);
     }
-    if (header.versionMajor != CommandStreamHeader::s_currentVersionMajor
-        || header.versionMinor > CommandStreamHeader::s_currentVersionMinor) {
+    if (header.m_versionMajor != CommandStreamHeader::m_currentVersionMajor
+        || header.m_versionMinor > CommandStreamHeader::m_currentVersionMinor) {
         return fail(UnsupportedVersion, 4u);
     }
-    if (header.totalByteSize != streamBytes.size()) {
+    if (header.m_totalByteSize != streamBytes.size()) {
         return fail(StreamSizeMismatch, 16u);
     }
 
     std::uint64_t walkOffset = headerByteSize;
-    for (std::uint32_t commandIndex = 0; commandIndex < header.commandCount; ++commandIndex) {
-        if (walkOffset + commandHeaderByteSize > header.totalByteSize) {
+    for (std::uint32_t commandIndex = 0; commandIndex < header.m_commandCount; ++commandIndex) {
+        if (walkOffset + commandHeaderByteSize > header.m_totalByteSize) {
             return fail(TruncatedCommand, walkOffset);
         }
 
@@ -91,7 +91,7 @@ CommandStreamValidator::validate(std::span<const std::byte> streamBytes) noexcep
         std::memcpy(&commandByteSize, streamBytes.data() + walkOffset + 4u, sizeof commandByteSize);
 
         if (commandByteSize < commandHeaderByteSize
-            || commandByteSize % CommandStreamHeader::s_commandAlignment != 0u) {
+            || commandByteSize % CommandStreamHeader::m_commandAlignment != 0u) {
             return fail(MisalignedCommandSize, walkOffset);
         }
         if (reservedFlags != 0u) {
@@ -100,14 +100,14 @@ CommandStreamValidator::validate(std::span<const std::byte> streamBytes) noexcep
         if (!isAssignedCommandStreamOpcode(rawOpcodeValue)) {
             return fail(UnknownOpcode, walkOffset);
         }
-        if (walkOffset + commandByteSize > header.totalByteSize) {
+        if (walkOffset + commandByteSize > header.m_totalByteSize) {
             return fail(TruncatedCommand, walkOffset);
         }
 
         walkOffset += commandByteSize;
     }
 
-    if (walkOffset != header.totalByteSize) {
+    if (walkOffset != header.m_totalByteSize) {
         return fail(CommandChainMismatch, walkOffset);
     }
 

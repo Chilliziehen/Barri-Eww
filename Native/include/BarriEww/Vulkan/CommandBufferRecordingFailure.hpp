@@ -14,9 +14,9 @@ namespace BarriEww {
  *        involved (0 otherwise).
  */
 struct CommandBufferRecordingFailure {
-    CommandBufferRecordingError error;
-    std::uint32_t commandIndex;
-    std::int32_t resultValue;
+    CommandBufferRecordingError m_error;
+    std::uint32_t m_commandIndex;
+    std::int32_t m_resultValue;
 };
 
 } // namespace BarriEww

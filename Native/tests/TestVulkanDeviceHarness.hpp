@@ -61,13 +61,13 @@ public:
     /** Borrowed-handle create info for constructing a VulkanContext (see class notes). */
     [[nodiscard]] VulkanContextCreateInfo makeContextCreateInfo() const {
         VulkanContextCreateInfo contextCreateInfo{};
-        contextCreateInfo.instance = m_instance;
-        contextCreateInfo.physicalDevice = m_physicalDevice;
-        contextCreateInfo.logicalDevice = m_logicalDevice;
-        contextCreateInfo.queueFamilyIndices.graphicsFamily = m_queueFamilyIndex;
-        contextCreateInfo.queueFamilyIndices.presentFamily = m_queueFamilyIndex;
-        contextCreateInfo.graphicsQueue = m_queue;
-        contextCreateInfo.presentQueue = m_queue;
+        contextCreateInfo.m_instance = m_instance;
+        contextCreateInfo.m_physicalDevice = m_physicalDevice;
+        contextCreateInfo.m_logicalDevice = m_logicalDevice;
+        contextCreateInfo.m_queueFamilyIndices.m_graphicsFamily = m_queueFamilyIndex;
+        contextCreateInfo.m_queueFamilyIndices.m_presentFamily = m_queueFamilyIndex;
+        contextCreateInfo.m_graphicsQueue = m_queue;
+        contextCreateInfo.m_presentQueue = m_queue;
         return contextCreateInfo;
     }
 

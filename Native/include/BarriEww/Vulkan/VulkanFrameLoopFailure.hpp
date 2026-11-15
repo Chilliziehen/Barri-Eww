@@ -13,9 +13,9 @@ namespace BarriEww {
  *        was involved (0 otherwise).
  */
 struct VulkanFrameLoopFailure {
-    VulkanFrameLoopError error;
-    std::uint32_t frameSlot;
-    std::int32_t resultValue;
+    VulkanFrameLoopError m_error;
+    std::uint32_t m_frameSlot;
+    std::int32_t m_resultValue;
 };
 
 } // namespace BarriEww

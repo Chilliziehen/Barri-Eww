@@ -14,8 +14,8 @@ namespace BarriEww {
  *        record offset for record-level failures).
  */
 struct CommandStreamBarrierBatchTableValidationFailure {
-    CommandStreamBarrierBatchTableValidationError error;
-    std::uint64_t byteOffset;
+    CommandStreamBarrierBatchTableValidationError m_error;
+    std::uint64_t m_byteOffset;
 };
 
 } // namespace BarriEww
