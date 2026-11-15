@@ -34,9 +34,9 @@ enum class CommandStreamRenderingTemplateTableValidationError : std::uint32_t {
     /** An attachment record carries an unassigned image layout value. */
     UnknownAttachmentLayout = 11,
     /** An attachment record carries an unassigned load operation. */
-    UnknownAttachmentLoadOp = 12,
+    UnknownAttachmentLoadOperation = 12,
     /** An attachment record carries an unassigned store operation. */
-    UnknownAttachmentStoreOp = 13,
+    UnknownAttachmentStoreOperation = 13,
 };
 
 } // namespace BarriEww

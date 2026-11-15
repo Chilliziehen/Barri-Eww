@@ -28,8 +28,8 @@ class CommandStreamRenderingTemplateTableWriterTests {
         tableWriter.addTemplate(
                 List.of(new CommandStreamRenderingTemplateTableWriter.AttachmentDescription(
                         0, CommandStreamImageLayout.COLOR_ATTACHMENT,
-                        CommandStreamAttachmentLoadOp.CLEAR,
-                        CommandStreamAttachmentStoreOp.STORE, 0.2f, 0.4f, 0.6f, 1.0f)),
+                        CommandStreamAttachmentLoadOperation.CLEAR,
+                        CommandStreamAttachmentStoreOperation.STORE, 0.2f, 0.4f, 0.6f, 1.0f)),
                 Optional.empty(), 0, 0, 8, 8, 1, 0);
         assertEquals(80, tableWriter.requiredByteSize());
         MemorySegment tableSegment = testArena.allocate(80, 8);
@@ -55,12 +55,12 @@ class CommandStreamRenderingTemplateTableWriterTests {
         int templateSlot = tableWriter.addTemplate(
                 List.of(new CommandStreamRenderingTemplateTableWriter.AttachmentDescription(
                         0, CommandStreamImageLayout.COLOR_ATTACHMENT,
-                        CommandStreamAttachmentLoadOp.CLEAR,
-                        CommandStreamAttachmentStoreOp.STORE, 0f, 0f, 0f, 1f)),
+                        CommandStreamAttachmentLoadOperation.CLEAR,
+                        CommandStreamAttachmentStoreOperation.STORE, 0f, 0f, 0f, 1f)),
                 Optional.of(new CommandStreamRenderingTemplateTableWriter.AttachmentDescription(
                         1, CommandStreamImageLayout.DEPTH_STENCIL_ATTACHMENT,
-                        CommandStreamAttachmentLoadOp.CLEAR,
-                        CommandStreamAttachmentStoreOp.DONT_CARE, 1f, 0f, 0f, 0f)),
+                        CommandStreamAttachmentLoadOperation.CLEAR,
+                        CommandStreamAttachmentStoreOperation.DONT_CARE, 1f, 0f, 0f, 0f)),
                 0, 0, 16, 16, 1, 0);
         assertEquals(0, templateSlot);
         // Header 8 + directory 40 + two attachment records 64 = 112.
@@ -79,15 +79,15 @@ class CommandStreamRenderingTemplateTableWriterTests {
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addTemplate(
                 List.of(new CommandStreamRenderingTemplateTableWriter.AttachmentDescription(
                         0, CommandStreamImageLayout.COLOR_ATTACHMENT,
-                        CommandStreamAttachmentLoadOp.CLEAR,
-                        CommandStreamAttachmentStoreOp.STORE, 0f, 0f, 0f, 1f)),
+                        CommandStreamAttachmentLoadOperation.CLEAR,
+                        CommandStreamAttachmentStoreOperation.STORE, 0f, 0f, 0f, 1f)),
                 Optional.empty(), 0, 0, 0, 8, 1, 0));
         // Zero layer count.
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addTemplate(
                 List.of(new CommandStreamRenderingTemplateTableWriter.AttachmentDescription(
                         0, CommandStreamImageLayout.COLOR_ATTACHMENT,
-                        CommandStreamAttachmentLoadOp.CLEAR,
-                        CommandStreamAttachmentStoreOp.STORE, 0f, 0f, 0f, 1f)),
+                        CommandStreamAttachmentLoadOperation.CLEAR,
+                        CommandStreamAttachmentStoreOperation.STORE, 0f, 0f, 0f, 1f)),
                 Optional.empty(), 0, 0, 8, 8, 0, 0));
     }
 }

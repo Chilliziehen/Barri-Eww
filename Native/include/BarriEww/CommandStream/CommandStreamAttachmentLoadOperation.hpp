@@ -12,7 +12,7 @@ namespace BarriEww {
  *        VkAttachmentLoadOp). Clear uses the record's clear value; DontCare discards
  *        prior contents.
  */
-enum class CommandStreamAttachmentLoadOp : std::uint32_t {
+enum class CommandStreamAttachmentLoadOperation : std::uint32_t {
     Load = 0,
     Clear = 1,
     DontCare = 2,
@@ -21,12 +21,12 @@ enum class CommandStreamAttachmentLoadOp : std::uint32_t {
 /**
  * @note ThreadSafety: Thread-safe (pure constant expression).
  * @brief Whether the raw value names an assigned load operation.
- * @param rawLoadOpValue The raw load operation value read from an attachment record.
+ * @param rawLoadOperationValue The raw load operation value read from an attachment record.
  * @return bool True when the value is assigned in the v0.1 schema.
  */
 [[nodiscard]] constexpr bool
-isAssignedCommandStreamAttachmentLoadOp(std::uint32_t rawLoadOpValue) noexcept {
-    return rawLoadOpValue <= 2u;
+isAssignedCommandStreamAttachmentLoadOperation(std::uint32_t rawLoadOperationValue) noexcept {
+    return rawLoadOperationValue <= 2u;
 }
 
 } // namespace BarriEww

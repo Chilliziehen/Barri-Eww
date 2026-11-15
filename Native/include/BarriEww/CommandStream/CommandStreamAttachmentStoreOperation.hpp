@@ -12,7 +12,7 @@ namespace BarriEww {
  *        VkAttachmentStoreOp). Store keeps the rendered contents; DontCare may discard
  *        them.
  */
-enum class CommandStreamAttachmentStoreOp : std::uint32_t {
+enum class CommandStreamAttachmentStoreOperation : std::uint32_t {
     Store = 0,
     DontCare = 1,
 };
@@ -20,12 +20,12 @@ enum class CommandStreamAttachmentStoreOp : std::uint32_t {
 /**
  * @note ThreadSafety: Thread-safe (pure constant expression).
  * @brief Whether the raw value names an assigned store operation.
- * @param rawStoreOpValue The raw store operation value read from an attachment record.
+ * @param rawStoreOperationValue The raw store operation value read from an attachment record.
  * @return bool True when the value is assigned in the v0.1 schema.
  */
 [[nodiscard]] constexpr bool
-isAssignedCommandStreamAttachmentStoreOp(std::uint32_t rawStoreOpValue) noexcept {
-    return rawStoreOpValue <= 1u;
+isAssignedCommandStreamAttachmentStoreOperation(std::uint32_t rawStoreOperationValue) noexcept {
+    return rawStoreOperationValue <= 1u;
 }
 
 } // namespace BarriEww

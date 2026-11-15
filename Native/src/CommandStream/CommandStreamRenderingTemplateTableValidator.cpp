@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <cstring>
 
-#include "BarriEww/CommandStream/CommandStreamAttachmentLoadOp.hpp"
-#include "BarriEww/CommandStream/CommandStreamAttachmentStoreOp.hpp"
+#include "BarriEww/CommandStream/CommandStreamAttachmentLoadOperation.hpp"
+#include "BarriEww/CommandStream/CommandStreamAttachmentStoreOperation.hpp"
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageLayout.hpp"
 
@@ -38,8 +38,8 @@ namespace BarriEww {
  *       if region outside [directoryEndOffset, length]    -> AttachmentRegionOutOfBounds
  *       for each attachment record:
  *         if image layout unassigned                      -> UnknownAttachmentLayout
- *         if load op unassigned                           -> UnknownAttachmentLoadOp
- *         if store op unassigned                          -> UnknownAttachmentStoreOp
+ *         if load op unassigned                           -> UnknownAttachmentLoadOperation
+ *         if store op unassigned                          -> UnknownAttachmentStoreOperation
  *     return view(tableBytes, templateCount)
  */
 std::expected<CommandStreamRenderingTemplateTableView,
@@ -127,11 +127,11 @@ CommandStreamRenderingTemplateTableValidator::validate(
             if (!isAssignedCommandStreamImageLayout(attachment.imageLayoutValue)) {
                 return fail(UnknownAttachmentLayout, attachmentOffset);
             }
-            if (!isAssignedCommandStreamAttachmentLoadOp(attachment.loadOpValue)) {
-                return fail(UnknownAttachmentLoadOp, attachmentOffset);
+            if (!isAssignedCommandStreamAttachmentLoadOperation(attachment.loadOpValue)) {
+                return fail(UnknownAttachmentLoadOperation, attachmentOffset);
             }
-            if (!isAssignedCommandStreamAttachmentStoreOp(attachment.storeOpValue)) {
-                return fail(UnknownAttachmentStoreOp, attachmentOffset);
+            if (!isAssignedCommandStreamAttachmentStoreOperation(attachment.storeOpValue)) {
+                return fail(UnknownAttachmentStoreOperation, attachmentOffset);
             }
         }
     }

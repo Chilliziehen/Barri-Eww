@@ -191,7 +191,7 @@ TEST_CASE("Rendering template table validator rejects malformed tables with the 
             CommandStreamRenderingTemplateTableValidator::validate(tableBytes);
         REQUIRE_FALSE(validationResult.has_value());
         REQUIRE(validationResult.error().error
-                == CommandStreamRenderingTemplateTableValidationError::UnknownAttachmentLoadOp);
+                == CommandStreamRenderingTemplateTableValidationError::UnknownAttachmentLoadOperation);
     }
 
     SECTION("unassigned attachment layout") {

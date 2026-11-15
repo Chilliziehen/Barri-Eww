@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <utility>
 
-#include "BarriEww/CommandStream/CommandStreamAttachmentLoadOp.hpp"
-#include "BarriEww/CommandStream/CommandStreamAttachmentStoreOp.hpp"
+#include "BarriEww/CommandStream/CommandStreamAttachmentLoadOperation.hpp"
+#include "BarriEww/CommandStream/CommandStreamAttachmentStoreOperation.hpp"
 #include "BarriEww/CommandStream/CommandStreamCompareOperation.hpp"
 #include "BarriEww/CommandStream/CommandStreamCullMode.hpp"
 #include "BarriEww/CommandStream/CommandStreamFrontFace.hpp"
@@ -82,24 +82,24 @@ TEST_CASE("Vulkan aspect mapping preserves every assigned bit",
 TEST_CASE("Vulkan pipeline-state mappings cover every catalog value",
           "[vulkan][formatMapping]") {
     const std::array loadOperationExpectations{
-        std::pair{CommandStreamAttachmentLoadOp::Load, VK_ATTACHMENT_LOAD_OP_LOAD},
-        std::pair{CommandStreamAttachmentLoadOp::Clear, VK_ATTACHMENT_LOAD_OP_CLEAR},
-        std::pair{CommandStreamAttachmentLoadOp::DontCare,
+        std::pair{CommandStreamAttachmentLoadOperation::Load, VK_ATTACHMENT_LOAD_OP_LOAD},
+        std::pair{CommandStreamAttachmentLoadOperation::Clear, VK_ATTACHMENT_LOAD_OP_CLEAR},
+        std::pair{CommandStreamAttachmentLoadOperation::DontCare,
                   VK_ATTACHMENT_LOAD_OP_DONT_CARE},
     };
     for (const auto& [loadOperation, vulkanOperation] : loadOperationExpectations) {
-        REQUIRE(mapCommandStreamAttachmentLoadOp(loadOperation) == vulkanOperation);
+        REQUIRE(mapCommandStreamAttachmentLoadOperation(loadOperation) == vulkanOperation);
     }
-    REQUIRE(mapCommandStreamAttachmentLoadOp(
-                static_cast<CommandStreamAttachmentLoadOp>(UINT32_MAX))
+    REQUIRE(mapCommandStreamAttachmentLoadOperation(
+                static_cast<CommandStreamAttachmentLoadOperation>(UINT32_MAX))
             == VK_ATTACHMENT_LOAD_OP_DONT_CARE);
 
-    REQUIRE(mapCommandStreamAttachmentStoreOp(CommandStreamAttachmentStoreOp::Store)
+    REQUIRE(mapCommandStreamAttachmentStoreOperation(CommandStreamAttachmentStoreOperation::Store)
             == VK_ATTACHMENT_STORE_OP_STORE);
-    REQUIRE(mapCommandStreamAttachmentStoreOp(CommandStreamAttachmentStoreOp::DontCare)
+    REQUIRE(mapCommandStreamAttachmentStoreOperation(CommandStreamAttachmentStoreOperation::DontCare)
             == VK_ATTACHMENT_STORE_OP_DONT_CARE);
-    REQUIRE(mapCommandStreamAttachmentStoreOp(
-                static_cast<CommandStreamAttachmentStoreOp>(UINT32_MAX))
+    REQUIRE(mapCommandStreamAttachmentStoreOperation(
+                static_cast<CommandStreamAttachmentStoreOperation>(UINT32_MAX))
             == VK_ATTACHMENT_STORE_OP_DONT_CARE);
 
     const std::array topologyExpectations{

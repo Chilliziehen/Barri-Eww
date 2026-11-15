@@ -3,17 +3,17 @@ package BarriEww.Core.CommandStream;
 /**
  * @note ThreadSafety: Enum constants are immutable; fully thread-safe.
  * Backend-neutral attachment store operations of the RenderingTemplateTable schema
- * (v0.1), mirroring the C++ side (CommandStreamAttachmentStoreOp.hpp). The native
+ * (v0.1), mirroring the C++ side (CommandStreamAttachmentStoreOperation.hpp). The native
  * recorder maps them onto the concrete API's store operation.
  */
-public enum CommandStreamAttachmentStoreOp {
+public enum CommandStreamAttachmentStoreOperation {
     STORE(0),
     DONT_CARE(1);
 
     private final int m_rawStoreOpValue;
 
-    CommandStreamAttachmentStoreOp(int rawStoreOpValue) {
-        this.m_rawStoreOpValue = rawStoreOpValue;
+    CommandStreamAttachmentStoreOperation(int rawStoreOperationValue) {
+        this.m_rawStoreOpValue = rawStoreOperationValue;
     }
 
     /**
@@ -22,7 +22,7 @@ public enum CommandStreamAttachmentStoreOp {
      *
      * @return int The store operation value
      */
-    public int rawStoreOpValue() {
+    public int rawStoreOperationValue() {
         return m_rawStoreOpValue;
     }
 }

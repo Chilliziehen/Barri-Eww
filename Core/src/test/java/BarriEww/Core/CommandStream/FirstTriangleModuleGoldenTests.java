@@ -121,8 +121,8 @@ class FirstTriangleModuleGoldenTests {
         renderingTemplateTableWriter.addTemplate(
                 List.of(new CommandStreamRenderingTemplateTableWriter.AttachmentDescription(
                         0, CommandStreamImageLayout.COLOR_ATTACHMENT,
-                        CommandStreamAttachmentLoadOp.CLEAR,
-                        CommandStreamAttachmentStoreOp.STORE, 0.0f, 0.0f, 0.0f, 1.0f)),
+                        CommandStreamAttachmentLoadOperation.CLEAR,
+                        CommandStreamAttachmentStoreOperation.STORE, 0.0f, 0.0f, 0.0f, 1.0f)),
                 Optional.empty(), 0, 0, 8, 8, 1, 0);
 
         CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(s_goldenGraphHash);

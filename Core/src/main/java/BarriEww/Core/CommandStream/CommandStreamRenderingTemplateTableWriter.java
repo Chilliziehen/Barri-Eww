@@ -41,14 +41,14 @@ public final class CommandStreamRenderingTemplateTableWriter {
     public static final class AttachmentDescription {
         private final int m_image_view_slot;
         private final CommandStreamImageLayout m_image_layout;
-        private final CommandStreamAttachmentLoadOp m_load_op;
-        private final CommandStreamAttachmentStoreOp m_store_op;
+        private final CommandStreamAttachmentLoadOperation m_load_op;
+        private final CommandStreamAttachmentStoreOperation m_store_op;
         private final float m_clear_red;
         private final float m_clear_green;
         private final float m_clear_blue;
         private final float m_clear_alpha;
 
-        public AttachmentDescription(int imageViewSlot, CommandStreamImageLayout imageLayout, CommandStreamAttachmentLoadOp loadOp, CommandStreamAttachmentStoreOp storeOp, float clearRed, float clearGreen, float clearBlue, float clearAlpha) {
+        public AttachmentDescription(int imageViewSlot, CommandStreamImageLayout imageLayout, CommandStreamAttachmentLoadOperation loadOp, CommandStreamAttachmentStoreOperation storeOp, float clearRed, float clearGreen, float clearBlue, float clearAlpha) {
             m_image_view_slot = imageViewSlot;
             m_image_layout = imageLayout;
             m_load_op = loadOp;
@@ -67,11 +67,11 @@ public final class CommandStreamRenderingTemplateTableWriter {
             return m_image_layout;
         }
 
-        public CommandStreamAttachmentLoadOp loadOp() {
+        public CommandStreamAttachmentLoadOperation loadOperation() {
             return m_load_op;
         }
 
-        public CommandStreamAttachmentStoreOp storeOp() {
+        public CommandStreamAttachmentStoreOperation storeOperation() {
             return m_store_op;
         }
 
@@ -322,9 +322,9 @@ public final class CommandStreamRenderingTemplateTableWriter {
         targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 4,
                 attachment.imageLayout().rawImageLayoutValue());
         targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 8,
-                attachment.loadOp().rawLoadOpValue());
+                attachment.loadOperation().rawLoadOperationValue());
         targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 12,
-                attachment.storeOp().rawStoreOpValue());
+                attachment.storeOperation().rawStoreOperationValue());
         targetSegment.set(s_unalignedLittleEndianFloatLayout, recordOffset + 16,
                 attachment.clearRed());
         targetSegment.set(s_unalignedLittleEndianFloatLayout, recordOffset + 20,

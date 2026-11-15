@@ -785,10 +785,10 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
                     outInfo.imageView = imageViewTable->imageView(outRecord.imageViewSlot);
                     outInfo.imageLayout = mapCommandStreamImageLayout(
                         static_cast<CommandStreamImageLayout>(outRecord.imageLayoutValue));
-                    outInfo.loadOp = mapCommandStreamAttachmentLoadOp(
-                        static_cast<CommandStreamAttachmentLoadOp>(outRecord.loadOpValue));
-                    outInfo.storeOp = mapCommandStreamAttachmentStoreOp(
-                        static_cast<CommandStreamAttachmentStoreOp>(outRecord.storeOpValue));
+                    outInfo.loadOp = mapCommandStreamAttachmentLoadOperation(
+                        static_cast<CommandStreamAttachmentLoadOperation>(outRecord.loadOpValue));
+                    outInfo.storeOp = mapCommandStreamAttachmentStoreOperation(
+                        static_cast<CommandStreamAttachmentStoreOperation>(outRecord.storeOpValue));
                     return std::nullopt;
                 };
 

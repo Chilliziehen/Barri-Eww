@@ -4,8 +4,8 @@
 
 #include <vulkan/vulkan.h>
 
-#include "BarriEww/CommandStream/CommandStreamAttachmentLoadOp.hpp"
-#include "BarriEww/CommandStream/CommandStreamAttachmentStoreOp.hpp"
+#include "BarriEww/CommandStream/CommandStreamAttachmentLoadOperation.hpp"
+#include "BarriEww/CommandStream/CommandStreamAttachmentStoreOperation.hpp"
 #include "BarriEww/CommandStream/CommandStreamCompareOperation.hpp"
 #include "BarriEww/CommandStream/CommandStreamCullMode.hpp"
 #include "BarriEww/CommandStream/CommandStreamFrontFace.hpp"
@@ -91,11 +91,11 @@ mapCommandStreamImageAspectMask(std::uint32_t neutralAspectMask) noexcept {
  * @return VkAttachmentLoadOp The concrete Vulkan load operation.
  */
 [[nodiscard]] constexpr VkAttachmentLoadOp
-mapCommandStreamAttachmentLoadOp(CommandStreamAttachmentLoadOp loadOp) noexcept {
+mapCommandStreamAttachmentLoadOperation(CommandStreamAttachmentLoadOperation loadOp) noexcept {
     switch (loadOp) {
-        case CommandStreamAttachmentLoadOp::Load: return VK_ATTACHMENT_LOAD_OP_LOAD;
-        case CommandStreamAttachmentLoadOp::Clear: return VK_ATTACHMENT_LOAD_OP_CLEAR;
-        case CommandStreamAttachmentLoadOp::DontCare: return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        case CommandStreamAttachmentLoadOperation::Load: return VK_ATTACHMENT_LOAD_OP_LOAD;
+        case CommandStreamAttachmentLoadOperation::Clear: return VK_ATTACHMENT_LOAD_OP_CLEAR;
+        case CommandStreamAttachmentLoadOperation::DontCare: return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     }
     return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 }
@@ -107,10 +107,10 @@ mapCommandStreamAttachmentLoadOp(CommandStreamAttachmentLoadOp loadOp) noexcept 
  * @return VkAttachmentStoreOp The concrete Vulkan store operation.
  */
 [[nodiscard]] constexpr VkAttachmentStoreOp
-mapCommandStreamAttachmentStoreOp(CommandStreamAttachmentStoreOp storeOp) noexcept {
+mapCommandStreamAttachmentStoreOperation(CommandStreamAttachmentStoreOperation storeOp) noexcept {
     switch (storeOp) {
-        case CommandStreamAttachmentStoreOp::Store: return VK_ATTACHMENT_STORE_OP_STORE;
-        case CommandStreamAttachmentStoreOp::DontCare: return VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        case CommandStreamAttachmentStoreOperation::Store: return VK_ATTACHMENT_STORE_OP_STORE;
+        case CommandStreamAttachmentStoreOperation::DontCare: return VK_ATTACHMENT_STORE_OP_DONT_CARE;
     }
     return VK_ATTACHMENT_STORE_OP_DONT_CARE;
 }

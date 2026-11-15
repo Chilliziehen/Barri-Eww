@@ -3,18 +3,18 @@ package BarriEww.Core.CommandStream;
 /**
  * @note ThreadSafety: Enum constants are immutable; fully thread-safe.
  * Backend-neutral attachment load operations of the RenderingTemplateTable schema
- * (v0.1), mirroring the C++ side (CommandStreamAttachmentLoadOp.hpp). The native
+ * (v0.1), mirroring the C++ side (CommandStreamAttachmentLoadOperation.hpp). The native
  * recorder maps them onto the concrete API's load operation.
  */
-public enum CommandStreamAttachmentLoadOp {
+public enum CommandStreamAttachmentLoadOperation {
     LOAD(0),
     CLEAR(1),
     DONT_CARE(2);
 
     private final int m_rawLoadOpValue;
 
-    CommandStreamAttachmentLoadOp(int rawLoadOpValue) {
-        this.m_rawLoadOpValue = rawLoadOpValue;
+    CommandStreamAttachmentLoadOperation(int rawLoadOperationValue) {
+        this.m_rawLoadOpValue = rawLoadOperationValue;
     }
 
     /**
@@ -23,7 +23,7 @@ public enum CommandStreamAttachmentLoadOp {
      *
      * @return int The load operation value
      */
-    public int rawLoadOpValue() {
+    public int rawLoadOperationValue() {
         return m_rawLoadOpValue;
     }
 }
