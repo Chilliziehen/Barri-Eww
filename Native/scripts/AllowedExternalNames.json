@@ -1,0 +1,4 @@
+{
+  "comment": "Names fixed by third-party APIs, published C symbols or host injection targets. Declarations from included headers are excluded by the verifier itself; this list covers only project-owned declarations that must keep an external spelling.",
+  "allowedExternalNames": []
+}
