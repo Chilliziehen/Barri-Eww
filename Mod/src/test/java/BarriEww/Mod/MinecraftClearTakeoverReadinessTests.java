@@ -20,9 +20,9 @@ import org.mockito.MockedStatic;
  * Verifies D9 step 1 static host color-texture readiness without Native resources.
  */
 final class MinecraftClearTakeoverReadinessTests {
-    private static final int m_hostTextureWidth = 854;
-    private static final int m_hostTextureHeight = 480;
-    private static final int m_requiredUsage = GpuTexture.USAGE_COPY_SRC
+    private static final int m_host_texture_width = 854;
+    private static final int m_host_texture_height = 480;
+    private static final int m_required_usage = GpuTexture.USAGE_COPY_SRC
         | GpuTexture.USAGE_TEXTURE_BINDING;
 
     /**
@@ -35,7 +35,7 @@ final class MinecraftClearTakeoverReadinessTests {
 
         assertTrue(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
     }
 
     /**
@@ -48,13 +48,13 @@ final class MinecraftClearTakeoverReadinessTests {
         GpuTexture differentTexture = mock(GpuTexture.class);
 
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
-            null, textureState.m_textureView));
+            null, textureState.m_texture_view));
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture, null));
-        when(textureState.m_textureView.texture()).thenReturn(differentTexture);
+        when(textureState.m_texture_view.texture()).thenReturn(differentTexture);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
     }
 
     /**
@@ -68,12 +68,12 @@ final class MinecraftClearTakeoverReadinessTests {
         when(textureState.m_texture.isClosed()).thenReturn(true);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
         when(textureState.m_texture.isClosed()).thenReturn(false);
-        when(textureState.m_textureView.isClosed()).thenReturn(true);
+        when(textureState.m_texture_view.isClosed()).thenReturn(true);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
     }
 
     /**
@@ -87,22 +87,22 @@ final class MinecraftClearTakeoverReadinessTests {
         when(textureState.m_texture.getWidth(0)).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
-        when(textureState.m_texture.getWidth(0)).thenReturn(m_hostTextureWidth);
+            textureState.m_texture_view));
+        when(textureState.m_texture.getWidth(0)).thenReturn(m_host_texture_width);
         when(textureState.m_texture.getHeight(0)).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
-        when(textureState.m_texture.getHeight(0)).thenReturn(m_hostTextureHeight);
-        when(textureState.m_textureView.getWidth(0)).thenReturn(0);
+            textureState.m_texture_view));
+        when(textureState.m_texture.getHeight(0)).thenReturn(m_host_texture_height);
+        when(textureState.m_texture_view.getWidth(0)).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
-        when(textureState.m_textureView.getWidth(0)).thenReturn(m_hostTextureWidth);
-        when(textureState.m_textureView.getHeight(0)).thenReturn(0);
+            textureState.m_texture_view));
+        when(textureState.m_texture_view.getWidth(0)).thenReturn(m_host_texture_width);
+        when(textureState.m_texture_view.getHeight(0)).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
     }
 
     /**
@@ -116,11 +116,11 @@ final class MinecraftClearTakeoverReadinessTests {
         when(textureState.m_texture.getFormat()).thenReturn(null);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
         when(textureState.m_texture.getFormat()).thenReturn(GpuFormat.D32_FLOAT);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
     }
 
     /**
@@ -134,11 +134,11 @@ final class MinecraftClearTakeoverReadinessTests {
         when(textureState.m_texture.usage()).thenReturn(GpuTexture.USAGE_TEXTURE_BINDING);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
         when(textureState.m_texture.usage()).thenReturn(GpuTexture.USAGE_COPY_SRC);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
     }
 
     /**
@@ -152,11 +152,11 @@ final class MinecraftClearTakeoverReadinessTests {
         when(textureState.m_texture.getDepthOrLayers()).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
         when(textureState.m_texture.getDepthOrLayers()).thenReturn(2);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
     }
 
     /**
@@ -170,25 +170,25 @@ final class MinecraftClearTakeoverReadinessTests {
         when(textureState.m_texture.getMipLevels()).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
         when(textureState.m_texture.getMipLevels()).thenReturn(2);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
         when(textureState.m_texture.getMipLevels()).thenReturn(1);
-        when(textureState.m_textureView.baseMipLevel()).thenReturn(1);
+        when(textureState.m_texture_view.baseMipLevel()).thenReturn(1);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
-        when(textureState.m_textureView.baseMipLevel()).thenReturn(0);
-        when(textureState.m_textureView.mipLevels()).thenReturn(0);
+            textureState.m_texture_view));
+        when(textureState.m_texture_view.baseMipLevel()).thenReturn(0);
+        when(textureState.m_texture_view.mipLevels()).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
-        when(textureState.m_textureView.mipLevels()).thenReturn(2);
+            textureState.m_texture_view));
+        when(textureState.m_texture_view.mipLevels()).thenReturn(2);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
-            textureState.m_textureView));
+            textureState.m_texture_view));
     }
 
     /**
@@ -214,7 +214,7 @@ final class MinecraftClearTakeoverReadinessTests {
         GameRenderer gameRenderer = mock(GameRenderer.class);
         RenderTarget mainRenderTarget = mock(RenderTarget.class);
         when(gameRenderer.mainRenderTarget()).thenReturn(mainRenderTarget);
-        when(mainRenderTarget.getColorTextureView()).thenReturn(textureState.m_textureView);
+        when(mainRenderTarget.getColorTextureView()).thenReturn(textureState.m_texture_view);
 
         assertTrue(MinecraftClearTakeoverReadiness.isGameRendererColorTextureReady(
             gameRenderer));
@@ -261,16 +261,16 @@ final class MinecraftClearTakeoverReadinessTests {
         GpuTexture texture = mock(GpuTexture.class);
         GpuTextureView textureView = mock(GpuTextureView.class);
         when(texture.getFormat()).thenReturn(GpuFormat.RGBA8_UNORM);
-        when(texture.getWidth(0)).thenReturn(m_hostTextureWidth);
-        when(texture.getHeight(0)).thenReturn(m_hostTextureHeight);
+        when(texture.getWidth(0)).thenReturn(m_host_texture_width);
+        when(texture.getHeight(0)).thenReturn(m_host_texture_height);
         when(texture.getDepthOrLayers()).thenReturn(1);
         when(texture.getMipLevels()).thenReturn(1);
-        when(texture.usage()).thenReturn(m_requiredUsage);
+        when(texture.usage()).thenReturn(m_required_usage);
         when(textureView.texture()).thenReturn(texture);
         when(textureView.baseMipLevel()).thenReturn(0);
         when(textureView.mipLevels()).thenReturn(1);
-        when(textureView.getWidth(0)).thenReturn(m_hostTextureWidth);
-        when(textureView.getHeight(0)).thenReturn(m_hostTextureHeight);
+        when(textureView.getWidth(0)).thenReturn(m_host_texture_width);
+        when(textureView.getHeight(0)).thenReturn(m_host_texture_height);
         return new TextureState(texture, textureView);
     }
 
@@ -280,7 +280,7 @@ final class MinecraftClearTakeoverReadinessTests {
      */
     private static final class TextureState {
         private final GpuTexture m_texture;
-        private final GpuTextureView m_textureView;
+        private final GpuTextureView m_texture_view;
 
         /**
          * @note ThreadSafety: Construction is confined to one test invocation.
@@ -291,7 +291,7 @@ final class MinecraftClearTakeoverReadinessTests {
          */
         private TextureState(GpuTexture texture, GpuTextureView textureView) {
             m_texture = texture;
-            m_textureView = textureView;
+            m_texture_view = textureView;
         }
     }
 }

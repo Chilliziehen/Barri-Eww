@@ -14,23 +14,23 @@ import org.slf4j.Logger;
  * closes it before replacement, fallback or coordinator teardown.
  */
 public final class PresentationTakeoverCoordinator implements AutoCloseable {
-    private static final float m_clearRed = 0.08f;
-    private static final float m_clearGreen = 0.72f;
-    private static final float m_clearBlue = 0.93f;
-    private static final int m_framesInFlightCount = 2;
+    private static final float m_clear_red = 0.08f;
+    private static final float m_clear_green = 0.72f;
+    private static final float m_clear_blue = 0.93f;
+    private static final int m_frames_in_flight_count = 2;
 
-    private final PresentationRuntimeFactory m_runtimeFactory;
+    private final PresentationRuntimeFactory m_runtime_factory;
     private final Logger m_logger;
     private PresentationRuntime m_runtime;
-    private int m_framebufferWidth;
-    private int m_framebufferHeight;
-    private boolean m_isTakenOver;
-    private boolean m_isFrameOpen;
-    private boolean m_requiresReconfiguration;
-    private boolean m_isTakeoverPermanentlyDisabled;
-    private boolean m_isGenerationFatal;
-    private boolean m_isTerminallyIntercepting;
-    private NativePresentationRuntimeException m_primaryFrameFailure;
+    private int m_framebuffer_width;
+    private int m_framebuffer_height;
+    private boolean m_is_taken_over;
+    private boolean m_is_frame_open;
+    private boolean m_requires_reconfiguration;
+    private boolean m_is_takeover_permanently_disabled;
+    private boolean m_is_generation_fatal;
+    private boolean m_is_terminally_intercepting;
+    private NativePresentationRuntimeException m_primary_frame_failure;
 
     /**
      * @note ThreadSafety: Construction and all subsequent use occur on one render thread.
@@ -44,7 +44,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
     public PresentationTakeoverCoordinator(
         PresentationRuntimeFactory runtimeFactory,
         Logger logger) {
-        m_runtimeFactory = Objects.requireNonNull(runtimeFactory, "runtimeFactory");
+        m_runtime_factory = Objects.requireNonNull(runtimeFactory, "runtimeFactory");
         m_logger = Objects.requireNonNull(logger, "logger");
     }
 
@@ -62,9 +62,9 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
      * ownership transfers only after priming; rejection closes it before vanilla presentation.
      */
     public boolean configure(PresentationGenerationInputs inputs) {
-        m_isFrameOpen = false;
-        if (m_isTerminallyIntercepting) {
-            m_requiresReconfiguration = false;
+        m_is_frame_open = false;
+        if (m_is_terminally_intercepting) {
+            m_requires_reconfiguration = false;
             return true;
         }
 
@@ -73,44 +73,44 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
             try {
                 oldRuntime.close();
             } catch (NativePresentationRuntimeException closeFailure) {
-                addSuppressedFailure(closeFailure, m_primaryFrameFailure);
+                addSuppressedFailure(closeFailure, m_primary_frame_failure);
                 m_runtime = null;
-                m_isTakeoverPermanentlyDisabled = true;
-                m_isTakenOver = true;
-                m_requiresReconfiguration = false;
-                m_isTerminallyIntercepting = true;
+                m_is_takeover_permanently_disabled = true;
+                m_is_taken_over = true;
+                m_requires_reconfiguration = false;
+                m_is_terminally_intercepting = true;
                 logRuntimeFailure("Presentation runtime generation drain failed", closeFailure);
                 return true;
             }
             m_runtime = null;
         }
 
-        m_isTakenOver = false;
-        m_requiresReconfiguration = false;
-        m_isGenerationFatal = false;
-        m_primaryFrameFailure = null;
+        m_is_taken_over = false;
+        m_requires_reconfiguration = false;
+        m_is_generation_fatal = false;
+        m_primary_frame_failure = null;
 
-        if (m_isTakeoverPermanentlyDisabled) {
+        if (m_is_takeover_permanently_disabled) {
             return false;
         }
         if (inputs == null || !inputs.isReady()) {
-            m_isTakeoverPermanentlyDisabled = true;
+            m_is_takeover_permanently_disabled = true;
             return false;
         }
 
         PresentationRuntime candidateRuntime;
         try {
-            candidateRuntime = m_runtimeFactory.create(
+            candidateRuntime = m_runtime_factory.create(
                 inputs.bootstrapHandles(),
                 inputs.framebufferWidth(),
                 inputs.framebufferHeight(),
-                m_framesInFlightCount);
+                m_frames_in_flight_count);
         } catch (NativeLibraryLoadingException loadingFailure) {
-            m_isTakeoverPermanentlyDisabled = true;
+            m_is_takeover_permanently_disabled = true;
             logLoadingFailure("Presentation runtime creation failed", loadingFailure);
             return false;
         } catch (NativePresentationRuntimeException creationFailure) {
-            m_isTakeoverPermanentlyDisabled = true;
+            m_is_takeover_permanently_disabled = true;
             logRuntimeFailure("Presentation runtime creation failed", creationFailure);
             return false;
         }
@@ -135,7 +135,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
         PresentationFrameStatus submitStatus;
         try {
             submitStatus = candidateRuntime.submitAndPresentClearFrame(
-                m_clearRed, m_clearGreen, m_clearBlue);
+                m_clear_red, m_clear_green, m_clear_blue);
         } catch (NativePresentationRuntimeException submitFailure) {
             return rejectCandidateRuntime(
                 candidateRuntime, "Presentation candidate submission failed", submitFailure);
@@ -149,10 +149,10 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
         }
 
         m_runtime = candidateRuntime;
-        m_framebufferWidth = inputs.framebufferWidth();
-        m_framebufferHeight = inputs.framebufferHeight();
-        m_isTakenOver = true;
-        m_requiresReconfiguration = candidateRequiresReconfiguration;
+        m_framebuffer_width = inputs.framebufferWidth();
+        m_framebuffer_height = inputs.framebufferHeight();
+        m_is_taken_over = true;
+        m_requires_reconfiguration = candidateRequiresReconfiguration;
         return true;
     }
 
@@ -163,22 +163,22 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
      * @warning MemoryOwnership: Uses reusable runtime-owned storage and transfers no ownership.
      */
     public void beginFrame() {
-        if (!m_isTakenOver || m_isGenerationFatal || m_runtime == null) {
+        if (!m_is_taken_over || m_is_generation_fatal || m_runtime == null) {
             return;
         }
 
-        m_isFrameOpen = false;
+        m_is_frame_open = false;
         try {
             PresentationFrameStatus frameStatus =
-                m_runtime.beginFrameStatus(m_framebufferWidth, m_framebufferHeight);
+                m_runtime.beginFrameStatus(m_framebuffer_width, m_framebuffer_height);
             switch (frameStatus) {
-                case SUCCESS -> m_isFrameOpen = true;
+                case SUCCESS -> m_is_frame_open = true;
                 case SUBOPTIMAL -> {
-                    m_isFrameOpen = true;
-                    m_requiresReconfiguration = true;
+                    m_is_frame_open = true;
+                    m_requires_reconfiguration = true;
                 }
                 case SURFACE_UNAVAILABLE, RECREATE_REQUIRED ->
-                    m_requiresReconfiguration = true;
+                    m_requires_reconfiguration = true;
             }
         } catch (NativePresentationRuntimeException frameFailure) {
             handleFrameFailure("Presentation frame acquisition failed", frameFailure);
@@ -193,31 +193,31 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
      * @warning MemoryOwnership: Uses reusable runtime-owned storage and transfers no ownership.
      */
     public void presentFrame() {
-        if (!m_isTakenOver || m_isGenerationFatal || !m_isFrameOpen || m_runtime == null) {
+        if (!m_is_taken_over || m_is_generation_fatal || !m_is_frame_open || m_runtime == null) {
             return;
         }
 
         try {
             PresentationFrameStatus frameStatus = m_runtime.submitAndPresentClearFrame(
-                m_clearRed, m_clearGreen, m_clearBlue);
+                m_clear_red, m_clear_green, m_clear_blue);
             if (frameStatus != PresentationFrameStatus.SUCCESS) {
-                m_requiresReconfiguration = true;
+                m_requires_reconfiguration = true;
             }
         } catch (NativePresentationRuntimeException frameFailure) {
             handleFrameFailure("Presentation frame submission failed", frameFailure);
         } finally {
-            m_isFrameOpen = false;
+            m_is_frame_open = false;
         }
     }
 
     /** Returns whether backend methods must remain intercepted for the current generation. */
     public boolean isTakenOver() {
-        return m_isTakenOver;
+        return m_is_taken_over;
     }
 
     /** Returns whether the host should schedule a configure transition. */
     public boolean requiresReconfiguration() {
-        return m_requiresReconfiguration;
+        return m_requires_reconfiguration;
     }
 
     /**
@@ -231,14 +231,14 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
     @Override
     public void close() throws NativePresentationRuntimeException {
         PresentationRuntime runtime = m_runtime;
-        NativePresentationRuntimeException primaryFrameFailure = m_primaryFrameFailure;
+        NativePresentationRuntimeException primaryFrameFailure = m_primary_frame_failure;
         m_runtime = null;
-        m_isTakenOver = false;
-        m_isFrameOpen = false;
-        m_requiresReconfiguration = false;
-        m_isGenerationFatal = false;
-        m_isTerminallyIntercepting = false;
-        m_primaryFrameFailure = null;
+        m_is_taken_over = false;
+        m_is_frame_open = false;
+        m_requires_reconfiguration = false;
+        m_is_generation_fatal = false;
+        m_is_terminally_intercepting = false;
+        m_primary_frame_failure = null;
         if (runtime != null) {
             try {
                 runtime.close();
@@ -261,12 +261,12 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
     private void handleFrameFailure(
         String message,
         NativePresentationRuntimeException frameFailure) {
-        m_isFrameOpen = false;
-        m_requiresReconfiguration = true;
-        m_isTakeoverPermanentlyDisabled = true;
-        m_isGenerationFatal = true;
-        if (m_primaryFrameFailure == null) {
-            m_primaryFrameFailure = frameFailure;
+        m_is_frame_open = false;
+        m_requires_reconfiguration = true;
+        m_is_takeover_permanently_disabled = true;
+        m_is_generation_fatal = true;
+        if (m_primary_frame_failure == null) {
+            m_primary_frame_failure = frameFailure;
             logRuntimeFailure(message, frameFailure);
         }
     }
@@ -287,15 +287,15 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
         PresentationRuntime candidateRuntime,
         String failureMessage,
         NativePresentationRuntimeException primeFailure) {
-        m_isTakeoverPermanentlyDisabled = true;
+        m_is_takeover_permanently_disabled = true;
         try {
             candidateRuntime.close();
         } catch (NativePresentationRuntimeException closeFailure) {
             addSuppressedFailure(closeFailure, primeFailure);
             m_runtime = null;
-            m_isTakenOver = true;
-            m_requiresReconfiguration = false;
-            m_isTerminallyIntercepting = true;
+            m_is_taken_over = true;
+            m_requires_reconfiguration = false;
+            m_is_terminally_intercepting = true;
             logRuntimeFailure("Presentation candidate destruction failed", closeFailure);
             return true;
         }

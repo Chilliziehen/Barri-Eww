@@ -54,10 +54,10 @@ public enum CommandStreamOpcode {
     // Controlled-extension range (§8.3 opaque nodes).
     INVOKE_OPAQUE_EXTENSION_NODE(0xF000);
 
-    private final int m_rawOpcodeValue;
+    private final int m_raw_opcode_value;
 
     CommandStreamOpcode(int rawOpcodeValue) {
-        this.m_rawOpcodeValue = rawOpcodeValue;
+        this.m_raw_opcode_value = rawOpcodeValue;
     }
 
     /**
@@ -67,6 +67,6 @@ public enum CommandStreamOpcode {
      * @return int The opcode value in [0x0000, 0xFFFF]
      */
     public int rawOpcodeValue() {
-        return m_rawOpcodeValue;
+        return m_raw_opcode_value;
     }
 }

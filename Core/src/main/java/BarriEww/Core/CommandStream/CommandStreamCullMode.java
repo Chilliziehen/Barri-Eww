@@ -12,10 +12,10 @@ public enum CommandStreamCullMode {
     BACK(3),
     FRONT_AND_BACK(4);
 
-    private final int m_rawCullModeValue;
+    private final int m_raw_cull_mode_value;
 
     CommandStreamCullMode(int rawCullModeValue) {
-        this.m_rawCullModeValue = rawCullModeValue;
+        this.m_raw_cull_mode_value = rawCullModeValue;
     }
 
     /**
@@ -25,6 +25,6 @@ public enum CommandStreamCullMode {
      * @return int The cull mode value
      */
     public int rawCullModeValue() {
-        return m_rawCullModeValue;
+        return m_raw_cull_mode_value;
     }
 }

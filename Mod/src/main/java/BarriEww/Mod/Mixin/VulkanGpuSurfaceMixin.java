@@ -44,13 +44,13 @@ public abstract class VulkanGpuSurfaceMixin {
     private long m_surface;
 
     @Shadow(aliases = "swapchainSuboptimal")
-    private boolean m_swapchainSuboptimal;
+    private boolean m_swapchain_suboptimal;
 
     @Unique
     private Logger barrieww$m_logger = m_logger;
 
     @Unique
-    private PresentationTakeoverCoordinator barrieww$m_presentationTakeoverCoordinator;
+    private PresentationTakeoverCoordinator barrieww$m_presentation_takeover_coordinator;
 
     /**
      * @note ThreadSafety: Called once at constructor TAIL on Minecraft's render initialization thread.
@@ -79,7 +79,7 @@ public abstract class VulkanGpuSurfaceMixin {
 
         Optional<Path> nativeLibraryPath = BarriEwwClientInitializer.nativeLibraryPath();
         if (nativeLibraryPath.isPresent()) {
-            barrieww$m_presentationTakeoverCoordinator = new PresentationTakeoverCoordinator(
+            barrieww$m_presentation_takeover_coordinator = new PresentationTakeoverCoordinator(
                 new CorePresentationRuntimeFactory(nativeLibraryPath.orElseThrow()),
                 barrieww$m_logger);
         }
@@ -104,7 +104,7 @@ public abstract class VulkanGpuSurfaceMixin {
         GpuSurface.Configuration configuration,
         CallbackInfo callbackInformation) {
         PresentationTakeoverCoordinator coordinator =
-            barrieww$m_presentationTakeoverCoordinator;
+            barrieww$m_presentation_takeover_coordinator;
         if (coordinator == null) {
             return;
         }
@@ -120,7 +120,7 @@ public abstract class VulkanGpuSurfaceMixin {
             true,
             isHostColorTextureReady);
         boolean shouldCancelVanillaConfigure = coordinator.configure(generationInputs);
-        m_swapchainSuboptimal = coordinator.requiresReconfiguration();
+        m_swapchain_suboptimal = coordinator.requiresReconfiguration();
         if (shouldCancelVanillaConfigure) {
             callbackInformation.cancel();
         }
@@ -137,13 +137,13 @@ public abstract class VulkanGpuSurfaceMixin {
     @Inject(method = "acquireNextTexture()V", at = @At("HEAD"), cancellable = true)
     private void barrieww$acquirePresentationTexture(CallbackInfo callbackInformation) {
         PresentationTakeoverCoordinator coordinator =
-            barrieww$m_presentationTakeoverCoordinator;
+            barrieww$m_presentation_takeover_coordinator;
         if (coordinator == null || !coordinator.isTakenOver()) {
             return;
         }
 
         coordinator.beginFrame();
-        m_swapchainSuboptimal = coordinator.requiresReconfiguration();
+        m_swapchain_suboptimal = coordinator.requiresReconfiguration();
         callbackInformation.cancel();
     }
 
@@ -167,7 +167,7 @@ public abstract class VulkanGpuSurfaceMixin {
         GpuTextureView sourceTextureView,
         CallbackInfo callbackInformation) {
         PresentationTakeoverCoordinator coordinator =
-            barrieww$m_presentationTakeoverCoordinator;
+            barrieww$m_presentation_takeover_coordinator;
         if (coordinator != null && coordinator.isTakenOver()) {
             callbackInformation.cancel();
         }
@@ -184,13 +184,13 @@ public abstract class VulkanGpuSurfaceMixin {
     @Inject(method = "present()V", at = @At("HEAD"), cancellable = true)
     private void barrieww$presentTakeoverFrame(CallbackInfo callbackInformation) {
         PresentationTakeoverCoordinator coordinator =
-            barrieww$m_presentationTakeoverCoordinator;
+            barrieww$m_presentation_takeover_coordinator;
         if (coordinator == null || !coordinator.isTakenOver()) {
             return;
         }
 
         coordinator.presentFrame();
-        m_swapchainSuboptimal = coordinator.requiresReconfiguration();
+        m_swapchain_suboptimal = coordinator.requiresReconfiguration();
         callbackInformation.cancel();
     }
 
@@ -206,11 +206,11 @@ public abstract class VulkanGpuSurfaceMixin {
     @Inject(method = "close()V", at = @At("HEAD"))
     private void barrieww$closePresentationTakeover(CallbackInfo callbackInformation) {
         PresentationTakeoverCoordinator coordinator =
-            barrieww$m_presentationTakeoverCoordinator;
+            barrieww$m_presentation_takeover_coordinator;
         if (coordinator == null) {
             return;
         }
-        barrieww$m_presentationTakeoverCoordinator = null;
+        barrieww$m_presentation_takeover_coordinator = null;
 
         try {
             coordinator.close();

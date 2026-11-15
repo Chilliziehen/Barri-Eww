@@ -64,7 +64,7 @@ final class VulkanBackendMixinTests {
     void createDeviceReturnPublishesExactLogicalDevice() throws ReflectiveOperationException {
         VulkanBackendMixin backendMixin = new VulkanBackendMixin() { };
         Field negotiationField = VulkanBackendMixin.class.getDeclaredField(
-            "m_isBufferDeviceAddressNegotiated");
+            "m_is_buffer_device_address_negotiated");
         negotiationField.setAccessible(true);
         negotiationField.setBoolean(backendMixin, true);
         VkDevice logicalDevice = mock(VkDevice.class);

@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  */
 class FirstTriangleModuleGoldenTests {
 
-    private static final long m_goldenGraphHash = 0x1122334455667788L;
+    private static final long m_golden_graph_hash = 0x1122334455667788L;
 
     /** Reads one committed SPIR-V fixture as a heap segment. */
     private static MemorySegment readShaderBlob(String fileName) throws Exception {
@@ -47,7 +47,7 @@ class FirstTriangleModuleGoldenTests {
     private static MemorySegment recordFirstTriangleLaneStream(Arena testArena) {
         MemorySegment streamSegment = testArena.allocate(264, 8);
         CommandStreamWriter streamWriter =
-                new CommandStreamWriter(streamSegment, 0, m_goldenGraphHash);
+                new CommandStreamWriter(streamSegment, 0, m_golden_graph_hash);
         streamWriter.appendExecuteBarrierBatch(0); // Undefined -> ColorAttachment
         streamWriter.appendBeginRendering(0);
         streamWriter.appendBindGraphicsPipeline(0);
@@ -67,17 +67,17 @@ class FirstTriangleModuleGoldenTests {
     static MemorySegment writeGoldenModule(Arena testArena) throws Exception {
         CommandStreamBufferHandleTableWriter bufferTableWriter =
                 new CommandStreamBufferHandleTableWriter();
-        bufferTableWriter.addCreatedBuffer(24, CommandStreamBufferUsage.m_deviceAddress,
+        bufferTableWriter.addCreatedBuffer(24, CommandStreamBufferUsage.m_device_address,
                 CommandStreamBufferMemoryKind.HOST_VISIBLE_PERSISTENT_MAPPED);
-        bufferTableWriter.addCreatedBuffer(256, CommandStreamBufferUsage.m_transferDestination,
+        bufferTableWriter.addCreatedBuffer(256, CommandStreamBufferUsage.m_transfer_destination,
                 CommandStreamBufferMemoryKind.HOST_VISIBLE_READBACK);
 
         CommandStreamImageHandleTableWriter imageTableWriter =
                 new CommandStreamImageHandleTableWriter();
         imageTableWriter.addCreatedImage(CommandStreamImageKind.TWO_DIMENSIONAL,
                 CommandStreamImageFormat.R8G8B8A8_UNORM, 8, 8, 1, 1, 1, 1,
-                CommandStreamImageUsage.m_transferSource
-                        | CommandStreamImageUsage.m_colorAttachment);
+                CommandStreamImageUsage.m_transfer_source
+                        | CommandStreamImageUsage.m_color_attachment);
 
         CommandStreamImageViewHandleTableWriter imageViewTableWriter =
                 new CommandStreamImageViewHandleTableWriter();
@@ -100,21 +100,21 @@ class FirstTriangleModuleGoldenTests {
                 new CommandStreamBarrierBatchTableWriter();
         barrierTableWriter.addBatch(List.of(), List.of(),
                 List.of(new CommandStreamBarrierBatchTableWriter.ImageBarrierDescription(
-                        CommandStreamPipelineStage.m_topOfPipe, 0,
-                        CommandStreamPipelineStage.m_colorAttachmentOutput,
-                        CommandStreamMemoryAccess.m_colorAttachmentWrite,
+                        CommandStreamPipelineStage.m_top_of_pipe, 0,
+                        CommandStreamPipelineStage.m_color_attachment_output,
+                        CommandStreamMemoryAccess.m_color_attachment_write,
                         0, 0x1, 0, 2, 0,
-                        CommandStreamBarrierBatchTableWriter.m_remainingCount, 0,
-                        CommandStreamBarrierBatchTableWriter.m_remainingCount)));
+                        CommandStreamBarrierBatchTableWriter.m_remaining_count, 0,
+                        CommandStreamBarrierBatchTableWriter.m_remaining_count)));
         barrierTableWriter.addBatch(List.of(), List.of(),
                 List.of(new CommandStreamBarrierBatchTableWriter.ImageBarrierDescription(
-                        CommandStreamPipelineStage.m_colorAttachmentOutput,
-                        CommandStreamMemoryAccess.m_colorAttachmentWrite,
+                        CommandStreamPipelineStage.m_color_attachment_output,
+                        CommandStreamMemoryAccess.m_color_attachment_write,
                         CommandStreamPipelineStage.m_transfer,
-                        CommandStreamMemoryAccess.m_transferRead,
+                        CommandStreamMemoryAccess.m_transfer_read,
                         0, 0x1, 2, 5, 0,
-                        CommandStreamBarrierBatchTableWriter.m_remainingCount, 0,
-                        CommandStreamBarrierBatchTableWriter.m_remainingCount)));
+                        CommandStreamBarrierBatchTableWriter.m_remaining_count, 0,
+                        CommandStreamBarrierBatchTableWriter.m_remaining_count)));
 
         CommandStreamRenderingTemplateTableWriter renderingTemplateTableWriter =
                 new CommandStreamRenderingTemplateTableWriter();
@@ -125,7 +125,7 @@ class FirstTriangleModuleGoldenTests {
                         CommandStreamAttachmentStoreOperation.STORE, 0.0f, 0.0f, 0.0f, 1.0f)),
                 Optional.empty(), 0, 0, 8, 8, 1, 0);
 
-        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(m_goldenGraphHash);
+        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(m_golden_graph_hash);
         moduleWriter.addSection(CommandStreamModuleSectionType.BUFFER_HANDLE_TABLE, 0,
                 emitSection(testArena, bufferTableWriter.requiredByteSize(),
                         bufferTableWriter::writeTo));

@@ -8,18 +8,18 @@ package BarriEww.Core.CommandStream;
  */
 public final class CommandStreamBufferUsage {
 
-    public static final int m_transferSource = 0x1;
-    public static final int m_transferDestination = 0x2;
+    public static final int m_transfer_source = 0x1;
+    public static final int m_transfer_destination = 0x2;
     public static final int m_vertex = 0x4;
     public static final int m_index = 0x8;
     public static final int m_uniform = 0x10;
     public static final int m_storage = 0x20;
     public static final int m_indirect = 0x40;
     /** The buffer's device address may be queried and pushed (Vulkan: bufferDeviceAddress). */
-    public static final int m_deviceAddress = 0x80;
+    public static final int m_device_address = 0x80;
 
     /** OR-mask of every usage bit assigned in the v0.1 schema. */
-    public static final int m_allKnownUsageFlags = 0xFF;
+    public static final int m_all_known_usage_flags = 0xFF;
 
     private CommandStreamBufferUsage() {
         // Constants holder; never instantiated.

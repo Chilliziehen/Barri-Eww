@@ -12,10 +12,10 @@ public enum CommandStreamImageViewKind {
     TWO_DIMENSIONAL(2),
     THREE_DIMENSIONAL(3);
 
-    private final int m_rawImageViewKindValue;
+    private final int m_raw_image_view_kind_value;
 
     CommandStreamImageViewKind(int rawImageViewKindValue) {
-        this.m_rawImageViewKindValue = rawImageViewKindValue;
+        this.m_raw_image_view_kind_value = rawImageViewKindValue;
     }
 
     /**
@@ -25,6 +25,6 @@ public enum CommandStreamImageViewKind {
      * @return int The image-view kind value
      */
     public int rawImageViewKindValue() {
-        return m_rawImageViewKindValue;
+        return m_raw_image_view_kind_value;
     }
 }

@@ -1,0 +1,10 @@
+{
+  "comment": "Project-owned Java identifiers whose spelling mirrors a published native wire layout. The layout field names are external contract and must not be renamed independently of the native side.",
+  "allowedIdentifiers": [
+    "graphicsGpuNanoseconds",
+    "computeGpuNanoseconds",
+    "finalTransferGpuNanoseconds",
+    "totalSubmittedGpuNanoseconds",
+    "isGpuMetricsValid"
+  ]
+}

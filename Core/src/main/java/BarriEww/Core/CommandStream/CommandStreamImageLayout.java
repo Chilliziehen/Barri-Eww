@@ -17,10 +17,10 @@ public enum CommandStreamImageLayout {
     TRANSFER_DESTINATION(6),
     PRESENT(7);
 
-    private final int m_rawImageLayoutValue;
+    private final int m_raw_image_layout_value;
 
     CommandStreamImageLayout(int rawImageLayoutValue) {
-        this.m_rawImageLayoutValue = rawImageLayoutValue;
+        this.m_raw_image_layout_value = rawImageLayoutValue;
     }
 
     /**
@@ -30,6 +30,6 @@ public enum CommandStreamImageLayout {
      * @return int The image layout value
      */
     public int rawImageLayoutValue() {
-        return m_rawImageLayoutValue;
+        return m_raw_image_layout_value;
     }
 }

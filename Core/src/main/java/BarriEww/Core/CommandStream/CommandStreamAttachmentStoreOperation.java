@@ -10,10 +10,10 @@ public enum CommandStreamAttachmentStoreOperation {
     STORE(0),
     DONT_CARE(1);
 
-    private final int m_rawStoreOpValue;
+    private final int m_raw_store_op_value;
 
     CommandStreamAttachmentStoreOperation(int rawStoreOperationValue) {
-        this.m_rawStoreOpValue = rawStoreOperationValue;
+        this.m_raw_store_op_value = rawStoreOperationValue;
     }
 
     /**
@@ -23,6 +23,6 @@ public enum CommandStreamAttachmentStoreOperation {
      * @return int The store operation value
      */
     public int rawStoreOperationValue() {
-        return m_rawStoreOpValue;
+        return m_raw_store_op_value;
     }
 }

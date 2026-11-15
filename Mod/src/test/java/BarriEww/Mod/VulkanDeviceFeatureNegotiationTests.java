@@ -23,18 +23,18 @@ import org.slf4j.Logger;
  * Verifies pure device-feature negotiation and exact capability publication behavior.
  */
 final class VulkanDeviceFeatureNegotiationTests {
-    private static final VulkanPNextStruct m_testFeatureStructure =
+    private static final VulkanPNextStruct m_test_feature_structure =
         new VulkanPNextStruct(51, 64);
-    private static final VulkanFeature m_dynamicRenderingFeature = new VulkanFeature(
-        m_testFeatureStructure,
+    private static final VulkanFeature m_dynamic_rendering_feature = new VulkanFeature(
+        m_test_feature_structure,
         "dynamicRendering",
         8L);
-    private static final VulkanFeature m_bufferDeviceAddressFeature = new VulkanFeature(
-        m_testFeatureStructure,
+    private static final VulkanFeature m_buffer_device_address_feature = new VulkanFeature(
+        m_test_feature_structure,
         "bufferDeviceAddress",
         12L);
-    private static final VulkanFeature m_independentFeature = new VulkanFeature(
-        m_testFeatureStructure,
+    private static final VulkanFeature m_independent_feature = new VulkanFeature(
+        m_test_feature_structure,
         "independentFeature",
         16L);
 
@@ -42,13 +42,13 @@ final class VulkanDeviceFeatureNegotiationTests {
     @Test
     void supportedBufferDeviceAddressIsAddedToFeatureCopy() {
         AtomicInteger supportQueryCount = new AtomicInteger();
-        Set<VulkanFeature> incomingFeatures = Set.of(m_dynamicRenderingFeature);
+        Set<VulkanFeature> incomingFeatures = Set.of(m_dynamic_rendering_feature);
 
         VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation negotiation =
             VulkanDeviceFeatureNegotiation.negotiate(
-                Set.of(m_dynamicRenderingFeature),
+                Set.of(m_dynamic_rendering_feature),
                 incomingFeatures,
-                m_bufferDeviceAddressFeature,
+                m_buffer_device_address_feature,
                 () -> {
                     supportQueryCount.incrementAndGet();
                     return true;
@@ -57,7 +57,7 @@ final class VulkanDeviceFeatureNegotiationTests {
 
         assertNotSame(incomingFeatures, negotiation.negotiatedFeatures());
         assertEquals(
-            Set.of(m_dynamicRenderingFeature, m_bufferDeviceAddressFeature),
+            Set.of(m_dynamic_rendering_feature, m_buffer_device_address_feature),
             negotiation.negotiatedFeatures());
         assertTrue(negotiation.isBufferDeviceAddressNegotiated());
         assertEquals(1, supportQueryCount.get());
@@ -66,13 +66,13 @@ final class VulkanDeviceFeatureNegotiationTests {
     /** Verifies unsupported bufferDeviceAddress leaves the copied incoming features unchanged. */
     @Test
     void unsupportedBufferDeviceAddressLeavesFeatureCopyUnchanged() {
-        Set<VulkanFeature> incomingFeatures = Set.of(m_dynamicRenderingFeature);
+        Set<VulkanFeature> incomingFeatures = Set.of(m_dynamic_rendering_feature);
 
         VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation negotiation =
             VulkanDeviceFeatureNegotiation.negotiate(
-                Set.of(m_dynamicRenderingFeature),
+                Set.of(m_dynamic_rendering_feature),
                 incomingFeatures,
-                m_bufferDeviceAddressFeature,
+                m_buffer_device_address_feature,
                 () -> false,
                 createCapturingLogger(new ArrayList<>(), new ArrayList<>()));
 
@@ -87,14 +87,14 @@ final class VulkanDeviceFeatureNegotiationTests {
         List<String> loggingMethodNames = new ArrayList<>();
         List<Object[]> loggingArguments = new ArrayList<>();
         Logger logger = createCapturingLogger(loggingMethodNames, loggingArguments);
-        Set<VulkanFeature> incomingFeatures = Set.of(m_dynamicRenderingFeature);
+        Set<VulkanFeature> incomingFeatures = Set.of(m_dynamic_rendering_feature);
         RuntimeException supportQueryException = new IllegalStateException("query unavailable");
 
         VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation negotiation =
             assertDoesNotThrow(() -> VulkanDeviceFeatureNegotiation.negotiate(
-                Set.of(m_dynamicRenderingFeature),
+                Set.of(m_dynamic_rendering_feature),
                 incomingFeatures,
-                m_bufferDeviceAddressFeature,
+                m_buffer_device_address_feature,
                 () -> {
                     throw supportQueryException;
                 },
@@ -104,7 +104,7 @@ final class VulkanDeviceFeatureNegotiationTests {
         assertFalse(negotiation.isBufferDeviceAddressNegotiated());
         assertThrows(
             UnsupportedOperationException.class,
-            () -> negotiation.negotiatedFeatures().add(m_bufferDeviceAddressFeature));
+            () -> negotiation.negotiatedFeatures().add(m_buffer_device_address_feature));
         assertEquals(List.of("warn"), loggingMethodNames);
         assertEquals(1, loggingArguments.size());
         assertEquals(supportQueryException, loggingArguments.getFirst()[1]);
@@ -114,23 +114,23 @@ final class VulkanDeviceFeatureNegotiationTests {
     @Test
     void negotiatedFeaturesAreImmutableAndIndependent() {
         Set<VulkanFeature> incomingFeatures = new HashSet<>();
-        incomingFeatures.add(m_dynamicRenderingFeature);
+        incomingFeatures.add(m_dynamic_rendering_feature);
 
         VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation negotiation =
             VulkanDeviceFeatureNegotiation.negotiate(
-                Set.of(m_dynamicRenderingFeature),
+                Set.of(m_dynamic_rendering_feature),
                 incomingFeatures,
-                m_bufferDeviceAddressFeature,
+                m_buffer_device_address_feature,
                 () -> true,
                 createCapturingLogger(new ArrayList<>(), new ArrayList<>()));
-        incomingFeatures.add(m_independentFeature);
+        incomingFeatures.add(m_independent_feature);
 
         assertEquals(
-            Set.of(m_dynamicRenderingFeature, m_bufferDeviceAddressFeature),
+            Set.of(m_dynamic_rendering_feature, m_buffer_device_address_feature),
             negotiation.negotiatedFeatures());
         assertThrows(
             UnsupportedOperationException.class,
-            () -> negotiation.negotiatedFeatures().add(m_independentFeature));
+            () -> negotiation.negotiatedFeatures().add(m_independent_feature));
     }
 
     /** Verifies missing dynamicRendering contains readiness without querying device support. */
@@ -143,9 +143,9 @@ final class VulkanDeviceFeatureNegotiationTests {
 
         VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation negotiation =
             VulkanDeviceFeatureNegotiation.negotiate(
-                Set.of(m_dynamicRenderingFeature),
+                Set.of(m_dynamic_rendering_feature),
                 Set.of(),
-                m_bufferDeviceAddressFeature,
+                m_buffer_device_address_feature,
                 () -> {
                     supportQueryCount.incrementAndGet();
                     return true;

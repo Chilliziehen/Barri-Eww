@@ -26,8 +26,8 @@ class CommandStreamImageHandleTableWriterTests {
         assertEquals(0, tableWriter.addCreatedImage(
                 CommandStreamImageKind.TWO_DIMENSIONAL,
                 CommandStreamImageFormat.R8G8B8A8_UNORM, 8, 8, 1, 1, 1, 1,
-                CommandStreamImageUsage.m_transferSource
-                        | CommandStreamImageUsage.m_transferDestination));
+                CommandStreamImageUsage.m_transfer_source
+                        | CommandStreamImageUsage.m_transfer_destination));
         assertEquals(1, tableWriter.addImportedImage(2002,
                 CommandStreamImageKind.TWO_DIMENSIONAL,
                 CommandStreamImageFormat.B8G8R8A8_UNORM, 1920, 1080, 1, 1, 1, 1, 0));

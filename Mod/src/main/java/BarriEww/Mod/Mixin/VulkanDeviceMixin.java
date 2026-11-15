@@ -24,7 +24,7 @@ public abstract class VulkanDeviceMixin {
 
     @Shadow(aliases = "vkDevice")
     @Final
-    private VkDevice m_logicalDevice;
+    private VkDevice m_logical_device;
 
     /**
      * @note ThreadSafety: Called once at close HEAD on Minecraft's serialized renderer lifecycle.
@@ -36,7 +36,7 @@ public abstract class VulkanDeviceMixin {
      */
     @Inject(method = "close", at = @At("HEAD"))
     private void barrieww$clearOwnedCapability(CallbackInfo callbackInformation) {
-        long logicalDeviceAddress = m_logicalDevice.address();
+        long logicalDeviceAddress = m_logical_device.address();
         if (VulkanDeviceCapabilityState.clearIfOwned(logicalDeviceAddress)) {
             m_logger.info(
                 "Cleared Minecraft Vulkan capability state for VkDevice=0x{}",

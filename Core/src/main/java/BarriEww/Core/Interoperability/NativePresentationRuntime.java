@@ -20,59 +20,59 @@ import java.util.Optional;
  * Native runtime. Callers own every Vulkan bootstrap handle and keep it valid until close.
  */
 public final class NativePresentationRuntime implements AutoCloseable {
-    public static final String m_createSymbolName = "barriEwwCreatePresentationRuntimeVersion1";
-    public static final String m_destroySymbolName =
+    public static final String m_create_symbol_name = "barriEwwCreatePresentationRuntimeVersion1";
+    public static final String m_destroy_symbol_name =
             "barriEwwDestroyPresentationRuntimeVersion1";
-    public static final String m_beginFrameSymbolName =
+    public static final String m_begin_frame_symbol_name =
             "barriEwwBeginPresentationFrameVersion1";
-    public static final String m_submitFrameSymbolName =
+    public static final String m_submit_frame_symbol_name =
             "barriEwwSubmitPresentationFrameVersion1";
-    public static final String m_presentClearFrameSymbolName =
+    public static final String m_present_clear_frame_symbol_name =
             "barriEwwPresentClearFrameVersion1";
-    public static final String m_submitAndPresentClearFrameSymbolName =
+    public static final String m_submit_and_present_clear_frame_symbol_name =
             "barriEwwSubmitAndPresentClearFrameVersion1";
 
-    private static final int m_operationSuccess = 0;
-    private static final long m_createInfoByteSize = 72;
-    private static final long m_createResultByteSize = 32;
-    private static final long m_beginResultByteSize = 40;
-    private static final long m_submitResultByteSize = 8;
+    private static final int m_operation_success = 0;
+    private static final long m_create_info_byte_size = 72;
+    private static final long m_create_result_byte_size = 32;
+    private static final long m_begin_result_byte_size = 40;
+    private static final long m_submit_result_byte_size = 8;
 
-    private static final FunctionDescriptor m_createDescriptor = FunctionDescriptor.of(
+    private static final FunctionDescriptor m_create_descriptor = FunctionDescriptor.of(
             ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS);
-    private static final FunctionDescriptor m_destroyDescriptor = FunctionDescriptor.of(
+    private static final FunctionDescriptor m_destroy_descriptor = FunctionDescriptor.of(
             ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG);
-    private static final FunctionDescriptor m_beginDescriptor = FunctionDescriptor.of(
+    private static final FunctionDescriptor m_begin_descriptor = FunctionDescriptor.of(
             ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
             ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS);
-    private static final FunctionDescriptor m_submitDescriptor = FunctionDescriptor.of(
+    private static final FunctionDescriptor m_submit_descriptor = FunctionDescriptor.of(
             ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
             ValueLayout.ADDRESS);
-    private static final FunctionDescriptor m_presentClearDescriptor = FunctionDescriptor.of(
+    private static final FunctionDescriptor m_present_clear_descriptor = FunctionDescriptor.of(
             ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
             ValueLayout.JAVA_INT, ValueLayout.JAVA_FLOAT, ValueLayout.JAVA_FLOAT,
             ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
             ValueLayout.ADDRESS);
-    private static final FunctionDescriptor m_submitAndPresentClearFrameDescriptor =
+    private static final FunctionDescriptor m_submit_and_present_clear_frame_descriptor =
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
                     ValueLayout.JAVA_FLOAT, ValueLayout.JAVA_FLOAT, ValueLayout.JAVA_FLOAT,
                     ValueLayout.ADDRESS);
 
-    private final Arena m_libraryArena;
-    private final MethodHandle m_destroyHandle;
-    private final MethodHandle m_beginHandle;
-    private final MethodHandle m_submitHandle;
-    private final MethodHandle m_presentClearHandle;
-    private final MethodHandle m_submitAndPresentClearFrameHandle;
-    private final MemorySegment m_beginResult;
-    private final MemorySegment m_priorMetrics;
-    private final MemorySegment m_submitResult;
-    private final long m_runtimeAddress;
-    private final int m_selectedFormatValue;
-    private final int m_selectedPresentModeValue;
-    private final int m_selectedSharingModeValue;
-    private final int m_swapchainImageCount;
-    private boolean m_isClosed;
+    private final Arena m_library_arena;
+    private final MethodHandle m_destroy_handle;
+    private final MethodHandle m_begin_handle;
+    private final MethodHandle m_submit_handle;
+    private final MethodHandle m_present_clear_handle;
+    private final MethodHandle m_submit_and_present_clear_frame_handle;
+    private final MemorySegment m_begin_result;
+    private final MemorySegment m_prior_metrics;
+    private final MemorySegment m_submit_result;
+    private final long m_runtime_address;
+    private final int m_selected_format_value;
+    private final int m_selected_present_mode_value;
+    private final int m_selected_sharing_mode_value;
+    private final int m_swapchain_image_count;
+    private boolean m_is_closed;
 
     /**
      * @note ThreadSafety: Thread-confined; construction and all subsequent access occur on the
@@ -107,20 +107,20 @@ public final class NativePresentationRuntime implements AutoCloseable {
                                        MemorySegment submitResult, long runtimeAddress,
                                        int selectedFormatValue, int selectedPresentModeValue,
                                        int selectedSharingModeValue, int swapchainImageCount) {
-        m_libraryArena = libraryArena;
-        m_destroyHandle = destroyHandle;
-        m_beginHandle = beginHandle;
-        m_submitHandle = submitHandle;
-        m_presentClearHandle = presentClearHandle;
-        m_submitAndPresentClearFrameHandle = submitAndPresentClearFrameHandle;
-        m_beginResult = beginResult;
-        m_priorMetrics = priorMetrics;
-        m_submitResult = submitResult;
-        m_runtimeAddress = runtimeAddress;
-        m_selectedFormatValue = selectedFormatValue;
-        m_selectedPresentModeValue = selectedPresentModeValue;
-        m_selectedSharingModeValue = selectedSharingModeValue;
-        m_swapchainImageCount = swapchainImageCount;
+        m_library_arena = libraryArena;
+        m_destroy_handle = destroyHandle;
+        m_begin_handle = beginHandle;
+        m_submit_handle = submitHandle;
+        m_present_clear_handle = presentClearHandle;
+        m_submit_and_present_clear_frame_handle = submitAndPresentClearFrameHandle;
+        m_begin_result = beginResult;
+        m_prior_metrics = priorMetrics;
+        m_submit_result = submitResult;
+        m_runtime_address = runtimeAddress;
+        m_selected_format_value = selectedFormatValue;
+        m_selected_present_mode_value = selectedPresentModeValue;
+        m_selected_sharing_mode_value = selectedSharingModeValue;
+        m_swapchain_image_count = swapchainImageCount;
     }
 
     /**
@@ -150,7 +150,7 @@ public final class NativePresentationRuntime implements AutoCloseable {
         if (!nativeLibraryPath.isAbsolute()) {
             throw new NativeLibraryLoadingException(
                     "Native library path must be absolute: " + nativeLibraryPath,
-                    absoluteLibraryPath, m_createSymbolName, null);
+                    absoluteLibraryPath, m_create_symbol_name, null);
         }
 
         Arena libraryArena = Arena.ofConfined();
@@ -168,27 +168,27 @@ public final class NativePresentationRuntime implements AutoCloseable {
                     SymbolLookup.libraryLookup(absoluteLibraryPath, libraryArena);
             Linker linker = Linker.nativeLinker();
             createHandle = linker.downcallHandle(
-                    findSymbol(symbolLookup, absoluteLibraryPath, m_createSymbolName),
-                    m_createDescriptor);
+                    findSymbol(symbolLookup, absoluteLibraryPath, m_create_symbol_name),
+                    m_create_descriptor);
             destroyHandle = linker.downcallHandle(
-                    findSymbol(symbolLookup, absoluteLibraryPath, m_destroySymbolName),
-                    m_destroyDescriptor);
+                    findSymbol(symbolLookup, absoluteLibraryPath, m_destroy_symbol_name),
+                    m_destroy_descriptor);
             beginHandle = linker.downcallHandle(
-                    findSymbol(symbolLookup, absoluteLibraryPath, m_beginFrameSymbolName),
-                    m_beginDescriptor);
+                    findSymbol(symbolLookup, absoluteLibraryPath, m_begin_frame_symbol_name),
+                    m_begin_descriptor);
             submitHandle = linker.downcallHandle(
-                    findSymbol(symbolLookup, absoluteLibraryPath, m_submitFrameSymbolName),
-                    m_submitDescriptor);
+                    findSymbol(symbolLookup, absoluteLibraryPath, m_submit_frame_symbol_name),
+                    m_submit_descriptor);
             presentClearHandle = linker.downcallHandle(
-                    findSymbol(symbolLookup, absoluteLibraryPath, m_presentClearFrameSymbolName),
-                    m_presentClearDescriptor);
+                    findSymbol(symbolLookup, absoluteLibraryPath, m_present_clear_frame_symbol_name),
+                    m_present_clear_descriptor);
             submitAndPresentClearFrameHandle = linker.downcallHandle(
                     findSymbol(symbolLookup, absoluteLibraryPath,
-                            m_submitAndPresentClearFrameSymbolName),
-                    m_submitAndPresentClearFrameDescriptor);
-            beginResult = libraryArena.allocate(m_beginResultByteSize, 8);
-            priorMetrics = libraryArena.allocate(PresentationFrameMetrics.m_byteSize, 8);
-            submitResult = libraryArena.allocate(m_submitResultByteSize, 4);
+                            m_submit_and_present_clear_frame_symbol_name),
+                    m_submit_and_present_clear_frame_descriptor);
+            beginResult = libraryArena.allocate(m_begin_result_byte_size, 8);
+            priorMetrics = libraryArena.allocate(PresentationFrameMetrics.m_byte_size, 8);
+            submitResult = libraryArena.allocate(m_submit_result_byte_size, 4);
         } catch (NativeLibraryLoadingException loadingFailure) {
             libraryArena.close();
             throw loadingFailure;
@@ -196,11 +196,11 @@ public final class NativePresentationRuntime implements AutoCloseable {
             libraryArena.close();
             throw new NativeLibraryLoadingException(
                     "Failed to open Native presentation runtime at " + absoluteLibraryPath,
-                    absoluteLibraryPath, m_createSymbolName, loadingFailure);
+                    absoluteLibraryPath, m_create_symbol_name, loadingFailure);
         }
 
         try (Arena creationArena = Arena.ofConfined()) {
-            MemorySegment createInfo = creationArena.allocate(m_createInfoByteSize, 8);
+            MemorySegment createInfo = creationArena.allocate(m_create_info_byte_size, 8);
             createInfo.set(ValueLayout.JAVA_LONG, 0, bootstrapHandles.instanceHandle());
             createInfo.set(ValueLayout.JAVA_LONG, 8, bootstrapHandles.physicalDeviceHandle());
             createInfo.set(ValueLayout.JAVA_LONG, 16, bootstrapHandles.logicalDeviceHandle());
@@ -216,7 +216,7 @@ public final class NativePresentationRuntime implements AutoCloseable {
             createInfo.set(ValueLayout.JAVA_INT, 64, framesInFlightCount);
             createInfo.set(ValueLayout.JAVA_INT, 68, 0);
 
-            MemorySegment createResult = creationArena.allocate(m_createResultByteSize, 8);
+            MemorySegment createResult = creationArena.allocate(m_create_result_byte_size, 8);
             int operationResult;
             try {
                 operationResult = (int) createHandle.invokeExact(createInfo, createResult);
@@ -224,14 +224,14 @@ public final class NativePresentationRuntime implements AutoCloseable {
                 libraryArena.close();
                 throw new NativePresentationRuntimeException(
                         "Native presentation runtime creation invocation failed: "
-                                + invocationFailure, m_createSymbolName, -1, 0);
+                                + invocationFailure, m_create_symbol_name, -1, 0);
             }
-            if (operationResult != m_operationSuccess) {
+            if (operationResult != m_operation_success) {
                 int vulkanResult = createResult.get(ValueLayout.JAVA_INT, 8);
                 libraryArena.close();
                 throw new NativePresentationRuntimeException(
                         "Native presentation runtime creation failed with operation result "
-                                + operationResult, m_createSymbolName, operationResult,
+                                + operationResult, m_create_symbol_name, operationResult,
                         vulkanResult);
             }
             long runtimeAddress = createResult.get(ValueLayout.JAVA_LONG, 0);
@@ -261,15 +261,15 @@ public final class NativePresentationRuntime implements AutoCloseable {
             throws NativePresentationRuntimeException {
         requireOpen();
         PresentationFrameStatus status = invokeBeginFrame(framebufferWidth, framebufferHeight);
-        int priorMetricsValid = m_beginResult.get(ValueLayout.JAVA_INT, 12);
+        int priorMetricsValid = m_begin_result.get(ValueLayout.JAVA_INT, 12);
         Optional<PresentationFrameMetrics> priorMetricsValue = priorMetricsValid != 0
-                ? Optional.of(PresentationFrameMetrics.decode(m_priorMetrics))
+                ? Optional.of(PresentationFrameMetrics.decode(m_prior_metrics))
                 : Optional.empty();
         return new PresentationBeginFrame(status,
-                m_beginResult.get(ValueLayout.JAVA_INT, 4),
-                m_beginResult.get(ValueLayout.JAVA_INT, 8),
-                m_beginResult.get(ValueLayout.JAVA_LONG, 16),
-                m_beginResult.get(ValueLayout.JAVA_LONG, 24),
+                m_begin_result.get(ValueLayout.JAVA_INT, 4),
+                m_begin_result.get(ValueLayout.JAVA_INT, 8),
+                m_begin_result.get(ValueLayout.JAVA_LONG, 16),
+                m_begin_result.get(ValueLayout.JAVA_LONG, 24),
                 priorMetricsValue);
     }
 
@@ -306,15 +306,15 @@ public final class NativePresentationRuntime implements AutoCloseable {
         requireOpen();
         int operationResult;
         try {
-            operationResult = (int) m_submitHandle.invokeExact(m_runtimeAddress,
-                    commandBufferHandle, m_submitResult);
+            operationResult = (int) m_submit_handle.invokeExact(m_runtime_address,
+                    commandBufferHandle, m_submit_result);
         } catch (Throwable invocationFailure) {
-            throw invocationException("submitFrame", m_submitFrameSymbolName,
+            throw invocationException("submitFrame", m_submit_frame_symbol_name,
                     invocationFailure);
         }
-        requireSuccessfulOperation("submitFrame", m_submitFrameSymbolName, operationResult,
-                m_submitResult.get(ValueLayout.JAVA_INT, 4));
-        return PresentationFrameStatus.fromCode(m_submitResult.get(ValueLayout.JAVA_INT, 0));
+        requireSuccessfulOperation("submitFrame", m_submit_frame_symbol_name, operationResult,
+                m_submit_result.get(ValueLayout.JAVA_INT, 4));
+        return PresentationFrameStatus.fromCode(m_submit_result.get(ValueLayout.JAVA_INT, 0));
     }
 
     /**
@@ -336,16 +336,16 @@ public final class NativePresentationRuntime implements AutoCloseable {
         requireOpen();
         int operationResult;
         try {
-            operationResult = (int) m_submitAndPresentClearFrameHandle.invokeExact(
-                    m_runtimeAddress, clearRed, clearGreen, clearBlue, m_submitResult);
+            operationResult = (int) m_submit_and_present_clear_frame_handle.invokeExact(
+                    m_runtime_address, clearRed, clearGreen, clearBlue, m_submit_result);
         } catch (Throwable invocationFailure) {
             throw invocationException("submitAndPresentClearFrame",
-                    m_submitAndPresentClearFrameSymbolName, invocationFailure);
+                    m_submit_and_present_clear_frame_symbol_name, invocationFailure);
         }
         requireSuccessfulOperation("submitAndPresentClearFrame",
-                m_submitAndPresentClearFrameSymbolName, operationResult,
-                m_submitResult.get(ValueLayout.JAVA_INT, 4));
-        return PresentationFrameStatus.fromCode(m_submitResult.get(ValueLayout.JAVA_INT, 0));
+                m_submit_and_present_clear_frame_symbol_name, operationResult,
+                m_submit_result.get(ValueLayout.JAVA_INT, 4));
+        return PresentationFrameStatus.fromCode(m_submit_result.get(ValueLayout.JAVA_INT, 0));
     }
 
     /**
@@ -370,51 +370,51 @@ public final class NativePresentationRuntime implements AutoCloseable {
         requireOpen();
         int operationResult;
         try {
-            operationResult = (int) m_presentClearHandle.invokeExact(m_runtimeAddress,
+            operationResult = (int) m_present_clear_handle.invokeExact(m_runtime_address,
                     framebufferWidth, framebufferHeight, clearRed, clearGreen, clearBlue,
-                    m_beginResult, m_priorMetrics, m_submitResult);
+                    m_begin_result, m_prior_metrics, m_submit_result);
         } catch (Throwable invocationFailure) {
-            throw invocationException("presentClearFrame", m_presentClearFrameSymbolName,
+            throw invocationException("presentClearFrame", m_present_clear_frame_symbol_name,
                     invocationFailure);
         }
-        int submitVulkanResult = m_submitResult.get(ValueLayout.JAVA_INT, 4);
-        int beginVulkanResult = m_beginResult.get(ValueLayout.JAVA_INT, 32);
-        requireSuccessfulOperation("presentClearFrame", m_presentClearFrameSymbolName,
+        int submitVulkanResult = m_submit_result.get(ValueLayout.JAVA_INT, 4);
+        int beginVulkanResult = m_begin_result.get(ValueLayout.JAVA_INT, 32);
+        requireSuccessfulOperation("presentClearFrame", m_present_clear_frame_symbol_name,
                 operationResult, submitVulkanResult != 0 ? submitVulkanResult : beginVulkanResult);
         PresentationFrameStatus beginStatus = PresentationFrameStatus.fromCode(
-                m_beginResult.get(ValueLayout.JAVA_INT, 0));
+                m_begin_result.get(ValueLayout.JAVA_INT, 0));
         PresentationFrameStatus submitStatus = PresentationFrameStatus.fromCode(
-                m_submitResult.get(ValueLayout.JAVA_INT, 0));
-        int priorMetricsValid = m_beginResult.get(ValueLayout.JAVA_INT, 12);
+                m_submit_result.get(ValueLayout.JAVA_INT, 0));
+        int priorMetricsValid = m_begin_result.get(ValueLayout.JAVA_INT, 12);
         Optional<PresentationFrameMetrics> priorMetricsValue = priorMetricsValid != 0
-                ? Optional.of(PresentationFrameMetrics.decode(m_priorMetrics))
+                ? Optional.of(PresentationFrameMetrics.decode(m_prior_metrics))
                 : Optional.empty();
         return new PresentationClearFrame(beginStatus, submitStatus,
-                m_beginResult.get(ValueLayout.JAVA_INT, 4),
-                m_beginResult.get(ValueLayout.JAVA_INT, 8),
-                m_beginResult.get(ValueLayout.JAVA_LONG, 16),
-                m_beginResult.get(ValueLayout.JAVA_LONG, 24),
+                m_begin_result.get(ValueLayout.JAVA_INT, 4),
+                m_begin_result.get(ValueLayout.JAVA_INT, 8),
+                m_begin_result.get(ValueLayout.JAVA_LONG, 16),
+                m_begin_result.get(ValueLayout.JAVA_LONG, 24),
                 priorMetricsValue);
     }
 
     /** The selected neutral swapchain format value. */
     public int selectedFormatValue() {
-        return m_selectedFormatValue;
+        return m_selected_format_value;
     }
 
     /** The selected Vulkan present-mode value. */
     public int selectedPresentModeValue() {
-        return m_selectedPresentModeValue;
+        return m_selected_present_mode_value;
     }
 
     /** The selected Vulkan sharing-mode value. */
     public int selectedSharingModeValue() {
-        return m_selectedSharingModeValue;
+        return m_selected_sharing_mode_value;
     }
 
     /** The number of swapchain images in the current generation. */
     public int swapchainImageCount() {
-        return m_swapchainImageCount;
+        return m_swapchain_image_count;
     }
 
     /**
@@ -427,29 +427,29 @@ public final class NativePresentationRuntime implements AutoCloseable {
      */
     @Override
     public void close() throws NativePresentationRuntimeException {
-        if (m_isClosed) {
+        if (m_is_closed) {
             return;
         }
-        m_isClosed = true;
+        m_is_closed = true;
         try {
             int operationResult;
             try {
-                operationResult = (int) m_destroyHandle.invokeExact(m_runtimeAddress);
+                operationResult = (int) m_destroy_handle.invokeExact(m_runtime_address);
             } catch (Throwable invocationFailure) {
-                throw invocationException("destroyPresentationRuntime", m_destroySymbolName,
+                throw invocationException("destroyPresentationRuntime", m_destroy_symbol_name,
                         invocationFailure);
             }
-            requireSuccessfulOperation("destroyPresentationRuntime", m_destroySymbolName,
+            requireSuccessfulOperation("destroyPresentationRuntime", m_destroy_symbol_name,
                     operationResult, 0);
         } finally {
-            if (m_libraryArena.scope().isAlive()) {
-                m_libraryArena.close();
+            if (m_library_arena.scope().isAlive()) {
+                m_library_arena.close();
             }
         }
     }
 
     private void requireOpen() {
-        if (m_isClosed) {
+        if (m_is_closed) {
             throw new IllegalStateException("Native presentation runtime is closed");
         }
     }
@@ -470,14 +470,14 @@ public final class NativePresentationRuntime implements AutoCloseable {
             throws NativePresentationRuntimeException {
         int operationResult;
         try {
-            operationResult = (int) m_beginHandle.invokeExact(m_runtimeAddress,
-                    framebufferWidth, framebufferHeight, m_beginResult, m_priorMetrics);
+            operationResult = (int) m_begin_handle.invokeExact(m_runtime_address,
+                    framebufferWidth, framebufferHeight, m_begin_result, m_prior_metrics);
         } catch (Throwable invocationFailure) {
-            throw invocationException("beginFrame", m_beginFrameSymbolName, invocationFailure);
+            throw invocationException("beginFrame", m_begin_frame_symbol_name, invocationFailure);
         }
-        requireSuccessfulOperation("beginFrame", m_beginFrameSymbolName, operationResult,
-                m_beginResult.get(ValueLayout.JAVA_INT, 32));
-        return PresentationFrameStatus.fromCode(m_beginResult.get(ValueLayout.JAVA_INT, 0));
+        requireSuccessfulOperation("beginFrame", m_begin_frame_symbol_name, operationResult,
+                m_begin_result.get(ValueLayout.JAVA_INT, 32));
+        return PresentationFrameStatus.fromCode(m_begin_result.get(ValueLayout.JAVA_INT, 0));
     }
 
     /**
@@ -507,7 +507,7 @@ public final class NativePresentationRuntime implements AutoCloseable {
     private static void requireSuccessfulOperation(String operationName, String symbolName,
                                                    int operationResult, int vulkanResult)
             throws NativePresentationRuntimeException {
-        if (operationResult != m_operationSuccess) {
+        if (operationResult != m_operation_success) {
             throw new NativePresentationRuntimeException(
                     "Native " + operationName + " reported operation result " + operationResult,
                     symbolName, operationResult, vulkanResult);

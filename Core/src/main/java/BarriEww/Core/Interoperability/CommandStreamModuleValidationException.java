@@ -8,10 +8,10 @@ import java.util.OptionalLong;
  * Reports a semantic BECS module-validation failure returned through the Version 1 ABI.
  */
 public final class CommandStreamModuleValidationException extends Exception {
-    private final CommandStreamModuleValidationError m_moduleValidationError;
-    private final long m_moduleByteOffset;
-    private final CommandStreamValidationError m_laneStreamValidationError;
-    private final Long m_laneStreamByteOffset;
+    private final CommandStreamModuleValidationError m_module_validation_error;
+    private final long m_module_byte_offset;
+    private final CommandStreamValidationError m_lane_stream_validation_error;
+    private final Long m_lane_stream_byte_offset;
 
     /**
      * Creates a checked validation failure with module and optional nested lane context.
@@ -28,32 +28,32 @@ public final class CommandStreamModuleValidationException extends Exception {
             Long laneStreamByteOffset) {
         super(buildMessage(moduleValidationError, moduleByteOffset,
                 laneStreamValidationError, laneStreamByteOffset));
-        m_moduleValidationError = moduleValidationError;
-        m_moduleByteOffset = moduleByteOffset;
-        m_laneStreamValidationError = laneStreamValidationError;
-        m_laneStreamByteOffset = laneStreamByteOffset;
+        m_module_validation_error = moduleValidationError;
+        m_module_byte_offset = moduleByteOffset;
+        m_lane_stream_validation_error = laneStreamValidationError;
+        m_lane_stream_byte_offset = laneStreamByteOffset;
     }
 
     /** Returns the semantic module-validation error category. */
     public CommandStreamModuleValidationError moduleValidationError() {
-        return m_moduleValidationError;
+        return m_module_validation_error;
     }
 
     /** Returns the module-relative failure byte offset. */
     public long moduleByteOffset() {
-        return m_moduleByteOffset;
+        return m_module_byte_offset;
     }
 
     /** Returns the optional semantic nested lane-validation error. */
     public Optional<CommandStreamValidationError> laneStreamValidationError() {
-        return Optional.ofNullable(m_laneStreamValidationError);
+        return Optional.ofNullable(m_lane_stream_validation_error);
     }
 
     /** Returns the optional lane-relative failure byte offset. */
     public OptionalLong laneStreamByteOffset() {
-        return m_laneStreamByteOffset == null
+        return m_lane_stream_byte_offset == null
                 ? OptionalLong.empty()
-                : OptionalLong.of(m_laneStreamByteOffset);
+                : OptionalLong.of(m_lane_stream_byte_offset);
     }
 
     /** Builds a deterministic message containing both applicable offset domains. */

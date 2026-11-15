@@ -18,7 +18,7 @@ import java.util.HexFormat;
  * Extracts an embedded Native shared library into a process-private, content-hash-named directory.
  */
 public final class NativeLibraryExtractor {
-    private static final String m_hashAlgorithmName = "SHA-256";
+    private static final String m_hash_algorithm_name = "SHA-256";
 
     /**
      * @note ThreadSafety: Construction is unavailable because this class contains only stateless
@@ -107,11 +107,11 @@ public final class NativeLibraryExtractor {
      */
     private static String calculateContentHash(byte[] resourceBytes) throws IOException {
         try {
-            MessageDigest messageDigest = MessageDigest.getInstance(m_hashAlgorithmName);
+            MessageDigest messageDigest = MessageDigest.getInstance(m_hash_algorithm_name);
             return HexFormat.of().formatHex(messageDigest.digest(resourceBytes));
         } catch (NoSuchAlgorithmException algorithmException) {
             throw new IOException(
-                "Required content-hash algorithm is unavailable: " + m_hashAlgorithmName,
+                "Required content-hash algorithm is unavailable: " + m_hash_algorithm_name,
                 algorithmException);
         }
     }

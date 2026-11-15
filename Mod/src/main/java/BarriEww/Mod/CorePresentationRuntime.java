@@ -13,7 +13,7 @@ import java.util.Objects;
  * Core owns its Native runtime and borrows the caller's Vulkan bootstrap handles.
  */
 public final class CorePresentationRuntime implements PresentationRuntime {
-    private final NativePresentationRuntime m_nativePresentationRuntime;
+    private final NativePresentationRuntime m_native_presentation_runtime;
 
     /**
      * @note ThreadSafety: Construction and all delegated use occur on the owning render thread.
@@ -23,7 +23,7 @@ public final class CorePresentationRuntime implements PresentationRuntime {
      * @warning MemoryOwnership: Ownership of nativePresentationRuntime transfers to this adapter.
      */
     CorePresentationRuntime(NativePresentationRuntime nativePresentationRuntime) {
-        m_nativePresentationRuntime = Objects.requireNonNull(
+        m_native_presentation_runtime = Objects.requireNonNull(
             nativePresentationRuntime, "nativePresentationRuntime");
     }
 
@@ -41,7 +41,7 @@ public final class CorePresentationRuntime implements PresentationRuntime {
     public PresentationFrameStatus beginFrameStatus(
         int framebufferWidth,
         int framebufferHeight) throws NativePresentationRuntimeException {
-        return m_nativePresentationRuntime.beginFrameStatus(framebufferWidth, framebufferHeight);
+        return m_native_presentation_runtime.beginFrameStatus(framebufferWidth, framebufferHeight);
     }
 
     /**
@@ -60,7 +60,7 @@ public final class CorePresentationRuntime implements PresentationRuntime {
         float clearRed,
         float clearGreen,
         float clearBlue) throws NativePresentationRuntimeException {
-        return m_nativePresentationRuntime.submitAndPresentClearFrame(
+        return m_native_presentation_runtime.submitAndPresentClearFrame(
             clearRed, clearGreen, clearBlue);
     }
 
@@ -73,6 +73,6 @@ public final class CorePresentationRuntime implements PresentationRuntime {
      */
     @Override
     public void close() throws NativePresentationRuntimeException {
-        m_nativePresentationRuntime.close();
+        m_native_presentation_runtime.close();
     }
 }

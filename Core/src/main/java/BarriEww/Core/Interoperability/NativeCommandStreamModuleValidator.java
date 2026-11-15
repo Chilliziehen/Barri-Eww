@@ -25,41 +25,41 @@ import java.util.Objects;
  * retains no pointer or validated view after return.
  */
 public final class NativeCommandStreamModuleValidator implements AutoCloseable {
-    public static final String m_nativeSymbolName =
+    public static final String m_native_symbol_name =
             "barriEwwValidateCommandStreamModuleVersion1";
 
-    private static final int m_operationSuccess = 0;
-    private static final int m_operationInvalidArgument = 1;
-    private static final int m_operationValidationFailure = 2;
-    private static final int m_operationInternalFailure = 3;
-    private static final long m_requiredModuleAlignment = 8;
+    private static final int m_operation_success = 0;
+    private static final int m_operation_invalid_argument = 1;
+    private static final int m_operation_validation_failure = 2;
+    private static final int m_operation_internal_failure = 3;
+    private static final long m_required_module_alignment = 8;
 
-    private static final StructLayout m_validationStatusLayout = MemoryLayout.structLayout(
+    private static final StructLayout m_validation_status_layout = MemoryLayout.structLayout(
             ValueLayout.JAVA_INT.withName("moduleValidationErrorCode"),
             ValueLayout.JAVA_INT.withName("laneStreamValidationErrorCode"),
             ValueLayout.JAVA_LONG.withName("moduleByteOffset"),
             ValueLayout.JAVA_LONG.withName("laneStreamByteOffset"));
 
-    private static final long m_moduleValidationErrorCodeOffset = m_validationStatusLayout
+    private static final long m_module_validation_error_code_offset = m_validation_status_layout
             .byteOffset(groupElement("moduleValidationErrorCode"));
-    private static final long m_laneStreamValidationErrorCodeOffset = m_validationStatusLayout
+    private static final long m_lane_stream_validation_error_code_offset = m_validation_status_layout
             .byteOffset(groupElement("laneStreamValidationErrorCode"));
-    private static final long m_moduleByteOffset = m_validationStatusLayout
+    private static final long m_module_byte_offset = m_validation_status_layout
             .byteOffset(groupElement("moduleByteOffset"));
-    private static final long m_laneStreamByteOffset = m_validationStatusLayout
+    private static final long m_lane_stream_byte_offset = m_validation_status_layout
             .byteOffset(groupElement("laneStreamByteOffset"));
 
-    private static final FunctionDescriptor m_validationFunctionDescriptor =
+    private static final FunctionDescriptor m_validation_function_descriptor =
             FunctionDescriptor.of(ValueLayout.JAVA_INT,
                     ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS);
 
-    private final Arena m_libraryArena;
-    private final MethodHandle m_validationHandle;
+    private final Arena m_library_arena;
+    private final MethodHandle m_validation_handle;
 
     private NativeCommandStreamModuleValidator(Arena libraryArena,
                                                 MethodHandle validationHandle) {
-        m_libraryArena = libraryArena;
-        m_validationHandle = validationHandle;
+        m_library_arena = libraryArena;
+        m_validation_handle = validationHandle;
     }
 
     /**
@@ -81,24 +81,24 @@ public final class NativeCommandStreamModuleValidator implements AutoCloseable {
         if (!nativeLibraryPath.isAbsolute()) {
             throw new NativeLibraryLoadingException(
                     "Native library path must be absolute: " + nativeLibraryPath,
-                    absoluteLibraryPath, m_nativeSymbolName, null);
+                    absoluteLibraryPath, m_native_symbol_name, null);
         }
 
         Arena libraryArena = Arena.ofConfined();
         try {
             SymbolLookup symbolLookup = SymbolLookup.libraryLookup(
                     absoluteLibraryPath, libraryArena);
-            MemorySegment nativeFunctionAddress = symbolLookup.find(m_nativeSymbolName)
+            MemorySegment nativeFunctionAddress = symbolLookup.find(m_native_symbol_name)
                     .orElseThrow(() -> new IllegalArgumentException(
-                            "Native symbol is absent: " + m_nativeSymbolName));
+                            "Native symbol is absent: " + m_native_symbol_name));
             MethodHandle validationHandle = Linker.nativeLinker().downcallHandle(
-                    nativeFunctionAddress, m_validationFunctionDescriptor);
+                    nativeFunctionAddress, m_validation_function_descriptor);
             return new NativeCommandStreamModuleValidator(libraryArena, validationHandle);
         } catch (Throwable loadingFailure) {
             libraryArena.close();
             throw new NativeLibraryLoadingException(
                     "Failed to open Native FFM module validator at " + absoluteLibraryPath,
-                    absoluteLibraryPath, m_nativeSymbolName, loadingFailure);
+                    absoluteLibraryPath, m_native_symbol_name, loadingFailure);
         }
     }
 
@@ -132,19 +132,19 @@ public final class NativeCommandStreamModuleValidator implements AutoCloseable {
         if (!moduleSegment.isNative()) {
             throw new IllegalArgumentException("moduleSegment must be native memory");
         }
-        if (moduleSegment.address() % m_requiredModuleAlignment != 0) {
+        if (moduleSegment.address() % m_required_module_alignment != 0) {
             throw new IllegalArgumentException("moduleSegment base must be 8-byte aligned");
         }
 
         try (Arena statusArena = Arena.ofConfined()) {
-            MemorySegment validationStatus = statusArena.allocate(m_validationStatusLayout);
+            MemorySegment validationStatus = statusArena.allocate(m_validation_status_layout);
             int operationResult;
             try {
-                operationResult = (int) m_validationHandle.invokeExact(
+                operationResult = (int) m_validation_handle.invokeExact(
                         moduleSegment, moduleSegment.byteSize(), validationStatus);
             } catch (Throwable invocationFailure) {
                 throw new NativeCommandStreamModuleInvocationException(
-                        "Native module-validation invocation failed", m_nativeSymbolName,
+                        "Native module-validation invocation failed", m_native_symbol_name,
                         -1, invocationFailure);
             }
             translateOperationResult(operationResult, validationStatus);
@@ -160,14 +160,14 @@ public final class NativeCommandStreamModuleValidator implements AutoCloseable {
      */
     @Override
     public void close() {
-        if (m_libraryArena.scope().isAlive()) {
-            m_libraryArena.close();
+        if (m_library_arena.scope().isAlive()) {
+            m_library_arena.close();
         }
     }
 
     /** Ensures the instance-owned lookup Arena remains live. */
     private void requireOpen() {
-        if (!m_libraryArena.scope().isAlive()) {
+        if (!m_library_arena.scope().isAlive()) {
             throw new IllegalStateException("Native module validator is closed");
         }
     }
@@ -178,35 +178,35 @@ public final class NativeCommandStreamModuleValidator implements AutoCloseable {
             throws CommandStreamModuleValidationException,
             NativeCommandStreamModuleInvocationException {
         switch (operationResult) {
-            case m_operationSuccess -> {
+            case m_operation_success -> {
                 requireZeroStatus(validationStatus);
                 return;
             }
-            case m_operationValidationFailure -> throwValidationException(validationStatus);
-            case m_operationInvalidArgument -> throw new NativeCommandStreamModuleInvocationException(
+            case m_operation_validation_failure -> throwValidationException(validationStatus);
+            case m_operation_invalid_argument -> throw new NativeCommandStreamModuleInvocationException(
                     "Native module-validation boundary rejected Java arguments",
-                    m_nativeSymbolName, operationResult, null);
-            case m_operationInternalFailure -> throw new NativeCommandStreamModuleInvocationException(
+                    m_native_symbol_name, operationResult, null);
+            case m_operation_internal_failure -> throw new NativeCommandStreamModuleInvocationException(
                     "Native module-validation boundary contained an internal failure",
-                    m_nativeSymbolName, operationResult, null);
+                    m_native_symbol_name, operationResult, null);
             default -> throw new NativeCommandStreamModuleInvocationException(
                     "Native module-validation boundary returned unknown operation result "
                             + operationResult,
-                    m_nativeSymbolName, operationResult, null);
+                    m_native_symbol_name, operationResult, null);
         }
     }
 
     /** Ensures a successful Native operation returned a fully cleared status envelope. */
     private static void requireZeroStatus(MemorySegment validationStatus)
             throws NativeCommandStreamModuleInvocationException {
-        if (validationStatus.get(ValueLayout.JAVA_INT, m_moduleValidationErrorCodeOffset) != 0
+        if (validationStatus.get(ValueLayout.JAVA_INT, m_module_validation_error_code_offset) != 0
                 || validationStatus.get(ValueLayout.JAVA_INT,
-                        m_laneStreamValidationErrorCodeOffset) != 0
-                || validationStatus.get(ValueLayout.JAVA_LONG, m_moduleByteOffset) != 0
-                || validationStatus.get(ValueLayout.JAVA_LONG, m_laneStreamByteOffset) != 0) {
+                        m_lane_stream_validation_error_code_offset) != 0
+                || validationStatus.get(ValueLayout.JAVA_LONG, m_module_byte_offset) != 0
+                || validationStatus.get(ValueLayout.JAVA_LONG, m_lane_stream_byte_offset) != 0) {
             throw new NativeCommandStreamModuleInvocationException(
                     "Native success returned a non-zero validation status",
-                    m_nativeSymbolName, m_operationSuccess, null);
+                    m_native_symbol_name, m_operation_success, null);
         }
     }
 
@@ -215,13 +215,13 @@ public final class NativeCommandStreamModuleValidator implements AutoCloseable {
             throws CommandStreamModuleValidationException,
             NativeCommandStreamModuleInvocationException {
         int moduleErrorCode = validationStatus.get(
-                ValueLayout.JAVA_INT, m_moduleValidationErrorCodeOffset);
+                ValueLayout.JAVA_INT, m_module_validation_error_code_offset);
         int laneStreamErrorCode = validationStatus.get(
-                ValueLayout.JAVA_INT, m_laneStreamValidationErrorCodeOffset);
+                ValueLayout.JAVA_INT, m_lane_stream_validation_error_code_offset);
         long moduleByteOffset = validationStatus.get(
-                ValueLayout.JAVA_LONG, m_moduleByteOffset);
+                ValueLayout.JAVA_LONG, m_module_byte_offset);
         long laneStreamByteOffset = validationStatus.get(
-                ValueLayout.JAVA_LONG, m_laneStreamByteOffset);
+                ValueLayout.JAVA_LONG, m_lane_stream_byte_offset);
 
         try {
             CommandStreamModuleValidationError moduleValidationError =
@@ -239,7 +239,7 @@ public final class NativeCommandStreamModuleValidator implements AutoCloseable {
         } catch (IllegalArgumentException decodingFailure) {
             throw new NativeCommandStreamModuleInvocationException(
                     "Native validation status contains an unknown stable error code",
-                    m_nativeSymbolName, m_operationValidationFailure, decodingFailure);
+                    m_native_symbol_name, m_operation_validation_failure, decodingFailure);
         }
     }
 }

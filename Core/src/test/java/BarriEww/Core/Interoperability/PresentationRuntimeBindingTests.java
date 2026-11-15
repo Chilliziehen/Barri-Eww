@@ -27,7 +27,7 @@ class PresentationRuntimeBindingTests {
     @Test
     void submitAndPresentClearFrameSymbolNameMatchesVersionOneContract() {
         assertEquals("barriEwwSubmitAndPresentClearFrameVersion1",
-                NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName);
+                NativePresentationRuntime.m_submit_and_present_clear_frame_symbol_name);
     }
 
     @Test
@@ -38,7 +38,7 @@ class PresentationRuntimeBindingTests {
                 NativeLibraryLoadingException.class,
                 () -> NativePresentationRuntime.create(Path.of("BarriEwwNativeFfm"), handles,
                         1280, 720, 2));
-        assertEquals(NativePresentationRuntime.m_createSymbolName,
+        assertEquals(NativePresentationRuntime.m_create_symbol_name,
                 loadingException.nativeSymbolName());
     }
 
@@ -55,16 +55,16 @@ class PresentationRuntimeBindingTests {
         NativePresentationRuntimeException runtimeException = assertThrows(
                 NativePresentationRuntimeException.class, runtime::close);
 
-        assertEquals(NativePresentationRuntime.m_destroySymbolName,
+        assertEquals(NativePresentationRuntime.m_destroy_symbol_name,
                 runtimeException.nativeSymbolName());
         assertEquals(4, runtimeException.operationResultCode());
         assertEquals(0, runtimeException.vulkanResult());
         assertFalse(libraryArena.scope().isAlive());
-        assertEquals(1, destroyAttemptObserver.m_invocationCount);
-        assertEquals(0L, destroyAttemptObserver.m_runtimeAddress);
+        assertEquals(1, destroyAttemptObserver.m_invocation_count);
+        assertEquals(0L, destroyAttemptObserver.m_runtime_address);
 
         assertDoesNotThrow(runtime::close);
-        assertEquals(1, destroyAttemptObserver.m_invocationCount);
+        assertEquals(1, destroyAttemptObserver.m_invocation_count);
     }
 
     @Test
@@ -80,17 +80,17 @@ class PresentationRuntimeBindingTests {
         NativePresentationRuntimeException runtimeException = assertThrows(
                 NativePresentationRuntimeException.class, runtime::close);
 
-        assertEquals(NativePresentationRuntime.m_destroySymbolName,
+        assertEquals(NativePresentationRuntime.m_destroy_symbol_name,
                 runtimeException.nativeSymbolName());
         assertEquals(-1, runtimeException.operationResultCode());
         assertEquals(0, runtimeException.vulkanResult());
         assertTrue(runtimeException.getMessage().contains("Injected destroy failure"));
         assertFalse(libraryArena.scope().isAlive());
-        assertEquals(1, destroyAttemptObserver.m_invocationCount);
-        assertEquals(0L, destroyAttemptObserver.m_runtimeAddress);
+        assertEquals(1, destroyAttemptObserver.m_invocation_count);
+        assertEquals(0L, destroyAttemptObserver.m_runtime_address);
 
         assertDoesNotThrow(runtime::close);
-        assertEquals(1, destroyAttemptObserver.m_invocationCount);
+        assertEquals(1, destroyAttemptObserver.m_invocation_count);
     }
 
     @Test
@@ -106,10 +106,10 @@ class PresentationRuntimeBindingTests {
         assertDoesNotThrow(runtime::close);
 
         assertFalse(libraryArena.scope().isAlive());
-        assertEquals(1, destroyAttemptObserver.m_invocationCount);
-        assertEquals(0L, destroyAttemptObserver.m_runtimeAddress);
+        assertEquals(1, destroyAttemptObserver.m_invocation_count);
+        assertEquals(0L, destroyAttemptObserver.m_runtime_address);
         assertDoesNotThrow(runtime::close);
-        assertEquals(1, destroyAttemptObserver.m_invocationCount);
+        assertEquals(1, destroyAttemptObserver.m_invocation_count);
     }
 
     @Test
@@ -175,15 +175,15 @@ class PresentationRuntimeBindingTests {
         runtime.submitAndPresentClearFrame(0.1f, 0.2f, 0.3f);
         runtime.submitAndPresentClearFrame(0.1f, 0.2f, 0.3f);
 
-        assertTrue(invocationObserver.m_firstBeginResultAddress != 0L);
-        assertTrue(invocationObserver.m_firstPriorMetricsAddress != 0L);
-        assertTrue(invocationObserver.m_firstSubmitResultAddress != 0L);
-        assertEquals(invocationObserver.m_firstBeginResultAddress,
-                invocationObserver.m_secondBeginResultAddress);
-        assertEquals(invocationObserver.m_firstPriorMetricsAddress,
-                invocationObserver.m_secondPriorMetricsAddress);
-        assertEquals(invocationObserver.m_firstSubmitResultAddress,
-                invocationObserver.m_secondSubmitResultAddress);
+        assertTrue(invocationObserver.m_first_begin_result_address != 0L);
+        assertTrue(invocationObserver.m_first_prior_metrics_address != 0L);
+        assertTrue(invocationObserver.m_first_submit_result_address != 0L);
+        assertEquals(invocationObserver.m_first_begin_result_address,
+                invocationObserver.m_second_begin_result_address);
+        assertEquals(invocationObserver.m_first_prior_metrics_address,
+                invocationObserver.m_second_prior_metrics_address);
+        assertEquals(invocationObserver.m_first_submit_result_address,
+                invocationObserver.m_second_submit_result_address);
         runtime.close();
     }
 
@@ -191,7 +191,7 @@ class PresentationRuntimeBindingTests {
     void nativeClearedInvalidMetricsDoNotLeakPriorOptionalValue() throws Exception {
         Arena libraryArena = Arena.ofConfined();
         FrameInvocationObserver invocationObserver = new FrameInvocationObserver();
-        invocationObserver.m_shouldAlternateMetricsValidity = true;
+        invocationObserver.m_should_alternate_metrics_validity = true;
         NativePresentationRuntime runtime = createRuntimeForFrameObservationTest(
                 libraryArena, invocationObserver);
 
@@ -208,7 +208,7 @@ class PresentationRuntimeBindingTests {
     void operationFailuresReadRawVulkanResultsFromExactOffsets() throws Exception {
         Arena libraryArena = Arena.ofConfined();
         FrameInvocationObserver invocationObserver = new FrameInvocationObserver();
-        invocationObserver.m_beginOperationResult = 3;
+        invocationObserver.m_begin_operation_result = 3;
         NativePresentationRuntime runtime = createRuntimeForFrameObservationTest(
                 libraryArena, invocationObserver);
 
@@ -217,17 +217,17 @@ class PresentationRuntimeBindingTests {
                 () -> runtime.beginFrameStatus(1280, 720));
         assertEquals(3, beginFailure.operationResultCode());
         assertEquals(-1001, beginFailure.vulkanResult());
-        assertEquals(NativePresentationRuntime.m_beginFrameSymbolName,
+        assertEquals(NativePresentationRuntime.m_begin_frame_symbol_name,
                 beginFailure.nativeSymbolName());
 
-        invocationObserver.m_beginOperationResult = 0;
-        invocationObserver.m_submitAndPresentClearFrameOperationResult = 3;
+        invocationObserver.m_begin_operation_result = 0;
+        invocationObserver.m_submit_and_present_clear_frame_operation_result = 3;
         NativePresentationRuntimeException submitFailure = assertThrows(
                 NativePresentationRuntimeException.class,
                 () -> runtime.submitAndPresentClearFrame(0.1f, 0.2f, 0.3f));
         assertEquals(3, submitFailure.operationResultCode());
         assertEquals(-1002, submitFailure.vulkanResult());
-        assertEquals(NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName,
+        assertEquals(NativePresentationRuntime.m_submit_and_present_clear_frame_symbol_name,
                 submitFailure.nativeSymbolName());
         runtime.close();
     }
@@ -241,10 +241,10 @@ class PresentationRuntimeBindingTests {
                 NativeLibraryLoadingException.class,
                 () -> NativePresentationRuntime.findSymbol(missingSymbolLookup,
                         nativeLibraryPath,
-                        NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName));
+                        NativePresentationRuntime.m_submit_and_present_clear_frame_symbol_name));
 
         assertEquals(nativeLibraryPath, loadingException.nativeLibraryPath());
-        assertEquals(NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName,
+        assertEquals(NativePresentationRuntime.m_submit_and_present_clear_frame_symbol_name,
                 loadingException.nativeSymbolName());
     }
 
@@ -347,14 +347,14 @@ class PresentationRuntimeBindingTests {
 
     /** Records one deterministic destroy attempt for lifetime-finalization tests. */
     private static final class DestroyAttemptObserver {
-        private final boolean m_throwsOnInvocation;
-        private final int m_operationResult;
-        private int m_invocationCount;
-        private long m_runtimeAddress;
+        private final boolean m_throws_on_invocation;
+        private final int m_operation_result;
+        private int m_invocation_count;
+        private long m_runtime_address;
 
         private DestroyAttemptObserver(boolean throwsOnInvocation, int operationResult) {
-            m_throwsOnInvocation = throwsOnInvocation;
-            m_operationResult = operationResult;
+            m_throws_on_invocation = throwsOnInvocation;
+            m_operation_result = operationResult;
         }
 
         /**
@@ -364,13 +364,13 @@ class PresentationRuntimeBindingTests {
          * @return int Configured operation result when invocation does not throw
          */
         private int destroy(long runtimeAddress) {
-            m_invocationCount++;
-            m_runtimeAddress = runtimeAddress;
-            if (m_throwsOnInvocation) {
+            m_invocation_count++;
+            m_runtime_address = runtimeAddress;
+            if (m_throws_on_invocation) {
                 throw new IllegalStateException(
                         "Injected destroy failure at " + runtimeAddress);
             }
-            return m_operationResult;
+            return m_operation_result;
         }
     }
 
@@ -473,17 +473,17 @@ class PresentationRuntimeBindingTests {
      *          observed MemorySegment and closes their confined Arena.
      */
     private static final class FrameInvocationObserver {
-        private long m_firstBeginResultAddress;
-        private long m_secondBeginResultAddress;
-        private long m_firstPriorMetricsAddress;
-        private long m_secondPriorMetricsAddress;
-        private long m_firstSubmitResultAddress;
-        private long m_secondSubmitResultAddress;
-        private int m_beginInvocationCount;
-        private int m_submitAndPresentClearFrameInvocationCount;
-        private int m_beginOperationResult;
-        private int m_submitAndPresentClearFrameOperationResult;
-        private boolean m_shouldAlternateMetricsValidity;
+        private long m_first_begin_result_address;
+        private long m_second_begin_result_address;
+        private long m_first_prior_metrics_address;
+        private long m_second_prior_metrics_address;
+        private long m_first_submit_result_address;
+        private long m_second_submit_result_address;
+        private int m_begin_invocation_count;
+        private int m_submit_and_present_clear_frame_invocation_count;
+        private int m_begin_operation_result;
+        private int m_submit_and_present_clear_frame_operation_result;
+        private boolean m_should_alternate_metrics_validity;
 
         /**
          * @note ThreadSafety: Test-confined; invoke serially from the owning test thread.
@@ -502,22 +502,22 @@ class PresentationRuntimeBindingTests {
                                MemorySegment beginResult, MemorySegment priorMetrics) {
             beginResult.fill((byte) 0);
             priorMetrics.fill((byte) 0);
-            if (m_beginInvocationCount == 0) {
-                m_firstBeginResultAddress = beginResult.address();
-                m_firstPriorMetricsAddress = priorMetrics.address();
-            } else if (m_beginInvocationCount == 1) {
-                m_secondBeginResultAddress = beginResult.address();
-                m_secondPriorMetricsAddress = priorMetrics.address();
+            if (m_begin_invocation_count == 0) {
+                m_first_begin_result_address = beginResult.address();
+                m_first_prior_metrics_address = priorMetrics.address();
+            } else if (m_begin_invocation_count == 1) {
+                m_second_begin_result_address = beginResult.address();
+                m_second_prior_metrics_address = priorMetrics.address();
             }
-            if (m_shouldAlternateMetricsValidity && m_beginInvocationCount == 0) {
+            if (m_should_alternate_metrics_validity && m_begin_invocation_count == 0) {
                 beginResult.set(ValueLayout.JAVA_INT, 12, 1);
                 priorMetrics.set(ValueLayout.JAVA_LONG, 0, 91L);
             }
             beginResult.set(ValueLayout.JAVA_INT, 32, -1001);
             beginResult.set(ValueLayout.JAVA_INT, 36, -2001);
-            ++m_beginInvocationCount;
+            ++m_begin_invocation_count;
             return runtimeAddress == 0L && framebufferWidth == 1280 && framebufferHeight == 720
-                    ? m_beginOperationResult : 1;
+                    ? m_begin_operation_result : 1;
         }
 
         /**
@@ -537,16 +537,16 @@ class PresentationRuntimeBindingTests {
                                                float clearGreen, float clearBlue,
                                                MemorySegment submitResult) {
             submitResult.fill((byte) 0);
-            if (m_submitAndPresentClearFrameInvocationCount == 0) {
-                m_firstSubmitResultAddress = submitResult.address();
-            } else if (m_submitAndPresentClearFrameInvocationCount == 1) {
-                m_secondSubmitResultAddress = submitResult.address();
+            if (m_submit_and_present_clear_frame_invocation_count == 0) {
+                m_first_submit_result_address = submitResult.address();
+            } else if (m_submit_and_present_clear_frame_invocation_count == 1) {
+                m_second_submit_result_address = submitResult.address();
             }
             submitResult.set(ValueLayout.JAVA_INT, 4, -1002);
-            ++m_submitAndPresentClearFrameInvocationCount;
+            ++m_submit_and_present_clear_frame_invocation_count;
             return runtimeAddress == 0L && clearRed == 0.1f && clearGreen == 0.2f
                     && clearBlue == 0.3f
-                    ? m_submitAndPresentClearFrameOperationResult : 1;
+                    ? m_submit_and_present_clear_frame_operation_result : 1;
         }
     }
 }

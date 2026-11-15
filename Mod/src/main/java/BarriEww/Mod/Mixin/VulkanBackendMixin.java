@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
  */
 @Mixin(VulkanBackend.class)
 public abstract class VulkanBackendMixin {
-    private boolean m_isBufferDeviceAddressNegotiated;
+    private boolean m_is_buffer_device_address_negotiated;
 
     /**
      * @note ThreadSafety: Called once during serialized Minecraft Vulkan device initialization.
@@ -44,7 +44,7 @@ public abstract class VulkanBackendMixin {
         Set<VulkanFeature> incomingFeatures = invocationArguments.get(2);
         VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation negotiation =
             VulkanDeviceFeatureNegotiation.negotiate(physicalDevice, incomingFeatures);
-        m_isBufferDeviceAddressNegotiated = negotiation.isBufferDeviceAddressNegotiated();
+        m_is_buffer_device_address_negotiated = negotiation.isBufferDeviceAddressNegotiated();
         invocationArguments.set(2, negotiation.negotiatedFeatures());
     }
 
@@ -72,6 +72,6 @@ public abstract class VulkanBackendMixin {
         }
         VulkanDeviceFeatureNegotiation.publishCapability(
             vulkanDevice.vkDevice().address(),
-            m_isBufferDeviceAddressNegotiated);
+            m_is_buffer_device_address_negotiated);
     }
 }

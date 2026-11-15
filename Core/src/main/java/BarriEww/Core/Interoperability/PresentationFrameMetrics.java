@@ -140,10 +140,10 @@ public final class PresentationFrameMetrics {
 
 
     /** The validFlags bit set once a completed frame recorded CPU timings. */
-    public static final int m_cpuMetricsValidFlag = 0x1;
+    public static final int m_cpu_metrics_valid_flag = 0x1;
 
     /** The validFlags bit set once a completed frame recorded GPU timestamp timings. */
-    public static final int m_gpuMetricsValidFlag = 0x2;
+    public static final int m_gpu_metrics_valid_flag = 0x2;
 
     /** The fixed native FrameMetricsVersion1 record layout (112 bytes). */
     public static final MemoryLayout m_layout = MemoryLayout.structLayout(
@@ -166,16 +166,16 @@ public final class PresentationFrameMetrics {
             ValueLayout.JAVA_INT.withName("sharingModeValue"));
 
     /** The native record byte size (112). */
-    public static final long m_byteSize = m_layout.byteSize();
+    public static final long m_byte_size = m_layout.byteSize();
 
     /** Whether the completed frame's CPU segment timings are valid. */
     public boolean isCpuMetricsValid() {
-        return (m_valid_flags & m_cpuMetricsValidFlag) != 0;
+        return (m_valid_flags & m_cpu_metrics_valid_flag) != 0;
     }
 
     /** Whether the completed frame's GPU timestamp timings are valid. */
     public boolean isGpuMetricsValid() {
-        return (m_valid_flags & m_gpuMetricsValidFlag) != 0;
+        return (m_valid_flags & m_gpu_metrics_valid_flag) != 0;
     }
 
     /**

@@ -46,14 +46,14 @@ import org.lwjgl.vulkan.VkQueueFamilyProperties;
  */
 public final class VulkanBootstrap implements AutoCloseable {
     private final VkInstance m_instance;
-    private final VkDevice m_logicalDevice;
+    private final VkDevice m_logical_device;
     private final long m_surface;
     private final PresentationBootstrapHandles m_handles;
 
     private VulkanBootstrap(VkInstance instance, VkDevice logicalDevice, long surface,
                             PresentationBootstrapHandles handles) {
         m_instance = instance;
-        m_logicalDevice = logicalDevice;
+        m_logical_device = logicalDevice;
         m_surface = surface;
         m_handles = handles;
     }
@@ -179,7 +179,7 @@ public final class VulkanBootstrap implements AutoCloseable {
      */
     @Override
     public void close() {
-        vkDestroyDevice(m_logicalDevice, null);
+        vkDestroyDevice(m_logical_device, null);
         KHRSurface.vkDestroySurfaceKHR(m_instance, m_surface, null);
         vkDestroyInstance(m_instance, null);
     }

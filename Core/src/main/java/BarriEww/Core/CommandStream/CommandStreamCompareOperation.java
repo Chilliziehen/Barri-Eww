@@ -17,10 +17,10 @@ public enum CommandStreamCompareOperation {
     GREATER_OR_EQUAL(7),
     ALWAYS(8);
 
-    private final int m_rawCompareOperationValue;
+    private final int m_raw_compare_operation_value;
 
     CommandStreamCompareOperation(int rawCompareOperationValue) {
-        this.m_rawCompareOperationValue = rawCompareOperationValue;
+        this.m_raw_compare_operation_value = rawCompareOperationValue;
     }
 
     /**
@@ -30,6 +30,6 @@ public enum CommandStreamCompareOperation {
      * @return int The compare operation value
      */
     public int rawCompareOperationValue() {
-        return m_rawCompareOperationValue;
+        return m_raw_compare_operation_value;
     }
 }

@@ -44,7 +44,7 @@ class NativeCommandStreamModuleValidatorTests {
                 NativeLibraryLoadingException.class,
                 () -> NativeCommandStreamModuleValidator.open(
                         Path.of("BarriEwwNativeFfm")));
-        assertEquals(NativeCommandStreamModuleValidator.m_nativeSymbolName,
+        assertEquals(NativeCommandStreamModuleValidator.m_native_symbol_name,
                 loadingException.nativeSymbolName());
         assertEquals(Path.of("BarriEwwNativeFfm").toAbsolutePath().normalize(),
                 loadingException.nativeLibraryPath());

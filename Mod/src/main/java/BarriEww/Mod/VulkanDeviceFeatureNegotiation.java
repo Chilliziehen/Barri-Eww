@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class VulkanDeviceFeatureNegotiation {
     private static final Logger m_logger = LoggerFactory.getLogger("Barri-Eww");
-    private static final VulkanFeature m_bufferDeviceAddressFeature = new VulkanFeature(
+    private static final VulkanFeature m_buffer_device_address_feature = new VulkanFeature(
         VulkanBackend.VK12_FEATURES_STRUCT,
         "bufferDeviceAddress",
         VkPhysicalDeviceVulkan12Features.BUFFERDEVICEADDRESS);
@@ -44,7 +44,7 @@ public final class VulkanDeviceFeatureNegotiation {
         return negotiate(
             VulkanBackend.REQUIRED_DEVICE_FEATURES,
             incomingFeatures,
-            m_bufferDeviceAddressFeature,
+            m_buffer_device_address_feature,
             () -> isFeatureSupported(physicalDevice),
             m_logger);
     }
@@ -174,13 +174,13 @@ public final class VulkanDeviceFeatureNegotiation {
             VkPhysicalDeviceFeatures2 physicalDeviceFeatures = VkPhysicalDeviceFeatures2
                 .calloc(memoryStack)
                 .sType$Default();
-            m_bufferDeviceAddressFeature.struct().findOrCreateStructInPNextChain(
+            m_buffer_device_address_feature.struct().findOrCreateStructInPNextChain(
                 physicalDeviceFeatures,
                 memoryStack);
             VK12.vkGetPhysicalDeviceFeatures2(
                 physicalDevice.vkPhysicalDevice(),
                 physicalDeviceFeatures);
-            return m_bufferDeviceAddressFeature.get(physicalDeviceFeatures);
+            return m_buffer_device_address_feature.get(physicalDeviceFeatures);
         }
     }
 

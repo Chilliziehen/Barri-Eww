@@ -30,20 +30,20 @@ class PresentationRuntimeUnitTests {
 
     @Test
     void frameMetricsLayoutMatchesTheNativeRecordSize() {
-        assertEquals(112L, PresentationFrameMetrics.m_byteSize);
+        assertEquals(112L, PresentationFrameMetrics.m_byte_size);
     }
 
     @Test
     void frameMetricsDecodeReadsEveryFixedField() {
         try (Arena testArena = Arena.ofConfined()) {
             MemorySegment metricsSegment =
-                    testArena.allocate(PresentationFrameMetrics.m_byteSize, 8);
+                    testArena.allocate(PresentationFrameMetrics.m_byte_size, 8);
             metricsSegment.set(ValueLayout.JAVA_LONG, 0, 42L);   // frameSequence
             metricsSegment.set(ValueLayout.JAVA_LONG, 8, 7L);    // swapchainGeneration
             metricsSegment.set(ValueLayout.JAVA_INT, 16, 1);     // frameSlotIndex
             metricsSegment.set(ValueLayout.JAVA_INT, 20, 2);     // imageIndex
             metricsSegment.set(ValueLayout.JAVA_INT, 24,
-                    PresentationFrameMetrics.m_cpuMetricsValidFlag);
+                    PresentationFrameMetrics.m_cpu_metrics_valid_flag);
             metricsSegment.set(ValueLayout.JAVA_INT, 28, 0);     // presentResultValue
             metricsSegment.set(ValueLayout.JAVA_LONG, 32, 100L); // fenceWaitNanoseconds
             metricsSegment.set(ValueLayout.JAVA_LONG, 40, 200L); // acquireNanoseconds

@@ -275,8 +275,8 @@ final class BarriEwwClientInitializerTests {
      * Supplies one exact in-memory resource to initializer readiness tests.
      */
     private static final class SingleResourceClassLoader extends ClassLoader {
-        private final String m_resourceName;
-        private final byte[] m_resourceBytes;
+        private final String m_resource_name;
+        private final byte[] m_resource_bytes;
 
         /**
          * @note ThreadSafety: Construction requires exclusive access; the resulting instance is
@@ -288,8 +288,8 @@ final class BarriEwwClientInitializerTests {
          */
         private SingleResourceClassLoader(String resourceName, byte[] resourceBytes) {
             super(null);
-            m_resourceName = resourceName;
-            m_resourceBytes = resourceBytes.clone();
+            m_resource_name = resourceName;
+            m_resource_bytes = resourceBytes.clone();
         }
 
         /**
@@ -301,10 +301,10 @@ final class BarriEwwClientInitializerTests {
          */
         @Override
         public InputStream getResourceAsStream(String resourceName) {
-            if (!m_resourceName.equals(resourceName)) {
+            if (!m_resource_name.equals(resourceName)) {
                 return null;
             }
-            return new ByteArrayInputStream(m_resourceBytes);
+            return new ByteArrayInputStream(m_resource_bytes);
         }
     }
 }

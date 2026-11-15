@@ -23,10 +23,10 @@ class CommandStreamBufferHandleTableWriterTests {
     void tableWriterProducesTheExactWireLayout() {
         CommandStreamBufferHandleTableWriter tableWriter =
                 new CommandStreamBufferHandleTableWriter();
-        assertEquals(0, tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.m_transferSource,
+        assertEquals(0, tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.m_transfer_source,
                 CommandStreamBufferMemoryKind.HOST_VISIBLE_PERSISTENT_MAPPED));
         assertEquals(1, tableWriter.addCreatedBuffer(64,
-                CommandStreamBufferUsage.m_transferDestination,
+                CommandStreamBufferUsage.m_transfer_destination,
                 CommandStreamBufferMemoryKind.DEVICE_LOCAL));
         assertEquals(2, tableWriter.addImportedBuffer(1001));
         assertEquals(80, tableWriter.requiredByteSize());

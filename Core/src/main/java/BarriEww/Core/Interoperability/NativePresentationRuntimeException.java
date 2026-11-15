@@ -6,9 +6,9 @@ package BarriEww.Core.Interoperability;
  * (invalid argument, unsupported surface, Vulkan failure or contained internal failure).
  */
 public final class NativePresentationRuntimeException extends Exception {
-    private final String m_nativeSymbolName;
-    private final int m_operationResultCode;
-    private final int m_vulkanResult;
+    private final String m_native_symbol_name;
+    private final int m_operation_result_code;
+    private final int m_vulkan_result;
 
     /**
      * Creates an operation-level presentation runtime failure.
@@ -21,23 +21,23 @@ public final class NativePresentationRuntimeException extends Exception {
     public NativePresentationRuntimeException(String message, String nativeSymbolName,
                                               int operationResultCode, int vulkanResult) {
         super(message);
-        m_nativeSymbolName = nativeSymbolName;
-        m_operationResultCode = operationResultCode;
-        m_vulkanResult = vulkanResult;
+        m_native_symbol_name = nativeSymbolName;
+        m_operation_result_code = operationResultCode;
+        m_vulkan_result = vulkanResult;
     }
 
     /** Returns the invoked Version 1 native symbol name. */
     public String nativeSymbolName() {
-        return m_nativeSymbolName;
+        return m_native_symbol_name;
     }
 
     /** Returns the native operation result value. */
     public int operationResultCode() {
-        return m_operationResultCode;
+        return m_operation_result_code;
     }
 
     /** Returns the raw VkResult, or 0 when no Vulkan call was involved. */
     public int vulkanResult() {
-        return m_vulkanResult;
+        return m_vulkan_result;
     }
 }

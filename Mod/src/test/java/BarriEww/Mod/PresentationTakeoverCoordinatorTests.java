@@ -31,7 +31,7 @@ import org.slf4j.Logger;
  * @warning MemoryOwnership: Fake runtimes model exclusive Native runtime ownership and record close.
  */
 final class PresentationTakeoverCoordinatorTests {
-    private static final PresentationBootstrapHandles m_bootstrapHandles =
+    private static final PresentationBootstrapHandles m_bootstrap_handles =
         new PresentationBootstrapHandles(1L, 2L, 3L, 4L, 5L, 5L, 6, 6);
 
     /** Verifies every first invalid or unready input permanently commits the surface to vanilla. */
@@ -40,21 +40,21 @@ final class PresentationTakeoverCoordinatorTests {
         PresentationGenerationInputs[] unavailableInputs = {
             null,
             new PresentationGenerationInputs(null, 800, 600, true, true),
-            new PresentationGenerationInputs(m_bootstrapHandles, 0, 600, true, true),
-            new PresentationGenerationInputs(m_bootstrapHandles, 800, -1, true, true),
-            new PresentationGenerationInputs(m_bootstrapHandles, 800, 600, false, true),
-            new PresentationGenerationInputs(m_bootstrapHandles, 800, 600, true, false)
+            new PresentationGenerationInputs(m_bootstrap_handles, 0, 600, true, true),
+            new PresentationGenerationInputs(m_bootstrap_handles, 800, -1, true, true),
+            new PresentationGenerationInputs(m_bootstrap_handles, 800, 600, false, true),
+            new PresentationGenerationInputs(m_bootstrap_handles, 800, 600, true, false)
         };
         for (PresentationGenerationInputs unavailableInput : unavailableInputs) {
             RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
-            runtimeFactory.m_nextRuntime =
+            runtimeFactory.m_next_runtime =
                 new RecordingRuntime("late", runtimeFactory.m_events);
             PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
 
             assertFalse(coordinator.configure(unavailableInput));
             assertFalse(coordinator.configure(readyInputs(800, 600)));
 
-            assertEquals(0, runtimeFactory.m_createCount);
+            assertEquals(0, runtimeFactory.m_create_count);
             assertFalse(coordinator.isTakenOver());
         }
     }
@@ -64,21 +64,21 @@ final class PresentationTakeoverCoordinatorTests {
     void readyInitialGenerationCreatesRuntimeOnce() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
 
         assertTrue(coordinator.configure(readyInputs(800, 600)));
 
-        assertEquals(1, runtimeFactory.m_createCount);
-        assertEquals(2, runtimeFactory.m_framesInFlightCount);
-        assertEquals(m_bootstrapHandles, runtimeFactory.m_bootstrapHandles);
+        assertEquals(1, runtimeFactory.m_create_count);
+        assertEquals(2, runtimeFactory.m_frames_in_flight_count);
+        assertEquals(m_bootstrap_handles, runtimeFactory.m_bootstrap_handles);
         assertEquals(List.of("create:first", "begin:first:800x600", "submit:first"),
             runtimeFactory.m_events);
-        assertEquals(1, runtime.m_beginCount);
-        assertEquals(1, runtime.m_presentCount);
-        assertEquals(0.08f, runtime.m_clearRed);
-        assertEquals(0.72f, runtime.m_clearGreen);
-        assertEquals(0.93f, runtime.m_clearBlue);
+        assertEquals(1, runtime.m_begin_count);
+        assertEquals(1, runtime.m_present_count);
+        assertEquals(0.08f, runtime.m_clear_red);
+        assertEquals(0.72f, runtime.m_clear_green);
+        assertEquals(0.93f, runtime.m_clear_blue);
         assertTrue(coordinator.isTakenOver());
         assertFalse(coordinator.requiresReconfiguration());
     }
@@ -91,8 +91,8 @@ final class PresentationTakeoverCoordinatorTests {
             PresentationFrameStatus.RECREATE_REQUIRED)) {
             RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
             RecordingRuntime runtime = new RecordingRuntime("candidate", runtimeFactory.m_events);
-            runtime.m_beginStatus = beginStatus;
-            runtimeFactory.m_nextRuntime = runtime;
+            runtime.m_begin_status = beginStatus;
+            runtimeFactory.m_next_runtime = runtime;
             PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
 
             assertFalse(coordinator.configure(readyInputs(800, 600)));
@@ -100,14 +100,14 @@ final class PresentationTakeoverCoordinatorTests {
             assertEquals(List.of(
                 "create:candidate", "begin:candidate:800x600", "close:candidate"),
                 runtimeFactory.m_events);
-            assertEquals(0, runtime.m_presentCount);
-            assertEquals(1, runtime.m_closeCount);
+            assertEquals(0, runtime.m_present_count);
+            assertEquals(1, runtime.m_close_count);
             assertFalse(coordinator.isTakenOver());
 
-            runtimeFactory.m_nextRuntime =
+            runtimeFactory.m_next_runtime =
                 new RecordingRuntime("retry", runtimeFactory.m_events);
             assertFalse(coordinator.configure(readyInputs(1024, 768)));
-            assertEquals(1, runtimeFactory.m_createCount);
+            assertEquals(1, runtimeFactory.m_create_count);
         }
     }
 
@@ -119,16 +119,16 @@ final class PresentationTakeoverCoordinatorTests {
             PresentationFrameStatus.RECREATE_REQUIRED)) {
             RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
             RecordingRuntime runtime = new RecordingRuntime("candidate", runtimeFactory.m_events);
-            runtime.m_submitStatus = submitStatus;
-            runtimeFactory.m_nextRuntime = runtime;
+            runtime.m_submit_status = submitStatus;
+            runtimeFactory.m_next_runtime = runtime;
             PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
 
             assertFalse(coordinator.configure(readyInputs(800, 600)));
 
             assertEquals(List.of("create:candidate", "begin:candidate:800x600",
                 "submit:candidate", "close:candidate"), runtimeFactory.m_events);
-            assertEquals(1, runtime.m_presentCount);
-            assertEquals(1, runtime.m_closeCount);
+            assertEquals(1, runtime.m_present_count);
+            assertEquals(1, runtime.m_close_count);
             assertFalse(coordinator.isTakenOver());
         }
     }
@@ -139,16 +139,16 @@ final class PresentationTakeoverCoordinatorTests {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("candidate", runtimeFactory.m_events);
         NativePresentationRuntimeException beginFailure = runtimeFailure("primeBegin");
-        runtime.m_beginFailure = beginFailure;
-        runtimeFactory.m_nextRuntime = runtime;
+        runtime.m_begin_failure = beginFailure;
+        runtimeFactory.m_next_runtime = runtime;
         Logger logger = mock(Logger.class);
         PresentationTakeoverCoordinator coordinator =
             new PresentationTakeoverCoordinator(runtimeFactory, logger);
 
         assertFalse(coordinator.configure(readyInputs(800, 600)));
 
-        assertEquals(1, runtime.m_closeCount);
-        assertEquals(0, runtime.m_presentCount);
+        assertEquals(1, runtime.m_close_count);
+        assertEquals(0, runtime.m_present_count);
         assertFalse(coordinator.isTakenOver());
         verify(logger).error(any(String.class), org.mockito.ArgumentMatchers.same(beginFailure));
     }
@@ -159,16 +159,16 @@ final class PresentationTakeoverCoordinatorTests {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("candidate", runtimeFactory.m_events);
         NativePresentationRuntimeException submitFailure = runtimeFailure("primeSubmit");
-        runtime.m_submitFailure = submitFailure;
-        runtimeFactory.m_nextRuntime = runtime;
+        runtime.m_submit_failure = submitFailure;
+        runtimeFactory.m_next_runtime = runtime;
         Logger logger = mock(Logger.class);
         PresentationTakeoverCoordinator coordinator =
             new PresentationTakeoverCoordinator(runtimeFactory, logger);
 
         assertFalse(coordinator.configure(readyInputs(800, 600)));
 
-        assertEquals(1, runtime.m_closeCount);
-        assertEquals(1, runtime.m_presentCount);
+        assertEquals(1, runtime.m_close_count);
+        assertEquals(1, runtime.m_present_count);
         assertFalse(coordinator.isTakenOver());
         verify(logger).error(any(String.class), org.mockito.ArgumentMatchers.same(submitFailure));
     }
@@ -180,9 +180,9 @@ final class PresentationTakeoverCoordinatorTests {
         RecordingRuntime runtime = new RecordingRuntime("candidate", runtimeFactory.m_events);
         NativePresentationRuntimeException submitFailure = runtimeFailure("primeSubmit");
         NativePresentationRuntimeException closeFailure = runtimeFailure("candidateClose");
-        runtime.m_submitFailure = submitFailure;
-        runtime.m_closeFailure = closeFailure;
-        runtimeFactory.m_nextRuntime = runtime;
+        runtime.m_submit_failure = submitFailure;
+        runtime.m_close_failure = closeFailure;
+        runtimeFactory.m_next_runtime = runtime;
         Logger logger = mock(Logger.class);
         PresentationTakeoverCoordinator coordinator =
             new PresentationTakeoverCoordinator(runtimeFactory, logger);
@@ -192,18 +192,18 @@ final class PresentationTakeoverCoordinatorTests {
         assertSame(submitFailure, closeFailure.getSuppressed()[0]);
         assertTrue(coordinator.isTakenOver());
         assertFalse(coordinator.requiresReconfiguration());
-        assertEquals(1, runtimeFactory.m_createCount);
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtimeFactory.m_create_count);
+        assertEquals(1, runtime.m_close_count);
         verify(logger).error(any(String.class), org.mockito.ArgumentMatchers.same(closeFailure));
 
         assertTrue(coordinator.configure(readyInputs(1024, 768)));
         assertFalse(coordinator.requiresReconfiguration());
-        assertEquals(1, runtimeFactory.m_createCount);
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtimeFactory.m_create_count);
+        assertEquals(1, runtime.m_close_count);
         verify(logger, times(1)).error(any(String.class), any(Throwable.class));
 
         assertDoesNotThrow(coordinator::close);
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtime.m_close_count);
         assertFalse(coordinator.isTakenOver());
     }
 
@@ -213,11 +213,11 @@ final class PresentationTakeoverCoordinatorTests {
         for (boolean isBeginSuboptimal : List.of(true, false)) {
             RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
             RecordingRuntime runtime = new RecordingRuntime("candidate", runtimeFactory.m_events);
-            runtime.m_beginStatus = isBeginSuboptimal
+            runtime.m_begin_status = isBeginSuboptimal
                 ? PresentationFrameStatus.SUBOPTIMAL : PresentationFrameStatus.SUCCESS;
-            runtime.m_submitStatus = isBeginSuboptimal
+            runtime.m_submit_status = isBeginSuboptimal
                 ? PresentationFrameStatus.SUCCESS : PresentationFrameStatus.SUBOPTIMAL;
-            runtimeFactory.m_nextRuntime = runtime;
+            runtimeFactory.m_next_runtime = runtime;
             PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
 
             assertTrue(coordinator.configure(readyInputs(800, 600)));
@@ -231,10 +231,10 @@ final class PresentationTakeoverCoordinatorTests {
     @Test
     void resizeClosesOldRuntimeBeforeCreatingReplacement() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
-        runtimeFactory.m_nextRuntime = new RecordingRuntime("first", runtimeFactory.m_events);
+        runtimeFactory.m_next_runtime = new RecordingRuntime("first", runtimeFactory.m_events);
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
-        runtimeFactory.m_nextRuntime = new RecordingRuntime("second", runtimeFactory.m_events);
+        runtimeFactory.m_next_runtime = new RecordingRuntime("second", runtimeFactory.m_events);
 
         assertTrue(coordinator.configure(readyInputs(1024, 768)));
 
@@ -249,36 +249,36 @@ final class PresentationTakeoverCoordinatorTests {
     void resizePrimeFailureClosesOldAndCandidateBeforeReturningFalse() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime firstRuntime = new RecordingRuntime("first", runtimeFactory.m_events);
-        runtimeFactory.m_nextRuntime = firstRuntime;
+        runtimeFactory.m_next_runtime = firstRuntime;
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
         RecordingRuntime secondRuntime = new RecordingRuntime("second", runtimeFactory.m_events);
-        secondRuntime.m_submitStatus = PresentationFrameStatus.RECREATE_REQUIRED;
-        runtimeFactory.m_nextRuntime = secondRuntime;
+        secondRuntime.m_submit_status = PresentationFrameStatus.RECREATE_REQUIRED;
+        runtimeFactory.m_next_runtime = secondRuntime;
 
         assertFalse(coordinator.configure(readyInputs(1024, 768)));
 
         assertEquals(List.of("create:first", "begin:first:800x600", "submit:first",
             "close:first", "create:second", "begin:second:1024x768", "submit:second",
             "close:second"), runtimeFactory.m_events);
-        assertEquals(1, firstRuntime.m_closeCount);
-        assertEquals(1, secondRuntime.m_closeCount);
+        assertEquals(1, firstRuntime.m_close_count);
+        assertEquals(1, secondRuntime.m_close_count);
         assertFalse(coordinator.isTakenOver());
 
-        runtimeFactory.m_nextRuntime =
+        runtimeFactory.m_next_runtime =
             new RecordingRuntime("third", runtimeFactory.m_events);
         assertFalse(coordinator.configure(readyInputs(1280, 720)));
-        assertEquals(2, runtimeFactory.m_createCount);
+        assertEquals(2, runtimeFactory.m_create_count);
     }
 
     /** Verifies failed replacement leaves configure in the vanilla generation state. */
     @Test
     void replacementFailureReturnsFalseAfterEndingOldTakeover() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
-        runtimeFactory.m_nextRuntime = new RecordingRuntime("first", runtimeFactory.m_events);
+        runtimeFactory.m_next_runtime = new RecordingRuntime("first", runtimeFactory.m_events);
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
-        runtimeFactory.m_creationFailure = runtimeFailure("replacement");
+        runtimeFactory.m_creation_failure = runtimeFailure("replacement");
 
         assertFalse(coordinator.configure(readyInputs(1024, 768)));
 
@@ -289,7 +289,7 @@ final class PresentationTakeoverCoordinatorTests {
         assertDoesNotThrow(coordinator::beginFrame);
         assertDoesNotThrow(coordinator::presentFrame);
         assertFalse(coordinator.configure(readyInputs(1280, 720)));
-        assertEquals(2, runtimeFactory.m_createCount);
+        assertEquals(2, runtimeFactory.m_create_count);
     }
 
     /** Verifies successful frame operations occur in exact order with the fixed clear color. */
@@ -297,7 +297,7 @@ final class PresentationTakeoverCoordinatorTests {
     void successfulBeginThenPresentUsesExactFixedClearColor() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
 
@@ -307,9 +307,9 @@ final class PresentationTakeoverCoordinatorTests {
         assertEquals(List.of("create:first", "begin:first:800x600", "submit:first",
             "begin:first:800x600", "submit:first"),
             runtimeFactory.m_events);
-        assertEquals(0.08f, runtime.m_clearRed);
-        assertEquals(0.72f, runtime.m_clearGreen);
-        assertEquals(0.93f, runtime.m_clearBlue);
+        assertEquals(0.08f, runtime.m_clear_red);
+        assertEquals(0.72f, runtime.m_clear_green);
+        assertEquals(0.93f, runtime.m_clear_blue);
         assertFalse(coordinator.requiresReconfiguration());
     }
 
@@ -318,13 +318,13 @@ final class PresentationTakeoverCoordinatorTests {
     void presentBeforeBeginDoesNotSubmit() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
 
         coordinator.presentFrame();
 
-        assertEquals(1, runtime.m_presentCount);
+        assertEquals(1, runtime.m_present_count);
     }
 
     /** Verifies suboptimal acquisition remains open and requests a later reconfiguration. */
@@ -332,15 +332,15 @@ final class PresentationTakeoverCoordinatorTests {
     void suboptimalBeginStillPresentsAndRequestsReconfiguration() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
-        runtime.m_beginStatus = PresentationFrameStatus.SUBOPTIMAL;
-        runtimeFactory.m_nextRuntime = runtime;
+        runtime.m_begin_status = PresentationFrameStatus.SUBOPTIMAL;
+        runtimeFactory.m_next_runtime = runtime;
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
 
         coordinator.beginFrame();
         coordinator.presentFrame();
 
-        assertEquals(2, runtime.m_presentCount);
+        assertEquals(2, runtime.m_present_count);
         assertTrue(coordinator.requiresReconfiguration());
     }
 
@@ -352,15 +352,15 @@ final class PresentationTakeoverCoordinatorTests {
             PresentationFrameStatus.RECREATE_REQUIRED)) {
             RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
             RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
-            runtimeFactory.m_nextRuntime = runtime;
+            runtimeFactory.m_next_runtime = runtime;
             PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
             assertTrue(coordinator.configure(readyInputs(800, 600)));
-            runtime.m_beginStatus = beginStatus;
+            runtime.m_begin_status = beginStatus;
 
             coordinator.beginFrame();
             coordinator.presentFrame();
 
-            assertEquals(1, runtime.m_presentCount);
+            assertEquals(1, runtime.m_present_count);
             assertTrue(coordinator.requiresReconfiguration());
             assertTrue(coordinator.isTakenOver());
         }
@@ -375,10 +375,10 @@ final class PresentationTakeoverCoordinatorTests {
             PresentationFrameStatus.SURFACE_UNAVAILABLE)) {
             RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
             RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
-            runtimeFactory.m_nextRuntime = runtime;
+            runtimeFactory.m_next_runtime = runtime;
             PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
             assertTrue(coordinator.configure(readyInputs(800, 600)));
-            runtime.m_submitStatus = submitStatus;
+            runtime.m_submit_status = submitStatus;
 
             coordinator.beginFrame();
             coordinator.presentFrame();
@@ -393,34 +393,34 @@ final class PresentationTakeoverCoordinatorTests {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
         NativePresentationRuntimeException beginFailure = runtimeFailure("begin");
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         Logger logger = mock(Logger.class);
         PresentationTakeoverCoordinator coordinator =
             new PresentationTakeoverCoordinator(runtimeFactory, logger);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
-        runtime.m_beginFailure = beginFailure;
+        runtime.m_begin_failure = beginFailure;
 
         assertDoesNotThrow(coordinator::beginFrame);
 
         assertTrue(coordinator.isTakenOver());
         assertTrue(coordinator.requiresReconfiguration());
-        assertEquals(0, runtime.m_closeCount);
-        assertEquals(2, runtime.m_beginCount);
-        assertEquals(1, runtime.m_presentCount);
+        assertEquals(0, runtime.m_close_count);
+        assertEquals(2, runtime.m_begin_count);
+        assertEquals(1, runtime.m_present_count);
 
         assertDoesNotThrow(coordinator::beginFrame);
         assertDoesNotThrow(coordinator::presentFrame);
         assertDoesNotThrow(coordinator::beginFrame);
         assertDoesNotThrow(coordinator::presentFrame);
 
-        assertEquals(2, runtime.m_beginCount);
-        assertEquals(1, runtime.m_presentCount);
+        assertEquals(2, runtime.m_begin_count);
+        assertEquals(1, runtime.m_present_count);
         verify(logger, times(1)).error(any(String.class), any(Throwable.class));
         assertTrue(coordinator.isTakenOver());
         assertFalse(coordinator.configure(readyInputs(1024, 768)));
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtime.m_close_count);
         assertFalse(coordinator.isTakenOver());
-        assertEquals(1, runtimeFactory.m_createCount);
+        assertEquals(1, runtimeFactory.m_create_count);
     }
 
     /** Verifies fatal submit state makes no further Native calls before delayed fallback drains. */
@@ -429,32 +429,32 @@ final class PresentationTakeoverCoordinatorTests {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
         NativePresentationRuntimeException submitFailure = runtimeFailure("submit");
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         Logger logger = mock(Logger.class);
         PresentationTakeoverCoordinator coordinator =
             new PresentationTakeoverCoordinator(runtimeFactory, logger);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
-        runtime.m_submitFailure = submitFailure;
+        runtime.m_submit_failure = submitFailure;
         coordinator.beginFrame();
 
         assertDoesNotThrow(coordinator::presentFrame);
 
         assertTrue(coordinator.isTakenOver());
         assertTrue(coordinator.requiresReconfiguration());
-        assertEquals(2, runtime.m_presentCount);
-        assertEquals(0, runtime.m_closeCount);
-        assertEquals(2, runtime.m_beginCount);
+        assertEquals(2, runtime.m_present_count);
+        assertEquals(0, runtime.m_close_count);
+        assertEquals(2, runtime.m_begin_count);
 
         coordinator.beginFrame();
         coordinator.presentFrame();
         coordinator.beginFrame();
         coordinator.presentFrame();
 
-        assertEquals(2, runtime.m_beginCount);
-        assertEquals(2, runtime.m_presentCount);
+        assertEquals(2, runtime.m_begin_count);
+        assertEquals(2, runtime.m_present_count);
         verify(logger, times(1)).error(any(String.class), any(Throwable.class));
         assertFalse(coordinator.configure(readyInputs(1024, 768)));
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtime.m_close_count);
         assertFalse(coordinator.isTakenOver());
     }
 
@@ -465,22 +465,22 @@ final class PresentationTakeoverCoordinatorTests {
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
         NativePresentationRuntimeException beginFailure = runtimeFailure("begin");
         NativePresentationRuntimeException closeFailure = runtimeFailure("close");
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         Logger logger = mock(Logger.class);
         PresentationTakeoverCoordinator coordinator =
             new PresentationTakeoverCoordinator(runtimeFactory, logger);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
-        runtime.m_beginFailure = beginFailure;
-        runtime.m_closeFailure = closeFailure;
+        runtime.m_begin_failure = beginFailure;
+        runtime.m_close_failure = closeFailure;
 
         coordinator.beginFrame();
         assertTrue(coordinator.configure(readyInputs(1024, 768)));
 
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtime.m_close_count);
         assertSame(beginFailure, closeFailure.getSuppressed()[0]);
         assertEquals(0, beginFailure.getSuppressed().length);
         assertTrue(coordinator.isTakenOver());
-        assertEquals(1, runtimeFactory.m_createCount);
+        assertEquals(1, runtimeFactory.m_create_count);
         verify(logger).error(any(String.class),
             org.mockito.ArgumentMatchers.same(closeFailure));
         verify(logger, times(2)).error(any(String.class), any(Throwable.class));
@@ -492,11 +492,11 @@ final class PresentationTakeoverCoordinatorTests {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
         NativePresentationRuntimeException sharedFailure = runtimeFailure("shared");
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
-        runtime.m_beginFailure = sharedFailure;
-        runtime.m_closeFailure = sharedFailure;
+        runtime.m_begin_failure = sharedFailure;
+        runtime.m_close_failure = sharedFailure;
         coordinator.beginFrame();
 
         assertDoesNotThrow(() -> assertTrue(coordinator.configure(readyInputs(1024, 768))));
@@ -510,31 +510,31 @@ final class PresentationTakeoverCoordinatorTests {
     void resizeCloseFailureEntersTerminalInterceptionWithoutReplacementCreation() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         Logger logger = mock(Logger.class);
         PresentationTakeoverCoordinator coordinator =
             new PresentationTakeoverCoordinator(runtimeFactory, logger);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
-        runtime.m_closeFailure = runtimeFailure("close");
-        runtimeFactory.m_nextRuntime = new RecordingRuntime("second", runtimeFactory.m_events);
+        runtime.m_close_failure = runtimeFailure("close");
+        runtimeFactory.m_next_runtime = new RecordingRuntime("second", runtimeFactory.m_events);
 
         assertTrue(coordinator.configure(readyInputs(1024, 768)));
 
         assertTrue(coordinator.isTakenOver());
         assertFalse(coordinator.requiresReconfiguration());
-        assertEquals(1, runtimeFactory.m_createCount);
+        assertEquals(1, runtimeFactory.m_create_count);
         assertEquals(List.of("create:first", "begin:first:800x600", "submit:first",
             "close:first"), runtimeFactory.m_events);
         verify(logger, times(1)).error(any(String.class), any(Throwable.class));
 
         assertTrue(coordinator.configure(readyInputs(1280, 720)));
         assertFalse(coordinator.requiresReconfiguration());
-        assertEquals(1, runtimeFactory.m_createCount);
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtimeFactory.m_create_count);
+        assertEquals(1, runtime.m_close_count);
         verify(logger, times(1)).error(any(String.class), any(Throwable.class));
 
         assertDoesNotThrow(coordinator::close);
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtime.m_close_count);
         assertFalse(coordinator.isTakenOver());
     }
 
@@ -543,14 +543,14 @@ final class PresentationTakeoverCoordinatorTests {
     void successfulCloseIsIdempotentAndClosesRuntimeExactlyOnce() throws Exception {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
 
         coordinator.close();
         coordinator.close();
 
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtime.m_close_count);
         assertFalse(coordinator.isTakenOver());
     }
 
@@ -561,23 +561,23 @@ final class PresentationTakeoverCoordinatorTests {
         RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
         NativePresentationRuntimeException beginFailure = runtimeFailure("begin");
         NativePresentationRuntimeException closeFailure = runtimeFailure("close");
-        runtimeFactory.m_nextRuntime = runtime;
+        runtimeFactory.m_next_runtime = runtime;
         PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
         assertTrue(coordinator.configure(readyInputs(800, 600)));
-        runtime.m_beginFailure = beginFailure;
-        runtime.m_closeFailure = closeFailure;
+        runtime.m_begin_failure = beginFailure;
+        runtime.m_close_failure = closeFailure;
         coordinator.beginFrame();
 
         assertSame(closeFailure, assertThrows(
             NativePresentationRuntimeException.class, coordinator::close));
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtime.m_close_count);
 
         assertDoesNotThrow(coordinator::close);
         assertDoesNotThrow(coordinator::close);
 
         assertSame(beginFailure, closeFailure.getSuppressed()[0]);
         assertEquals(0, beginFailure.getSuppressed().length);
-        assertEquals(1, runtime.m_closeCount);
+        assertEquals(1, runtime.m_close_count);
         assertFalse(coordinator.isTakenOver());
     }
 
@@ -608,16 +608,16 @@ final class PresentationTakeoverCoordinatorTests {
         try (MockedStatic<NativePresentationRuntime> nativeRuntimeCreation =
                  mockStatic(NativePresentationRuntime.class)) {
             nativeRuntimeCreation.when(() -> NativePresentationRuntime.create(
-                expectedLibraryPath, m_bootstrapHandles, 800, 600, 2)).thenReturn(nativeRuntime);
+                expectedLibraryPath, m_bootstrap_handles, 800, 600, 2)).thenReturn(nativeRuntime);
             CorePresentationRuntimeFactory runtimeFactory =
                 new CorePresentationRuntimeFactory(relativeLibraryPath);
 
             PresentationRuntime runtime = runtimeFactory.create(
-                m_bootstrapHandles, 800, 600, 2);
+                m_bootstrap_handles, 800, 600, 2);
 
             assertTrue(runtime instanceof CorePresentationRuntime);
             nativeRuntimeCreation.verify(() -> NativePresentationRuntime.create(
-                expectedLibraryPath, m_bootstrapHandles, 800, 600, 2));
+                expectedLibraryPath, m_bootstrap_handles, 800, 600, 2));
         }
     }
 
@@ -625,7 +625,7 @@ final class PresentationTakeoverCoordinatorTests {
     @Test
     void libraryLoadingFailureDisablesFutureTakeoverAttempts() {
         RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
-        runtimeFactory.m_loadingFailure = new NativeLibraryLoadingException(
+        runtimeFactory.m_loading_failure = new NativeLibraryLoadingException(
             "loading", Path.of("missing").toAbsolutePath(), "symbol", null);
         Logger logger = mock(Logger.class);
         PresentationTakeoverCoordinator coordinator =
@@ -634,7 +634,7 @@ final class PresentationTakeoverCoordinatorTests {
         assertFalse(coordinator.configure(readyInputs(800, 600)));
         assertFalse(coordinator.configure(readyInputs(1024, 768)));
 
-        assertEquals(1, runtimeFactory.m_createCount);
+        assertEquals(1, runtimeFactory.m_create_count);
         verify(logger).error(any(String.class), any(NativeLibraryLoadingException.class));
     }
 
@@ -651,7 +651,7 @@ final class PresentationTakeoverCoordinatorTests {
         int framebufferWidth,
         int framebufferHeight) {
         return new PresentationGenerationInputs(
-            m_bootstrapHandles, framebufferWidth, framebufferHeight, true, true);
+            m_bootstrap_handles, framebufferWidth, framebufferHeight, true, true);
     }
 
     /**
@@ -682,12 +682,12 @@ final class PresentationTakeoverCoordinatorTests {
     /** Records factory calls and allows each test to select its next outcome. */
     private static final class RecordingRuntimeFactory implements PresentationRuntimeFactory {
         private final List<String> m_events = new ArrayList<>();
-        private RecordingRuntime m_nextRuntime;
-        private NativeLibraryLoadingException m_loadingFailure;
-        private NativePresentationRuntimeException m_creationFailure;
-        private PresentationBootstrapHandles m_bootstrapHandles;
-        private int m_createCount;
-        private int m_framesInFlightCount;
+        private RecordingRuntime m_next_runtime;
+        private NativeLibraryLoadingException m_loading_failure;
+        private NativePresentationRuntimeException m_creation_failure;
+        private PresentationBootstrapHandles m_bootstrap_handles;
+        private int m_create_count;
+        private int m_frames_in_flight_count;
 
         /**
          * @note ThreadSafety: Confined to the invoking test thread.
@@ -709,19 +709,19 @@ final class PresentationTakeoverCoordinatorTests {
             int framebufferHeight,
             int framesInFlightCount)
             throws NativeLibraryLoadingException, NativePresentationRuntimeException {
-            m_createCount++;
-            m_bootstrapHandles = bootstrapHandles;
-            m_framesInFlightCount = framesInFlightCount;
-            if (m_loadingFailure != null) {
+            m_create_count++;
+            m_bootstrap_handles = bootstrapHandles;
+            m_frames_in_flight_count = framesInFlightCount;
+            if (m_loading_failure != null) {
                 m_events.add("create:failure");
-                throw m_loadingFailure;
+                throw m_loading_failure;
             }
-            if (m_creationFailure != null) {
+            if (m_creation_failure != null) {
                 m_events.add("create:failure");
-                throw m_creationFailure;
+                throw m_creation_failure;
             }
-            m_events.add("create:" + m_nextRuntime.m_name);
-            return m_nextRuntime;
+            m_events.add("create:" + m_next_runtime.m_name);
+            return m_next_runtime;
         }
     }
 
@@ -729,17 +729,17 @@ final class PresentationTakeoverCoordinatorTests {
     private static final class RecordingRuntime implements PresentationRuntime {
         private final String m_name;
         private final List<String> m_events;
-        private PresentationFrameStatus m_beginStatus = PresentationFrameStatus.SUCCESS;
-        private PresentationFrameStatus m_submitStatus = PresentationFrameStatus.SUCCESS;
-        private NativePresentationRuntimeException m_beginFailure;
-        private NativePresentationRuntimeException m_submitFailure;
-        private NativePresentationRuntimeException m_closeFailure;
-        private int m_beginCount;
-        private int m_presentCount;
-        private int m_closeCount;
-        private float m_clearRed;
-        private float m_clearGreen;
-        private float m_clearBlue;
+        private PresentationFrameStatus m_begin_status = PresentationFrameStatus.SUCCESS;
+        private PresentationFrameStatus m_submit_status = PresentationFrameStatus.SUCCESS;
+        private NativePresentationRuntimeException m_begin_failure;
+        private NativePresentationRuntimeException m_submit_failure;
+        private NativePresentationRuntimeException m_close_failure;
+        private int m_begin_count;
+        private int m_present_count;
+        private int m_close_count;
+        private float m_clear_red;
+        private float m_clear_green;
+        private float m_clear_blue;
 
         /**
          * @note ThreadSafety: Construction and use are confined to one test thread.
@@ -769,11 +769,11 @@ final class PresentationTakeoverCoordinatorTests {
             int framebufferWidth,
             int framebufferHeight) throws NativePresentationRuntimeException {
             m_events.add("begin:" + m_name + ":" + framebufferWidth + "x" + framebufferHeight);
-            m_beginCount++;
-            if (m_beginFailure != null) {
-                throw m_beginFailure;
+            m_begin_count++;
+            if (m_begin_failure != null) {
+                throw m_begin_failure;
             }
-            return m_beginStatus;
+            return m_begin_status;
         }
 
         /**
@@ -793,23 +793,23 @@ final class PresentationTakeoverCoordinatorTests {
             float clearGreen,
             float clearBlue) throws NativePresentationRuntimeException {
             m_events.add("submit:" + m_name);
-            m_presentCount++;
-            m_clearRed = clearRed;
-            m_clearGreen = clearGreen;
-            m_clearBlue = clearBlue;
-            if (m_submitFailure != null) {
-                throw m_submitFailure;
+            m_present_count++;
+            m_clear_red = clearRed;
+            m_clear_green = clearGreen;
+            m_clear_blue = clearBlue;
+            if (m_submit_failure != null) {
+                throw m_submit_failure;
             }
-            return m_submitStatus;
+            return m_submit_status;
         }
 
         /** Records one idempotence-sensitive close attempt and optionally fails. */
         @Override
         public void close() throws NativePresentationRuntimeException {
             m_events.add("close:" + m_name);
-            m_closeCount++;
-            if (m_closeFailure != null) {
-                throw m_closeFailure;
+            m_close_count++;
+            if (m_close_failure != null) {
+                throw m_close_failure;
             }
         }
     }

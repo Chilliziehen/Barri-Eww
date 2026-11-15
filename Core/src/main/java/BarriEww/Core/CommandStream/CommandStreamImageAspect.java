@@ -13,7 +13,7 @@ public final class CommandStreamImageAspect {
     public static final int m_stencil = 0x4;
 
     /** OR-mask of every image aspect bit assigned in the v0.1 schema. */
-    public static final int m_allKnownAspectFlags = 0x7;
+    public static final int m_all_known_aspect_flags = 0x7;
 
     private CommandStreamImageAspect() {
         // Constants holder; never instantiated.

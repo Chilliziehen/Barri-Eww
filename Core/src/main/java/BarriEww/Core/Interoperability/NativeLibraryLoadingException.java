@@ -7,8 +7,8 @@ import java.nio.file.Path;
  * Reports failure to load the explicit Native FFM library or resolve its Version 1 symbol.
  */
 public final class NativeLibraryLoadingException extends Exception {
-    private final Path m_nativeLibraryPath;
-    private final String m_nativeSymbolName;
+    private final Path m_native_library_path;
+    private final String m_native_symbol_name;
 
     /**
      * Creates a checked library-loading failure with complete lookup context.
@@ -21,17 +21,17 @@ public final class NativeLibraryLoadingException extends Exception {
     public NativeLibraryLoadingException(String message, Path nativeLibraryPath,
                                          String nativeSymbolName, Throwable cause) {
         super(message, cause);
-        m_nativeLibraryPath = nativeLibraryPath;
-        m_nativeSymbolName = nativeSymbolName;
+        m_native_library_path = nativeLibraryPath;
+        m_native_symbol_name = nativeSymbolName;
     }
 
     /** Returns the absolute native shared-library path. */
     public Path nativeLibraryPath() {
-        return m_nativeLibraryPath;
+        return m_native_library_path;
     }
 
     /** Returns the required Version 1 native symbol name. */
     public String nativeSymbolName() {
-        return m_nativeSymbolName;
+        return m_native_symbol_name;
     }
 }

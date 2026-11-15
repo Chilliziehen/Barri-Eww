@@ -16,10 +16,10 @@ public enum CommandStreamBufferMemoryKind {
     /** Host-visible, cached, for GPU-to-host readback. */
     HOST_VISIBLE_READBACK(3);
 
-    private final int m_rawMemoryKindValue;
+    private final int m_raw_memory_kind_value;
 
     CommandStreamBufferMemoryKind(int rawMemoryKindValue) {
-        this.m_rawMemoryKindValue = rawMemoryKindValue;
+        this.m_raw_memory_kind_value = rawMemoryKindValue;
     }
 
     /**
@@ -29,6 +29,6 @@ public enum CommandStreamBufferMemoryKind {
      * @return int The memory kind value
      */
     public int rawMemoryKindValue() {
-        return m_rawMemoryKindValue;
+        return m_raw_memory_kind_value;
     }
 }

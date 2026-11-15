@@ -11,10 +11,10 @@ public enum CommandStreamAttachmentLoadOperation {
     CLEAR(1),
     DONT_CARE(2);
 
-    private final int m_rawLoadOpValue;
+    private final int m_raw_load_op_value;
 
     CommandStreamAttachmentLoadOperation(int rawLoadOperationValue) {
-        this.m_rawLoadOpValue = rawLoadOperationValue;
+        this.m_raw_load_op_value = rawLoadOperationValue;
     }
 
     /**
@@ -24,6 +24,6 @@ public enum CommandStreamAttachmentLoadOperation {
      * @return int The load operation value
      */
     public int rawLoadOperationValue() {
-        return m_rawLoadOpValue;
+        return m_raw_load_op_value;
     }
 }

@@ -14,7 +14,7 @@ import java.util.Objects;
  * its Core runtime while all Vulkan bootstrap handles remain borrowed.
  */
 public final class CorePresentationRuntimeFactory implements PresentationRuntimeFactory {
-    private final Path m_nativeLibraryPath;
+    private final Path m_native_library_path;
 
     /**
      * @note ThreadSafety: Construction publishes immutable normalized path state.
@@ -24,7 +24,7 @@ public final class CorePresentationRuntimeFactory implements PresentationRuntime
      * @warning MemoryOwnership: Path is immutable; the normalized absolute value is retained.
      */
     public CorePresentationRuntimeFactory(Path nativeLibraryPath) {
-        m_nativeLibraryPath = Objects.requireNonNull(
+        m_native_library_path = Objects.requireNonNull(
             nativeLibraryPath, "nativeLibraryPath").toAbsolutePath().normalize();
     }
 
@@ -49,7 +49,7 @@ public final class CorePresentationRuntimeFactory implements PresentationRuntime
         int framesInFlightCount)
         throws NativeLibraryLoadingException, NativePresentationRuntimeException {
         return new CorePresentationRuntime(NativePresentationRuntime.create(
-            m_nativeLibraryPath,
+            m_native_library_path,
             bootstrapHandles,
             framebufferWidth,
             framebufferHeight,

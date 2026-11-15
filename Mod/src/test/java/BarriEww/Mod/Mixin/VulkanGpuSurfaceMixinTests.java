@@ -44,9 +44,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Verifies the thin VulkanGpuSurface backend interception policy and callback state propagation.
  */
 final class VulkanGpuSurfaceMixinTests {
-    private static final String m_coordinatorFieldName =
-        "barrieww$m_presentationTakeoverCoordinator";
-    private static final String m_loggerFieldName = "barrieww$m_logger";
+    private static final String m_coordinator_field_name =
+        "barrieww$m_presentation_takeover_coordinator";
+    private static final String m_logger_field_name = "barrieww$m_logger";
 
     /**
      * @note ThreadSafety: Not concurrency-safe because scoped static adapters are replaced.
@@ -77,7 +77,7 @@ final class VulkanGpuSurfaceMixinTests {
 
             invokeConstructorTail(surfaceMixin, surfaceDevice);
 
-            assertNotNull(getField(surfaceMixin, m_coordinatorFieldName));
+            assertNotNull(getField(surfaceMixin, m_coordinator_field_name));
             handlesAdapter.verify(() -> MinecraftVulkanBootstrapHandles.extractBorrowedHandles(
                 surfaceDevice,
                 4L));
@@ -111,7 +111,7 @@ final class VulkanGpuSurfaceMixinTests {
 
             invokeConstructorTail(surfaceMixin, surfaceDevice);
 
-            assertNull(getField(surfaceMixin, m_coordinatorFieldName));
+            assertNull(getField(surfaceMixin, m_coordinator_field_name));
             handlesAdapter.verify(() -> MinecraftVulkanBootstrapHandles.extractBorrowedHandles(
                 surfaceDevice,
                 4L));
@@ -140,8 +140,8 @@ final class VulkanGpuSurfaceMixinTests {
         CallbackInfo callbackInformation = new CallbackInfo("configure", true);
         setField(surfaceMixin, "m_device", surfaceDevice);
         setField(surfaceMixin, "m_surface", 4L);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
-        setField(surfaceMixin, "m_swapchainSuboptimal", true);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
+        setField(surfaceMixin, "m_swapchain_suboptimal", true);
         when(coordinator.configure(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         when(coordinator.requiresReconfiguration()).thenReturn(false);
 
@@ -168,7 +168,7 @@ final class VulkanGpuSurfaceMixinTests {
             assertTrue(inputs.isNativeLibraryReady());
             assertTrue(inputs.isHostColorTextureReady());
             assertTrue(callbackInformation.isCancelled());
-            assertFalse((boolean) getField(surfaceMixin, "m_swapchainSuboptimal"));
+            assertFalse((boolean) getField(surfaceMixin, "m_swapchain_suboptimal"));
         }
     }
 
@@ -188,7 +188,7 @@ final class VulkanGpuSurfaceMixinTests {
         CallbackInfo callbackInformation = new CallbackInfo("configure", true);
         setField(surfaceMixin, "m_device", surfaceDevice);
         setField(surfaceMixin, "m_surface", 4L);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
         when(coordinator.configure(org.mockito.ArgumentMatchers.any())).thenReturn(false);
         when(coordinator.requiresReconfiguration()).thenReturn(false);
 
@@ -211,7 +211,7 @@ final class VulkanGpuSurfaceMixinTests {
             assertNull(inputsCaptor.getValue().bootstrapHandles());
             assertFalse(inputsCaptor.getValue().isHostColorTextureReady());
             assertFalse(callbackInformation.isCancelled());
-            assertFalse((boolean) getField(surfaceMixin, "m_swapchainSuboptimal"));
+            assertFalse((boolean) getField(surfaceMixin, "m_swapchain_suboptimal"));
         }
     }
 
@@ -231,8 +231,8 @@ final class VulkanGpuSurfaceMixinTests {
         CallbackInfo callbackInformation = new CallbackInfo("configure", true);
         setField(surfaceMixin, "m_device", surfaceDevice);
         setField(surfaceMixin, "m_surface", 4L);
-        setField(surfaceMixin, "m_swapchainSuboptimal", true);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
+        setField(surfaceMixin, "m_swapchain_suboptimal", true);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
         when(coordinator.configure(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         when(coordinator.requiresReconfiguration()).thenReturn(false);
 
@@ -250,7 +250,7 @@ final class VulkanGpuSurfaceMixinTests {
             invokeConfigure(surfaceMixin, configuration(), callbackInformation);
 
             assertTrue(callbackInformation.isCancelled());
-            assertFalse((boolean) getField(surfaceMixin, "m_swapchainSuboptimal"));
+            assertFalse((boolean) getField(surfaceMixin, "m_swapchain_suboptimal"));
         }
     }
 
@@ -281,7 +281,7 @@ final class VulkanGpuSurfaceMixinTests {
         VulkanGpuSurfaceMixin surfaceMixin = newSurfaceMixin();
         PresentationTakeoverCoordinator coordinator = mock(PresentationTakeoverCoordinator.class);
         CallbackInfo callbackInformation = mock(CallbackInfo.class);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
         when(coordinator.isTakenOver()).thenReturn(true);
         when(coordinator.requiresReconfiguration()).thenReturn(true);
 
@@ -293,7 +293,7 @@ final class VulkanGpuSurfaceMixinTests {
         callOrder.verify(coordinator).beginFrame();
         callOrder.verify(coordinator).requiresReconfiguration();
         callOrder.verify(callbackInformation).cancel();
-        assertTrue((boolean) getField(surfaceMixin, "m_swapchainSuboptimal"));
+        assertTrue((boolean) getField(surfaceMixin, "m_swapchain_suboptimal"));
     }
 
     /**
@@ -307,7 +307,7 @@ final class VulkanGpuSurfaceMixinTests {
         VulkanGpuSurfaceMixin surfaceMixin = newSurfaceMixin();
         PresentationTakeoverCoordinator coordinator = mock(PresentationTakeoverCoordinator.class);
         CallbackInfo callbackInformation = mock(CallbackInfo.class);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
 
         invokeNoArgumentCallback(
             surfaceMixin, "barrieww$acquirePresentationTexture", callbackInformation);
@@ -327,7 +327,7 @@ final class VulkanGpuSurfaceMixinTests {
         VulkanGpuSurfaceMixin surfaceMixin = newSurfaceMixin();
         PresentationTakeoverCoordinator coordinator = mock(PresentationTakeoverCoordinator.class);
         CallbackInfo callbackInformation = new CallbackInfo("blitFromTexture", true);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
         when(coordinator.isTakenOver()).thenReturn(true);
 
         Method blitMethod = VulkanGpuSurfaceMixin.class.getDeclaredMethod(
@@ -352,7 +352,7 @@ final class VulkanGpuSurfaceMixinTests {
         VulkanGpuSurfaceMixin surfaceMixin = newSurfaceMixin();
         PresentationTakeoverCoordinator coordinator = mock(PresentationTakeoverCoordinator.class);
         CallbackInfo callbackInformation = mock(CallbackInfo.class);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
         when(coordinator.isTakenOver()).thenReturn(true);
         when(coordinator.requiresReconfiguration()).thenReturn(true);
 
@@ -364,7 +364,7 @@ final class VulkanGpuSurfaceMixinTests {
         callOrder.verify(coordinator).presentFrame();
         callOrder.verify(coordinator).requiresReconfiguration();
         callOrder.verify(callbackInformation).cancel();
-        assertTrue((boolean) getField(surfaceMixin, "m_swapchainSuboptimal"));
+        assertTrue((boolean) getField(surfaceMixin, "m_swapchain_suboptimal"));
     }
 
     /**
@@ -379,8 +379,8 @@ final class VulkanGpuSurfaceMixinTests {
         PresentationTakeoverCoordinator coordinator = mock(PresentationTakeoverCoordinator.class);
         Logger logger = mock(Logger.class);
         CallbackInfo callbackInformation = mock(CallbackInfo.class);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
-        setField(surfaceMixin, m_loggerFieldName, logger);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
+        setField(surfaceMixin, m_logger_field_name, logger);
 
         invokeNoArgumentCallback(
             surfaceMixin, "barrieww$closePresentationTakeover", callbackInformation);
@@ -391,7 +391,7 @@ final class VulkanGpuSurfaceMixinTests {
         verify(logger).info(
             "Presentation takeover closed before Minecraft Vulkan surface teardown");
         verifyNoMoreInteractions(logger);
-        assertNull(getField(surfaceMixin, m_coordinatorFieldName));
+        assertNull(getField(surfaceMixin, m_coordinator_field_name));
         verify(callbackInformation, never()).cancel();
     }
 
@@ -408,8 +408,8 @@ final class VulkanGpuSurfaceMixinTests {
         Logger logger = mock(Logger.class);
         NativePresentationRuntimeException closeFailure =
             new NativePresentationRuntimeException("destroy failed", "destroySymbol", 7, -4);
-        setField(surfaceMixin, m_coordinatorFieldName, coordinator);
-        setField(surfaceMixin, m_loggerFieldName, logger);
+        setField(surfaceMixin, m_coordinator_field_name, coordinator);
+        setField(surfaceMixin, m_logger_field_name, logger);
         org.mockito.Mockito.doThrow(closeFailure).when(coordinator).close();
 
         CallbackInfo callbackInformation = mock(CallbackInfo.class);
@@ -423,7 +423,7 @@ final class VulkanGpuSurfaceMixinTests {
             same(closeFailure));
         verify(coordinator, org.mockito.Mockito.times(1)).close();
         verifyNoMoreInteractions(logger);
-        assertNull(getField(surfaceMixin, m_coordinatorFieldName));
+        assertNull(getField(surfaceMixin, m_coordinator_field_name));
     }
 
     /**

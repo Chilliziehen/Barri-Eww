@@ -27,7 +27,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
     public void onInitializeClient() {
         logNativeLibraryReadiness(
             m_logger,
-            NativeLibraryReadinessHolder.m_nativeLibraryReadiness);
+            NativeLibraryReadinessHolder.m_native_library_readiness);
     }
 
     /**
@@ -73,7 +73,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
      * @return Optional<Path> Immutable readiness path, or empty when unsupported or extraction failed
      */
     public static Optional<Path> nativeLibraryPath() {
-        return NativeLibraryReadinessHolder.m_nativeLibraryReadiness.nativeLibraryPath();
+        return NativeLibraryReadinessHolder.m_native_library_readiness.nativeLibraryPath();
     }
 
     /**
@@ -182,7 +182,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
      * Holds the one-time Native-library readiness result without mutable global state.
      */
     private static final class NativeLibraryReadinessHolder {
-        private static final NativeLibraryReadiness m_nativeLibraryReadiness =
+        private static final NativeLibraryReadiness m_native_library_readiness =
             resolveNativeLibraryReadiness(
                 BarriEwwClientInitializer.class.getClassLoader(),
                 System.getProperty("os.name"),
@@ -202,11 +202,11 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
      * Preserves the complete result of one Native-library readiness attempt.
      */
     private static final class NativeLibraryReadiness {
-        private final String m_operatingSystemName;
-        private final String m_architectureName;
-        private final Optional<String> m_nativeLibraryResource;
-        private final Optional<Path> m_nativeLibraryPath;
-        private final Optional<IOException> m_extractionException;
+        private final String m_operating_system_name;
+        private final String m_architecture_name;
+        private final Optional<String> m_native_library_resource;
+        private final Optional<Path> m_native_library_path;
+        private final Optional<IOException> m_extraction_exception;
 
         /**
          * @note ThreadSafety: Construction requires exclusive access; the resulting instance is
@@ -226,11 +226,11 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
             Optional<String> nativeLibraryResource,
             Optional<Path> nativeLibraryPath,
             Optional<IOException> extractionException) {
-            m_operatingSystemName = operatingSystemName;
-            m_architectureName = architectureName;
-            m_nativeLibraryResource = nativeLibraryResource;
-            m_nativeLibraryPath = nativeLibraryPath;
-            m_extractionException = extractionException;
+            m_operating_system_name = operatingSystemName;
+            m_architecture_name = architectureName;
+            m_native_library_resource = nativeLibraryResource;
+            m_native_library_path = nativeLibraryPath;
+            m_extraction_exception = extractionException;
         }
 
         /**
@@ -240,7 +240,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
          * @return String Captured runtime operating-system name
          */
         private String operatingSystemName() {
-            return m_operatingSystemName;
+            return m_operating_system_name;
         }
 
         /**
@@ -250,7 +250,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
          * @return String Captured runtime processor architecture name
          */
         private String architectureName() {
-            return m_architectureName;
+            return m_architecture_name;
         }
 
         /**
@@ -260,7 +260,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
          * @return Optional<String> Attempted resource, or empty when the platform is unsupported
          */
         private Optional<String> nativeLibraryResource() {
-            return m_nativeLibraryResource;
+            return m_native_library_resource;
         }
 
         /**
@@ -270,7 +270,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
          * @return Optional<Path> Extracted path, or empty when readiness is unavailable
          */
         private Optional<Path> nativeLibraryPath() {
-            return m_nativeLibraryPath;
+            return m_native_library_path;
         }
 
         /**
@@ -281,7 +281,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
          * @return Optional<IOException> Extraction failure, or empty when not attempted or successful
          */
         private Optional<IOException> extractionException() {
-            return m_extractionException;
+            return m_extraction_exception;
         }
     }
 }

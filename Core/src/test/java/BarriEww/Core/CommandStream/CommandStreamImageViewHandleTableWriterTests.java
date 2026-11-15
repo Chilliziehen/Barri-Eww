@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  */
 class CommandStreamImageViewHandleTableWriterTests {
 
-    private static final long m_moduleGraphHash = 0x1122334455667788L;
+    private static final long m_module_graph_hash = 0x1122334455667788L;
 
     /** Builds the canonical two-entry writer used by exact-layout and table golden tests. */
     private static CommandStreamImageViewHandleTableWriter createGoldenTableWriter() {
@@ -63,7 +63,7 @@ class CommandStreamImageViewHandleTableWriterTests {
                 testArena.allocate(imageViewTableWriter.requiredByteSize(), 8);
         imageViewTableWriter.writeTo(imageViewTableSegment);
 
-        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(m_moduleGraphHash);
+        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(m_module_graph_hash);
         moduleWriter.addSection(CommandStreamModuleSectionType.IMAGE_HANDLE_TABLE, 0,
                 imageTableSegment);
         moduleWriter.addSection(CommandStreamModuleSectionType.IMAGE_VIEW_HANDLE_TABLE, 0,

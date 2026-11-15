@@ -20,11 +20,11 @@ import org.junit.jupiter.api.Test;
  * Verifies deterministic extraction of embedded Native shared-library resources.
  */
 final class NativeLibraryExtractorTests {
-    private static final String m_testResourceName = "native/BarriEwwNativeFfm.dll";
-    private static final byte[] m_testResourceBytes = new byte[] {0x42, 0x45, 0x57, 0x57};
-    private static final ClassLoader m_testResourceClassLoader = new TestResourceClassLoader(
+    private static final String m_test_resource_name = "native/BarriEwwNativeFfm.dll";
+    private static final byte[] m_test_resource_bytes = new byte[] {0x42, 0x45, 0x57, 0x57};
+    private static final ClassLoader m_test_resource_class_loader = new TestResourceClassLoader(
         Map.of(
-            m_testResourceName, m_testResourceBytes,
+            m_test_resource_name, m_test_resource_bytes,
             "native/DistinctBarriEwwNativeFfm.dll", new byte[] {0x44}));
 
     /**
@@ -36,9 +36,9 @@ final class NativeLibraryExtractorTests {
     @Test
     void repeatedExtractionReturnsSameNormalizedAbsolutePathWithExactBytes() throws IOException {
         Path firstExtractedPath = NativeLibraryExtractor.extract(
-            m_testResourceClassLoader, m_testResourceName);
+            m_test_resource_class_loader, m_test_resource_name);
         Path secondExtractedPath = NativeLibraryExtractor.extract(
-            m_testResourceClassLoader, m_testResourceName);
+            m_test_resource_class_loader, m_test_resource_name);
 
         assertEquals(firstExtractedPath, secondExtractedPath);
         assertTrue(firstExtractedPath.isAbsolute());
@@ -53,7 +53,7 @@ final class NativeLibraryExtractorTests {
             processScopeDirectory.getParent().getFileName().toString());
         assertEquals(64, contentHashDirectory.getFileName().toString().length());
         assertArrayEquals(
-            m_testResourceBytes,
+            m_test_resource_bytes,
             Files.readAllBytes(firstExtractedPath));
     }
 
@@ -66,7 +66,7 @@ final class NativeLibraryExtractorTests {
         IOException extractionException = assertThrows(
             IOException.class,
             () -> NativeLibraryExtractor.extract(
-                m_testResourceClassLoader, "native/MissingBarriEwwNativeFfm.dll"));
+                m_test_resource_class_loader, "native/MissingBarriEwwNativeFfm.dll"));
 
         assertTrue(extractionException.getMessage().contains("MissingBarriEwwNativeFfm.dll"));
     }
@@ -80,9 +80,9 @@ final class NativeLibraryExtractorTests {
     @Test
     void distinctResourceContentsUseDistinctHashDirectories() throws IOException {
         Path firstExtractedPath = NativeLibraryExtractor.extract(
-            m_testResourceClassLoader, m_testResourceName);
+            m_test_resource_class_loader, m_test_resource_name);
         Path secondExtractedPath = NativeLibraryExtractor.extract(
-            m_testResourceClassLoader, "native/DistinctBarriEwwNativeFfm.dll");
+            m_test_resource_class_loader, "native/DistinctBarriEwwNativeFfm.dll");
 
         assertNotEquals(firstExtractedPath.getParent(), secondExtractedPath.getParent());
     }
@@ -95,13 +95,13 @@ final class NativeLibraryExtractorTests {
     void invalidInputsProduceCheckedFailures() {
         assertThrows(
             IOException.class,
-            () -> NativeLibraryExtractor.extract(null, m_testResourceName));
+            () -> NativeLibraryExtractor.extract(null, m_test_resource_name));
         assertThrows(
             IOException.class,
-            () -> NativeLibraryExtractor.extract(m_testResourceClassLoader, null));
+            () -> NativeLibraryExtractor.extract(m_test_resource_class_loader, null));
         assertThrows(
             IOException.class,
-            () -> NativeLibraryExtractor.extract(m_testResourceClassLoader, " "));
+            () -> NativeLibraryExtractor.extract(m_test_resource_class_loader, " "));
     }
 
     /**
@@ -170,7 +170,7 @@ final class NativeLibraryExtractorTests {
      * Supplies exact in-memory resource bytes without requiring a Native binary on the test path.
      */
     private static final class TestResourceClassLoader extends ClassLoader {
-        private final Map<String, byte[]> m_resourceContents;
+        private final Map<String, byte[]> m_resource_contents;
 
         /**
          * @note ThreadSafety: Construction requires exclusive access; the resulting instance is
@@ -181,7 +181,7 @@ final class NativeLibraryExtractorTests {
          */
         private TestResourceClassLoader(Map<String, byte[]> resourceContents) {
             super(null);
-            m_resourceContents = Map.copyOf(resourceContents);
+            m_resource_contents = Map.copyOf(resourceContents);
         }
 
         /**
@@ -194,7 +194,7 @@ final class NativeLibraryExtractorTests {
          */
         @Override
         public InputStream getResourceAsStream(String resourceName) {
-            byte[] resourceBytes = m_resourceContents.get(resourceName);
+            byte[] resourceBytes = m_resource_contents.get(resourceName);
             return resourceBytes == null ? null : new ByteArrayInputStream(resourceBytes);
         }
     }

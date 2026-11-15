@@ -10,10 +10,10 @@ public enum CommandStreamFrontFace {
     COUNTER_CLOCKWISE(1),
     CLOCKWISE(2);
 
-    private final int m_rawFrontFaceValue;
+    private final int m_raw_front_face_value;
 
     CommandStreamFrontFace(int rawFrontFaceValue) {
-        this.m_rawFrontFaceValue = rawFrontFaceValue;
+        this.m_raw_front_face_value = rawFrontFaceValue;
     }
 
     /**
@@ -23,6 +23,6 @@ public enum CommandStreamFrontFace {
      * @return int The front-face value
      */
     public int rawFrontFaceValue() {
-        return m_rawFrontFaceValue;
+        return m_raw_front_face_value;
     }
 }

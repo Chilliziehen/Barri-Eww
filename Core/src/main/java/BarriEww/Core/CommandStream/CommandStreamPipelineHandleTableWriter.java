@@ -23,11 +23,11 @@ import java.util.List;
  */
 public final class CommandStreamPipelineHandleTableWriter {
 
-    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unaligned_little_endian_integer_layout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /** Vulkan's guaranteed minimum for maxPushConstantsSize bounds the schema. */
-    private static final int m_maximumPushConstantByteSize = 128;
+    private static final int m_maximum_push_constant_byte_size = 128;
 
     /** One collected compute pipeline description. */
     private static final class PendingPipelineEntry {
@@ -69,7 +69,7 @@ public final class CommandStreamPipelineHandleTableWriter {
         }
     }
 
-    private final List<PendingPipelineEntry> m_pendingEntries = new ArrayList<>();
+    private final List<PendingPipelineEntry> m_pending_entries = new ArrayList<>();
 
     /**
      * @note ThreadSafety: Not thread-safe (see class note).
@@ -89,14 +89,14 @@ public final class CommandStreamPipelineHandleTableWriter {
                             + shaderModuleSlot);
         }
         if (pushConstantByteSize < 0 || pushConstantByteSize % 4 != 0
-                || pushConstantByteSize > m_maximumPushConstantByteSize) {
+                || pushConstantByteSize > m_maximum_push_constant_byte_size) {
             throw new IllegalArgumentException(
                     "CommandStreamPipelineHandleTableWriter: pushConstantByteSize "
                             + pushConstantByteSize
                             + " must be a multiple of 4 in [0, 128]");
         }
-        m_pendingEntries.add(new PendingPipelineEntry(shaderModuleSlot, pushConstantByteSize));
-        return m_pendingEntries.size() - 1;
+        m_pending_entries.add(new PendingPipelineEntry(shaderModuleSlot, pushConstantByteSize));
+        return m_pending_entries.size() - 1;
     }
 
     /**
@@ -106,7 +106,7 @@ public final class CommandStreamPipelineHandleTableWriter {
      * @return long Header plus 16 bytes per entry; always a multiple of 8
      */
     public long requiredByteSize() {
-        return 8L + 16L * m_pendingEntries.size();
+        return 8L + 16L * m_pending_entries.size();
     }
 
     /**
@@ -130,18 +130,18 @@ public final class CommandStreamPipelineHandleTableWriter {
                             + totalByteSize);
         }
 
-        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
-        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unaligned_little_endian_integer_layout, 0, m_pending_entries.size());
+        targetSegment.set(m_unaligned_little_endian_integer_layout, 4, 0);
 
         long entryOffset = 8;
-        for (PendingPipelineEntry pendingEntry : m_pendingEntries) {
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset,
+        for (PendingPipelineEntry pendingEntry : m_pending_entries) {
+            targetSegment.set(m_unaligned_little_endian_integer_layout, entryOffset,
                     CommandStreamPipelineKind.COMPUTE.rawPipelineKindValue());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 4,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, entryOffset + 4,
                     pendingEntry.shaderModuleSlot());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 8,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, entryOffset + 8,
                     pendingEntry.pushConstantByteSize());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 12, 0);
+            targetSegment.set(m_unaligned_little_endian_integer_layout, entryOffset + 12, 0);
             entryOffset += 16;
         }
         return totalByteSize;

@@ -5,8 +5,8 @@ package BarriEww.Core.Interoperability;
  * Reports an operation-level Native FFM failure rather than invalid BECS input.
  */
 public final class NativeCommandStreamModuleInvocationException extends Exception {
-    private final String m_nativeSymbolName;
-    private final int m_operationResultCode;
+    private final String m_native_symbol_name;
+    private final int m_operation_result_code;
 
     /**
      * Creates an operation-level FFM invocation failure.
@@ -19,17 +19,17 @@ public final class NativeCommandStreamModuleInvocationException extends Exceptio
     public NativeCommandStreamModuleInvocationException(
             String message, String nativeSymbolName, int operationResultCode, Throwable cause) {
         super(message, cause);
-        m_nativeSymbolName = nativeSymbolName;
-        m_operationResultCode = operationResultCode;
+        m_native_symbol_name = nativeSymbolName;
+        m_operation_result_code = operationResultCode;
     }
 
     /** Returns the invoked Version 1 native symbol name. */
     public String nativeSymbolName() {
-        return m_nativeSymbolName;
+        return m_native_symbol_name;
     }
 
     /** Returns the native operation result, or -1 when invocation produced none. */
     public int operationResultCode() {
-        return m_operationResultCode;
+        return m_operation_result_code;
     }
 }

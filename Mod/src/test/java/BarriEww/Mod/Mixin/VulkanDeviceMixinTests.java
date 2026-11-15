@@ -69,7 +69,7 @@ final class VulkanDeviceMixinTests {
         VulkanDeviceMixin deviceMixin = new VulkanDeviceMixin() { };
         VkDevice logicalDevice = mock(VkDevice.class);
         when(logicalDevice.address()).thenReturn(logicalDeviceAddress);
-        Field logicalDeviceField = VulkanDeviceMixin.class.getDeclaredField("m_logicalDevice");
+        Field logicalDeviceField = VulkanDeviceMixin.class.getDeclaredField("m_logical_device");
         logicalDeviceField.setAccessible(true);
         logicalDeviceField.set(deviceMixin, logicalDevice);
         return deviceMixin;

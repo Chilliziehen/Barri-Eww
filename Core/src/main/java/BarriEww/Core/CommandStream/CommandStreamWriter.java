@@ -21,21 +21,21 @@ import java.nio.ByteOrder;
  */
 public final class CommandStreamWriter {
 
-    private static final ValueLayout.OfShort m_littleEndianShortLayout =
+    private static final ValueLayout.OfShort m_little_endian_short_layout =
             ValueLayout.JAVA_SHORT.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfInt m_littleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_little_endian_integer_layout =
             ValueLayout.JAVA_INT.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfLong m_littleEndianLongLayout =
+    private static final ValueLayout.OfLong m_little_endian_long_layout =
             ValueLayout.JAVA_LONG.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfFloat m_littleEndianFloatLayout =
+    private static final ValueLayout.OfFloat m_little_endian_float_layout =
             ValueLayout.JAVA_FLOAT.withOrder(ByteOrder.LITTLE_ENDIAN);
 
-    private final MemorySegment m_targetSegment;
-    private final int m_laneIndex;
-    private final long m_graphHash;
-    private long m_currentByteOffset;
-    private int m_commandCount;
-    private boolean m_isFinished;
+    private final MemorySegment m_target_segment;
+    private final int m_lane_index;
+    private final long m_graph_hash;
+    private long m_current_byte_offset;
+    private int m_command_count;
+    private boolean m_is_finished;
 
     /**
      * @note ThreadSafety: Not thread-safe (see class note).
@@ -49,12 +49,12 @@ public final class CommandStreamWriter {
      * @warning MemoryOwnership: targetSegment is borrowed; see the class note.
      */
     public CommandStreamWriter(MemorySegment targetSegment, int laneIndex, long graphHash) {
-        this.m_targetSegment = targetSegment;
-        this.m_laneIndex = laneIndex;
-        this.m_graphHash = graphHash;
-        this.m_currentByteOffset = CommandStreamFormat.m_streamHeaderByteSize;
-        this.m_commandCount = 0;
-        this.m_isFinished = false;
+        this.m_target_segment = targetSegment;
+        this.m_lane_index = laneIndex;
+        this.m_graph_hash = graphHash;
+        this.m_current_byte_offset = CommandStreamFormat.m_stream_header_byte_size;
+        this.m_command_count = 0;
+        this.m_is_finished = false;
     }
 
     /**
@@ -68,11 +68,11 @@ public final class CommandStreamWriter {
      */
     public void appendDraw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
         writeCommandHeader(CommandStreamOpcode.DRAW, 24);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8, vertexCount);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, instanceCount);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 16, firstVertex);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 20, firstInstance);
-        m_currentByteOffset += 24;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8, vertexCount);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, instanceCount);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 16, firstVertex);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 20, firstInstance);
+        m_current_byte_offset += 24;
     }
 
     /**
@@ -85,10 +85,10 @@ public final class CommandStreamWriter {
      */
     public void appendBeginRendering(int renderingTemplateSlot) {
         writeCommandHeader(CommandStreamOpcode.BEGIN_RENDERING, 16);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8,
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8,
                 renderingTemplateSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, 0);
-        m_currentByteOffset += 16;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, 0);
+        m_current_byte_offset += 16;
     }
 
     /**
@@ -97,7 +97,7 @@ public final class CommandStreamWriter {
      */
     public void appendEndRendering() {
         writeCommandHeader(CommandStreamOpcode.END_RENDERING, 8);
-        m_currentByteOffset += 8;
+        m_current_byte_offset += 8;
     }
 
     /**
@@ -110,10 +110,10 @@ public final class CommandStreamWriter {
      */
     public void appendBindGraphicsPipeline(int graphicsPipelineSlot) {
         writeCommandHeader(CommandStreamOpcode.BIND_GRAPHICS_PIPELINE, 16);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8,
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8,
                 graphicsPipelineSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, 0);
-        m_currentByteOffset += 16;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, 0);
+        m_current_byte_offset += 16;
     }
 
     /**
@@ -131,13 +131,13 @@ public final class CommandStreamWriter {
     public void appendSetViewport(float x, float y, float width, float height,
                                   float minDepth, float maxDepth) {
         writeCommandHeader(CommandStreamOpcode.SET_VIEWPORT, 32);
-        m_targetSegment.set(m_littleEndianFloatLayout, m_currentByteOffset + 8, x);
-        m_targetSegment.set(m_littleEndianFloatLayout, m_currentByteOffset + 12, y);
-        m_targetSegment.set(m_littleEndianFloatLayout, m_currentByteOffset + 16, width);
-        m_targetSegment.set(m_littleEndianFloatLayout, m_currentByteOffset + 20, height);
-        m_targetSegment.set(m_littleEndianFloatLayout, m_currentByteOffset + 24, minDepth);
-        m_targetSegment.set(m_littleEndianFloatLayout, m_currentByteOffset + 28, maxDepth);
-        m_currentByteOffset += 32;
+        m_target_segment.set(m_little_endian_float_layout, m_current_byte_offset + 8, x);
+        m_target_segment.set(m_little_endian_float_layout, m_current_byte_offset + 12, y);
+        m_target_segment.set(m_little_endian_float_layout, m_current_byte_offset + 16, width);
+        m_target_segment.set(m_little_endian_float_layout, m_current_byte_offset + 20, height);
+        m_target_segment.set(m_little_endian_float_layout, m_current_byte_offset + 24, minDepth);
+        m_target_segment.set(m_little_endian_float_layout, m_current_byte_offset + 28, maxDepth);
+        m_current_byte_offset += 32;
     }
 
     /**
@@ -153,11 +153,11 @@ public final class CommandStreamWriter {
      */
     public void appendSetScissor(int offsetX, int offsetY, int width, int height) {
         writeCommandHeader(CommandStreamOpcode.SET_SCISSOR, 24);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8, offsetX);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, offsetY);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 16, width);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 20, height);
-        m_currentByteOffset += 24;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8, offsetX);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, offsetY);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 16, width);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 20, height);
+        m_current_byte_offset += 24;
     }
 
     /**
@@ -176,13 +176,13 @@ public final class CommandStreamWriter {
     public void appendDrawIndirect(int bufferSlot, int drawCount, long bufferOffset,
                                    int strideByteCount) {
         writeCommandHeader(CommandStreamOpcode.DRAW_INDIRECT, 32);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8, bufferSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, drawCount);
-        m_targetSegment.set(m_littleEndianLongLayout, m_currentByteOffset + 16, bufferOffset);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 24,
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8, bufferSlot);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, drawCount);
+        m_target_segment.set(m_little_endian_long_layout, m_current_byte_offset + 16, bufferOffset);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 24,
                 strideByteCount);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 28, 0);
-        m_currentByteOffset += 32;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 28, 0);
+        m_current_byte_offset += 32;
     }
 
     /**
@@ -197,11 +197,11 @@ public final class CommandStreamWriter {
      */
     public void appendDispatch(int groupCountX, int groupCountY, int groupCountZ) {
         writeCommandHeader(CommandStreamOpcode.DISPATCH, 24);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8, groupCountX);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, groupCountY);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 16, groupCountZ);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 20, 0);
-        m_currentByteOffset += 24;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8, groupCountX);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, groupCountY);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 16, groupCountZ);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 20, 0);
+        m_current_byte_offset += 24;
     }
 
     /**
@@ -214,10 +214,10 @@ public final class CommandStreamWriter {
      */
     public void appendBindComputePipeline(int pipelineSlot) {
         writeCommandHeader(CommandStreamOpcode.BIND_COMPUTE_PIPELINE, 16);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8,
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8,
                 pipelineSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, 0);
-        m_currentByteOffset += 16;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, 0);
+        m_current_byte_offset += 16;
     }
 
     /**
@@ -234,10 +234,10 @@ public final class CommandStreamWriter {
      */
     public void appendPushBufferDeviceAddress(int bufferSlot, int pushConstantByteOffset) {
         writeCommandHeader(CommandStreamOpcode.PUSH_BUFFER_DEVICE_ADDRESS, 16);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8, bufferSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12,
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8, bufferSlot);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12,
                 pushConstantByteOffset);
-        m_currentByteOffset += 16;
+        m_current_byte_offset += 16;
     }
 
     /**
@@ -255,10 +255,10 @@ public final class CommandStreamWriter {
      */
     public void appendDispatchIndirect(int bufferSlot, long bufferOffset) {
         writeCommandHeader(CommandStreamOpcode.DISPATCH_INDIRECT, 24);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8, bufferSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, 0);
-        m_targetSegment.set(m_littleEndianLongLayout, m_currentByteOffset + 16, bufferOffset);
-        m_currentByteOffset += 24;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8, bufferSlot);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, 0);
+        m_target_segment.set(m_little_endian_long_layout, m_current_byte_offset + 16, bufferOffset);
+        m_current_byte_offset += 24;
     }
 
     /**
@@ -278,17 +278,17 @@ public final class CommandStreamWriter {
                                  long sourceByteOffset, long destinationByteOffset,
                                  long copyByteCount) {
         writeCommandHeader(CommandStreamOpcode.COPY_BUFFER, 40);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8,
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8,
                 sourceBufferSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12,
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12,
                 destinationBufferSlot);
-        m_targetSegment.set(m_littleEndianLongLayout, m_currentByteOffset + 16,
+        m_target_segment.set(m_little_endian_long_layout, m_current_byte_offset + 16,
                 sourceByteOffset);
-        m_targetSegment.set(m_littleEndianLongLayout, m_currentByteOffset + 24,
+        m_target_segment.set(m_little_endian_long_layout, m_current_byte_offset + 24,
                 destinationByteOffset);
-        m_targetSegment.set(m_littleEndianLongLayout, m_currentByteOffset + 32,
+        m_target_segment.set(m_little_endian_long_layout, m_current_byte_offset + 32,
                 copyByteCount);
-        m_currentByteOffset += 40;
+        m_current_byte_offset += 40;
     }
 
     /**
@@ -300,10 +300,10 @@ public final class CommandStreamWriter {
      */
     public void appendExecuteBarrierBatch(int barrierBatchSlot) {
         writeCommandHeader(CommandStreamOpcode.EXECUTE_BARRIER_BATCH, 16);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 8,
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 8,
                 barrierBatchSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 12, 0);
-        m_currentByteOffset += 16;
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 12, 0);
+        m_current_byte_offset += 16;
     }
 
     /**
@@ -324,9 +324,9 @@ public final class CommandStreamWriter {
      * @param int aspectMaskValue OR-mask of CommandStreamImageAspect bits
      * @param int baseMipLevel First mip level of the cleared range
      * @param int mipLevelCount Mip level count (CommandStreamBarrierBatchTableWriter
-     *        .m_remainingCount for all remaining)
+     *        .m_remaining_count for all remaining)
      * @param int baseArrayLayer First array layer of the cleared range
-     * @param int arrayLayerCount Array layer count (m_remainingCount for all remaining)
+     * @param int arrayLayerCount Array layer count (m_remaining_count for all remaining)
      */
     public void appendClearColorImage(int imageSlot, CommandStreamImageLayout imageLayout,
                                       float clearRed, float clearGreen, float clearBlue,
@@ -334,21 +334,21 @@ public final class CommandStreamWriter {
                                       int baseMipLevel, int mipLevelCount,
                                       int baseArrayLayer, int arrayLayerCount) {
         writeCommandHeader(CommandStreamOpcode.CLEAR_COLOR_IMAGE, 56);
-        long payloadOffset = m_currentByteOffset + 8;
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset, imageSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 4,
+        long payloadOffset = m_current_byte_offset + 8;
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset, imageSlot);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 4,
                 imageLayout.rawImageLayoutValue());
-        m_targetSegment.set(m_littleEndianFloatLayout, payloadOffset + 8, clearRed);
-        m_targetSegment.set(m_littleEndianFloatLayout, payloadOffset + 12, clearGreen);
-        m_targetSegment.set(m_littleEndianFloatLayout, payloadOffset + 16, clearBlue);
-        m_targetSegment.set(m_littleEndianFloatLayout, payloadOffset + 20, clearAlpha);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 24, aspectMaskValue);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 28, baseMipLevel);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 32, mipLevelCount);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 36, baseArrayLayer);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 40, arrayLayerCount);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 44, 0);
-        m_currentByteOffset += 56;
+        m_target_segment.set(m_little_endian_float_layout, payloadOffset + 8, clearRed);
+        m_target_segment.set(m_little_endian_float_layout, payloadOffset + 12, clearGreen);
+        m_target_segment.set(m_little_endian_float_layout, payloadOffset + 16, clearBlue);
+        m_target_segment.set(m_little_endian_float_layout, payloadOffset + 20, clearAlpha);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 24, aspectMaskValue);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 28, baseMipLevel);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 32, mipLevelCount);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 36, baseArrayLayer);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 40, arrayLayerCount);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 44, 0);
+        m_current_byte_offset += 56;
     }
 
     /**
@@ -381,22 +381,22 @@ public final class CommandStreamWriter {
                                         long bufferByteOffset, int copyWidth,
                                         int copyHeight, int copyDepth) {
         writeCommandHeader(CommandStreamOpcode.COPY_IMAGE_TO_BUFFER, 64);
-        long payloadOffset = m_currentByteOffset + 8;
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset, imageSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 4, bufferSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 8,
+        long payloadOffset = m_current_byte_offset + 8;
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset, imageSlot);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 4, bufferSlot);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 8,
                 imageLayout.rawImageLayoutValue());
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 12, aspectMaskValue);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 16, mipLevel);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 20, baseArrayLayer);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 24, arrayLayerCount);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 28, 0);
-        m_targetSegment.set(m_littleEndianLongLayout, payloadOffset + 32, bufferByteOffset);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 40, copyWidth);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 44, copyHeight);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 48, copyDepth);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 52, 0);
-        m_currentByteOffset += 64;
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 12, aspectMaskValue);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 16, mipLevel);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 20, baseArrayLayer);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 24, arrayLayerCount);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 28, 0);
+        m_target_segment.set(m_little_endian_long_layout, payloadOffset + 32, bufferByteOffset);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 40, copyWidth);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 44, copyHeight);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 48, copyDepth);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 52, 0);
+        m_current_byte_offset += 64;
     }
 
     /**
@@ -428,22 +428,22 @@ public final class CommandStreamWriter {
                                         long bufferByteOffset, int copyWidth,
                                         int copyHeight, int copyDepth) {
         writeCommandHeader(CommandStreamOpcode.COPY_BUFFER_TO_IMAGE, 64);
-        long payloadOffset = m_currentByteOffset + 8;
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset, bufferSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 4, imageSlot);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 8,
+        long payloadOffset = m_current_byte_offset + 8;
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset, bufferSlot);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 4, imageSlot);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 8,
                 imageLayout.rawImageLayoutValue());
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 12, aspectMaskValue);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 16, mipLevel);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 20, baseArrayLayer);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 24, arrayLayerCount);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 28, 0);
-        m_targetSegment.set(m_littleEndianLongLayout, payloadOffset + 32, bufferByteOffset);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 40, copyWidth);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 44, copyHeight);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 48, copyDepth);
-        m_targetSegment.set(m_littleEndianIntegerLayout, payloadOffset + 52, 0);
-        m_currentByteOffset += 64;
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 12, aspectMaskValue);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 16, mipLevel);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 20, baseArrayLayer);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 24, arrayLayerCount);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 28, 0);
+        m_target_segment.set(m_little_endian_long_layout, payloadOffset + 32, bufferByteOffset);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 40, copyWidth);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 44, copyHeight);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 48, copyDepth);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 52, 0);
+        m_current_byte_offset += 64;
     }
 
     /**
@@ -455,22 +455,22 @@ public final class CommandStreamWriter {
      * @throws IllegalStateException When finish() was already called
      */
     public long finish() {
-        if (m_isFinished) {
+        if (m_is_finished) {
             throw new IllegalStateException("CommandStreamWriter.finish() called twice");
         }
-        m_isFinished = true;
+        m_is_finished = true;
 
         for (int magicByteIndex = 0; magicByteIndex < 4; ++magicByteIndex) {
-            m_targetSegment.set(ValueLayout.JAVA_BYTE, magicByteIndex,
-                    CommandStreamFormat.m_expectedMagicBytes[magicByteIndex]);
+            m_target_segment.set(ValueLayout.JAVA_BYTE, magicByteIndex,
+                    CommandStreamFormat.m_expected_magic_bytes[magicByteIndex]);
         }
-        m_targetSegment.set(m_littleEndianShortLayout, 4, CommandStreamFormat.m_currentVersionMajor);
-        m_targetSegment.set(m_littleEndianShortLayout, 6, CommandStreamFormat.m_currentVersionMinor);
-        m_targetSegment.set(m_littleEndianIntegerLayout, 8, m_laneIndex);
-        m_targetSegment.set(m_littleEndianIntegerLayout, 12, m_commandCount);
-        m_targetSegment.set(m_littleEndianLongLayout, 16, m_currentByteOffset);
-        m_targetSegment.set(m_littleEndianLongLayout, 24, m_graphHash);
-        return m_currentByteOffset;
+        m_target_segment.set(m_little_endian_short_layout, 4, CommandStreamFormat.m_current_version_major);
+        m_target_segment.set(m_little_endian_short_layout, 6, CommandStreamFormat.m_current_version_minor);
+        m_target_segment.set(m_little_endian_integer_layout, 8, m_lane_index);
+        m_target_segment.set(m_little_endian_integer_layout, 12, m_command_count);
+        m_target_segment.set(m_little_endian_long_layout, 16, m_current_byte_offset);
+        m_target_segment.set(m_little_endian_long_layout, 24, m_graph_hash);
+        return m_current_byte_offset;
     }
 
     /**
@@ -484,14 +484,14 @@ public final class CommandStreamWriter {
      * @throws IllegalStateException When the writer is already finished
      */
     private void writeCommandHeader(CommandStreamOpcode opcode, int commandByteSize) {
-        if (m_isFinished) {
+        if (m_is_finished) {
             throw new IllegalStateException(
-                    "CommandStreamWriter: append after finish() on lane " + m_laneIndex);
+                    "CommandStreamWriter: append after finish() on lane " + m_lane_index);
         }
-        m_targetSegment.set(m_littleEndianShortLayout, m_currentByteOffset,
+        m_target_segment.set(m_little_endian_short_layout, m_current_byte_offset,
                 (short) opcode.rawOpcodeValue());
-        m_targetSegment.set(m_littleEndianShortLayout, m_currentByteOffset + 2, (short) 0);
-        m_targetSegment.set(m_littleEndianIntegerLayout, m_currentByteOffset + 4, commandByteSize);
-        ++m_commandCount;
+        m_target_segment.set(m_little_endian_short_layout, m_current_byte_offset + 2, (short) 0);
+        m_target_segment.set(m_little_endian_integer_layout, m_current_byte_offset + 4, commandByteSize);
+        ++m_command_count;
     }
 }

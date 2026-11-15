@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class FirstTriangleModuleNativeIntegrationTests {
 
     @Test
-    void javaOwnedFirstTriangleModuleValidatesThroughNativeFfm() throws Exception {
+    void javaOwnedFirstTriangleModuleValidatesThroughNativeForeignFunction() throws Exception {
         Path goldenFilePath = Path.of(System.getProperty("barrieww.testDataDirectory"),
                 "CommandStream", "FirstTriangleModule.becs");
         byte[] goldenBytes = Files.readAllBytes(goldenFilePath);
@@ -79,8 +79,8 @@ class FirstTriangleModuleNativeIntegrationTests {
         for (int sectionEntryIndex = 0;
              sectionEntryIndex < sectionCount;
              ++sectionEntryIndex) {
-            long sectionEntryByteOffset = CommandStreamModuleFormat.m_moduleHeaderByteSize
-                    + (long) sectionEntryIndex * CommandStreamModuleFormat.m_sectionEntryByteSize;
+            long sectionEntryByteOffset = CommandStreamModuleFormat.m_module_header_byte_size
+                    + (long) sectionEntryIndex * CommandStreamModuleFormat.m_section_entry_byte_size;
             int sectionTypeValue = Short.toUnsignedInt(
                     moduleSegment.get(littleEndianShort, sectionEntryByteOffset));
             if (sectionTypeValue

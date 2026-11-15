@@ -23,10 +23,10 @@ public enum CommandStreamModuleSectionType {
 
     LANE_STREAM(0x0020);
 
-    private final int m_rawSectionTypeValue;
+    private final int m_raw_section_type_value;
 
     CommandStreamModuleSectionType(int rawSectionTypeValue) {
-        this.m_rawSectionTypeValue = rawSectionTypeValue;
+        this.m_raw_section_type_value = rawSectionTypeValue;
     }
 
     /**
@@ -36,6 +36,6 @@ public enum CommandStreamModuleSectionType {
      * @return int The section type value in [0x0000, 0xFFFF]
      */
     public int rawSectionTypeValue() {
-        return m_rawSectionTypeValue;
+        return m_raw_section_type_value;
     }
 }

@@ -24,11 +24,11 @@ import java.util.Optional;
  */
 public final class CommandStreamRenderingTemplateTableWriter {
 
-    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unaligned_little_endian_integer_layout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfLong m_unalignedLittleEndianLongLayout =
+    private static final ValueLayout.OfLong m_unaligned_little_endian_long_layout =
             ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfFloat m_unalignedLittleEndianFloatLayout =
+    private static final ValueLayout.OfFloat m_unaligned_little_endian_float_layout =
             ValueLayout.JAVA_FLOAT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /**
@@ -189,7 +189,7 @@ public final class CommandStreamRenderingTemplateTableWriter {
         }
     }
 
-    private final List<PendingTemplate> m_pendingTemplates = new ArrayList<>();
+    private final List<PendingTemplate> m_pending_templates = new ArrayList<>();
 
     /**
      * @note ThreadSafety: Not thread-safe (see class note).
@@ -225,10 +225,10 @@ public final class CommandStreamRenderingTemplateTableWriter {
             throw new IllegalArgumentException(
                     "CommandStreamRenderingTemplateTableWriter: layerCount must be positive");
         }
-        m_pendingTemplates.add(new PendingTemplate(List.copyOf(colorAttachments),
+        m_pending_templates.add(new PendingTemplate(List.copyOf(colorAttachments),
                 depthAttachment, renderAreaOffsetX, renderAreaOffsetY, renderAreaWidth,
                 renderAreaHeight, layerCount, viewMask));
-        return m_pendingTemplates.size() - 1;
+        return m_pending_templates.size() - 1;
     }
 
     /**
@@ -238,8 +238,8 @@ public final class CommandStreamRenderingTemplateTableWriter {
      * @return long Header, directory and packed attachment records; always a multiple of 8
      */
     public long requiredByteSize() {
-        long totalByteSize = 8L + 40L * m_pendingTemplates.size();
-        for (PendingTemplate pendingTemplate : m_pendingTemplates) {
+        long totalByteSize = 8L + 40L * m_pending_templates.size();
+        for (PendingTemplate pendingTemplate : m_pending_templates) {
             long attachmentCount = pendingTemplate.colorAttachments().size()
                     + (pendingTemplate.depthAttachment().isPresent() ? 1L : 0L);
             totalByteSize += 32L * attachmentCount;
@@ -268,29 +268,29 @@ public final class CommandStreamRenderingTemplateTableWriter {
                             + totalByteSize);
         }
 
-        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingTemplates.size());
-        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unaligned_little_endian_integer_layout, 0, m_pending_templates.size());
+        targetSegment.set(m_unaligned_little_endian_integer_layout, 4, 0);
 
         long directoryOffset = 8;
-        long recordsOffset = 8L + 40L * m_pendingTemplates.size();
-        for (PendingTemplate pendingTemplate : m_pendingTemplates) {
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset,
+        long recordsOffset = 8L + 40L * m_pending_templates.size();
+        for (PendingTemplate pendingTemplate : m_pending_templates) {
+            targetSegment.set(m_unaligned_little_endian_integer_layout, directoryOffset,
                     pendingTemplate.colorAttachments().size());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 4,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, directoryOffset + 4,
                     pendingTemplate.depthAttachment().isPresent() ? 1 : 0);
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 8,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, directoryOffset + 8,
                     pendingTemplate.renderAreaOffsetX());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 12,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, directoryOffset + 12,
                     pendingTemplate.renderAreaOffsetY());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 16,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, directoryOffset + 16,
                     pendingTemplate.renderAreaWidth());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 20,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, directoryOffset + 20,
                     pendingTemplate.renderAreaHeight());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 24,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, directoryOffset + 24,
                     pendingTemplate.layerCount());
-            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 28,
+            targetSegment.set(m_unaligned_little_endian_integer_layout, directoryOffset + 28,
                     pendingTemplate.viewMask());
-            targetSegment.set(m_unalignedLittleEndianLongLayout, directoryOffset + 32,
+            targetSegment.set(m_unaligned_little_endian_long_layout, directoryOffset + 32,
                     recordsOffset);
             directoryOffset += 40;
 
@@ -317,21 +317,21 @@ public final class CommandStreamRenderingTemplateTableWriter {
      */
     private long writeAttachmentRecord(MemorySegment targetSegment, long recordOffset,
                                        AttachmentDescription attachment) {
-        targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset,
+        targetSegment.set(m_unaligned_little_endian_integer_layout, recordOffset,
                 attachment.imageViewSlot());
-        targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 4,
+        targetSegment.set(m_unaligned_little_endian_integer_layout, recordOffset + 4,
                 attachment.imageLayout().rawImageLayoutValue());
-        targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 8,
+        targetSegment.set(m_unaligned_little_endian_integer_layout, recordOffset + 8,
                 attachment.loadOperation().rawLoadOperationValue());
-        targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 12,
+        targetSegment.set(m_unaligned_little_endian_integer_layout, recordOffset + 12,
                 attachment.storeOperation().rawStoreOperationValue());
-        targetSegment.set(m_unalignedLittleEndianFloatLayout, recordOffset + 16,
+        targetSegment.set(m_unaligned_little_endian_float_layout, recordOffset + 16,
                 attachment.clearRed());
-        targetSegment.set(m_unalignedLittleEndianFloatLayout, recordOffset + 20,
+        targetSegment.set(m_unaligned_little_endian_float_layout, recordOffset + 20,
                 attachment.clearGreen());
-        targetSegment.set(m_unalignedLittleEndianFloatLayout, recordOffset + 24,
+        targetSegment.set(m_unaligned_little_endian_float_layout, recordOffset + 24,
                 attachment.clearBlue());
-        targetSegment.set(m_unalignedLittleEndianFloatLayout, recordOffset + 28,
+        targetSegment.set(m_unaligned_little_endian_float_layout, recordOffset + 28,
                 attachment.clearAlpha());
         return recordOffset + 32;
     }

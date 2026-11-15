@@ -1,5 +1,6 @@
 import java.io.File
 import java.nio.file.Path
+import java.util.Locale
 import org.gradle.api.provider.Provider
 
 // Barri-Eww Core build (spec §3.1: Gradle, Java SE 25; §4.1: JUnit 5; §4.5: JaCoCo).
@@ -112,7 +113,7 @@ tasks.jacocoTestCoverageVerification {
 // ── Visible demo (ADR-0004): Java LWJGL/GLFW bootstrap around the Core presentation binding. ──
 val lwjglVersion = "3.3.4"
 val currentOperatingSystem = org.gradle.internal.os.OperatingSystem.current()
-val currentArchitectureName = System.getProperty("os.arch").lowercase(java.util.Locale.ROOT)
+val currentArchitectureName = System.getProperty("os.arch").lowercase(Locale.ROOT)
 val isX86_64Architecture = currentArchitectureName == "amd64" ||
     currentArchitectureName == "x86_64"
 val isArm64Architecture = currentArchitectureName == "aarch64" ||
@@ -133,6 +134,8 @@ val demo = sourceSets.create("demo") {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
 }
+val namingCheck = sourceSets.create("namingCheck")
+
 val demoTest = sourceSets.create("demoTest") {
     compileClasspath += sourceSets.main.get().output + demo.output
     runtimeClasspath += sourceSets.main.get().output + demo.output
@@ -170,6 +173,24 @@ val demoTestTask = tasks.register<Test>("demoTest") {
             "barrieww.nativeLibraryPath",
             nativeLibraryFileProvider.get().absolutePath)
     }
+}
+
+tasks.register<JavaExec>("verifyNaming") {
+    group = "verification"
+    description = "Verifies project-owned Java identifier naming (spec §1.1)."
+    classpath = namingCheck.output + namingCheck.runtimeClasspath
+    mainClass = "BarriEww.Core.Tools.NamingConventionVerifier"
+    args(
+        layout.projectDirectory.file("scripts/NamingAllowlist.json").asFile.absolutePath,
+        layout.projectDirectory.dir("src/main/java").asFile.absolutePath,
+        layout.projectDirectory.dir("src/test/java").asFile.absolutePath,
+        layout.projectDirectory.dir("src/demo/java").asFile.absolutePath,
+        layout.projectDirectory.dir("src/demoTest/java").asFile.absolutePath,
+        layout.projectDirectory.dir("src/namingCheck/java").asFile.absolutePath)
+}
+
+tasks.named("check") {
+    dependsOn("verifyNaming")
 }
 
 tasks.register<JavaExec>("runVisibleDemo") {

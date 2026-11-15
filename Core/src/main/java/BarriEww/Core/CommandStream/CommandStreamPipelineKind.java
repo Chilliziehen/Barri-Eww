@@ -10,10 +10,10 @@ package BarriEww.Core.CommandStream;
 public enum CommandStreamPipelineKind {
     COMPUTE(1);
 
-    private final int m_rawPipelineKindValue;
+    private final int m_raw_pipeline_kind_value;
 
     CommandStreamPipelineKind(int rawPipelineKindValue) {
-        this.m_rawPipelineKindValue = rawPipelineKindValue;
+        this.m_raw_pipeline_kind_value = rawPipelineKindValue;
     }
 
     /**
@@ -23,6 +23,6 @@ public enum CommandStreamPipelineKind {
      * @return int The pipeline kind value
      */
     public int rawPipelineKindValue() {
-        return m_rawPipelineKindValue;
+        return m_raw_pipeline_kind_value;
     }
 }

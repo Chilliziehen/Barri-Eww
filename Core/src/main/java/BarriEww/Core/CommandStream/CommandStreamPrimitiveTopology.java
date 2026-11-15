@@ -13,10 +13,10 @@ public enum CommandStreamPrimitiveTopology {
     TRIANGLE_LIST(4),
     TRIANGLE_STRIP(5);
 
-    private final int m_rawTopologyValue;
+    private final int m_raw_topology_value;
 
     CommandStreamPrimitiveTopology(int rawTopologyValue) {
-        this.m_rawTopologyValue = rawTopologyValue;
+        this.m_raw_topology_value = rawTopologyValue;
     }
 
     /**
@@ -26,6 +26,6 @@ public enum CommandStreamPrimitiveTopology {
      * @return int The topology value
      */
     public int rawTopologyValue() {
-        return m_rawTopologyValue;
+        return m_raw_topology_value;
     }
 }

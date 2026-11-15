@@ -15,10 +15,10 @@ public enum CommandStreamImageFormat {
     D32_FLOAT(5),
     D24_UNORM_S8_UINT(6);
 
-    private final int m_rawImageFormatValue;
+    private final int m_raw_image_format_value;
 
     CommandStreamImageFormat(int rawImageFormatValue) {
-        this.m_rawImageFormatValue = rawImageFormatValue;
+        this.m_raw_image_format_value = rawImageFormatValue;
     }
 
     /**
@@ -28,6 +28,6 @@ public enum CommandStreamImageFormat {
      * @return int The image format value
      */
     public int rawImageFormatValue() {
-        return m_rawImageFormatValue;
+        return m_raw_image_format_value;
     }
 }
