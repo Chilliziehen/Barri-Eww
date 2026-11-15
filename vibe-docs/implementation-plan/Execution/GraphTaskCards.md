@@ -12,9 +12,26 @@ G04/G05/G06共同编辑同一个RenderGraphCompiler，必须同一agent顺序完
 
 每卡交付均包含实际修改文件列表、对应测试结果、失败注入证据和尚未具备的环境能力。CI里SKIP硬件用例不是该用例通过。只完成类型创建或文档复述不满足退出条件。
 
+## F01 · Foundation 值类型（Java 与 Native 镜像）
+
+> 2026-11-15 所有者批准新增。此前 G01 与 R01 都写“基础任务已交付”，但 67 张卡中没有承担 `00Foundation` §2–§13 的卡；本卡补齐该缺口。权威设计为[00 基础类型](../CodeDesign/00Foundation.md)，取舍见[设计思路](../DesignRationale/05MigrationAndFoundation.md)。
+
+**前置**：B01 完成（Java 包/目录与 Native namespace 已迁移，旧测试与 golden 全绿）。B01 未交付前不得修改既有 ABI 编码或 wire 数值。
+
+**独占文件**（Java，均在 `Foundation/`）：`ResourceKind.java`、`ResourceHandle.java`、`ExecutionIdentity.java`、`CompletionToken.java`、`RenderingErrorCode.java`、`RenderingFailure.java`、`RenderingOperationException.java`、`RenderingLimits.java`、`FormatCapabilities.java`、`DeviceCapabilities.java`、`CancellationToken.java`、`CheckedArithmetic.java`、`CloseableLease.java`、`AccessMode.java`；测试 `Foundation/ResourceHandleTests.java`、`Foundation/ExecutionIdentityTests.java`、`Foundation/CompletionTokenTests.java`、`Foundation/RenderingErrorCodeTests.java`、`Foundation/RenderingFailureTests.java`、`Foundation/RenderingLimitsTests.java`、`Foundation/CheckedArithmeticTests.java`、`Foundation/DeviceCapabilitiesTests.java`、`Foundation/AccessModeTests.java`。
+
+**独占文件**（Native，均在 `Native/include/BarriEww/Rendering/Foundation/`）：`ResourceHandle.hpp`、`ResourceHandleHash.hpp`、`ResourceKind.hpp`、`ExecutionIdentity.hpp`、`ExecutionIdentityHash.hpp`、`CompletionToken.hpp`、`RenderingErrorCode.hpp`、`RenderingFailure.hpp`、`RenderingLimits.hpp`、`FormatCapabilities.hpp`、`DeviceCapabilities.hpp`、`CheckedArithmetic.hpp`、`AccessMode.hpp`；测试 `Native/tests/Rendering/FoundationTests.cpp`。`ResourceRange`/`ResourceRangeKind`/`ImageAspect` 归 G01，本卡不创建。
+
+**实现顺序**：`ResourceKind` 显式 protocol code 与未知值拒绝 → `ResourceHandle` 四字段校验与 value equality → `ExecutionIdentity` → `CompletionToken`（`isSameQueue`/`compareWithinQueue` 的跨域拒绝）→ `RenderingErrorCode`（1..18、`m_is_retryable_before_submission`、`fromProtocolCode`）→ `RenderingFailure`/`RenderingOperationException` → `CheckedArithmetic` → `RenderingLimits`（12 项默认值与 checked 校验）→ `FormatCapabilities`/`DeviceCapabilities`（`requireFormat`/`requireQueueOperations`/`requireSameDevice`）→ `CancellationToken`/`CloseableLease`/`AccessMode`。Native 镜像在 Java 语义冻结后按 09 的宽度规则实现，`*Hash` 只作进程内桶索引。
+
+**失败/回滚**：纯值构造失败不发布对象；身份发行到 `Long.MAX_VALUE` 永久拒绝、不回绕；`CheckedArithmetic` 溢出转明确错误而非静默截断；Native 反序列化拒绝超出 Java 正数域的 unsigned 值；`RenderingFailure` 不携带跨语言 Throwable。
+
+**测试与退出**：构造非法值、无回绕 identity、generation/序号比较无溢出、跨设备/跨队列 token 拒绝、retryable 标志与 `NOT_READY` 语义分离、跨语言数值上限一致、getter 不分配、无 record 隐式命名；Java 与 `FoundationTests.cpp` 均需在 B01 旧回归之上独立通过。本卡 VERIFIED 后，G01 范围代数与 R01 registry 才能引用这些类型，两处不得各自另造 `ResourceHandle`/`AccessMode`。
+
 ## G01 · 基础范围值与命名接口接线
 
-**前置**：P31命名/目录迁移按15建立可构建基线；00 Foundation的ResourceHandle、ExecutionIdentity、AccessMode、RenderingFailure、RenderingOperationException、RenderingLimits、DeviceCapabilities已由基础任务交付。保留旧ABI数值、黄金数据和外部C symbol。
+**前置**：B01（P31命名/目录迁移按15建立可构建基线）与 F01（00 Foundation 值类型）完成。保留旧ABI数值、黄金数据和外部C symbol。
+
 
 **独占文件**：`Foundation/ResourceRangeKind.java`、`Foundation/ImageAspect.java`、`Foundation/ResourceRange.java`、`Graph/GraphIdentityAllocator.java`；测试`Foundation/ResourceRangeTests.java`、`Graph/GraphIdentityAllocatorTests.java`。不改00已交付基础类型布局；若需补方法，与Foundation owner协调。
 

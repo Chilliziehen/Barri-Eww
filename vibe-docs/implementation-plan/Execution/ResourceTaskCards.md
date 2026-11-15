@@ -6,7 +6,7 @@
 
 ## R01 — 逻辑身份、登记事务与不可变快照
 
-**前置依赖**：00 Foundation的ResourceHandle、ResourceKind、ExecutionIdentity、RenderingLimits、CheckedArithmetic和错误类型完成；R02的范围规范可先以已冻结接口编译，合入前必须联合测试。
+**前置依赖**：F01（`00Foundation` 的ResourceHandle、ResourceKind、ExecutionIdentity、RenderingLimits、CheckedArithmetic和错误类型）完成；R02的范围规范可先以已冻结接口编译，合入前必须联合测试。
 
 **文件范围**：[04逻辑资源](../CodeDesign/04LogicalResources.md) manifest中的LogicalResourceRegistry、LogicalResourceRecord、ResourceEditTransaction、LogicalResourceSnapshot、ResourceVersionReference及typed descriptions；完整生产根为`Core/src/main/java/BarriEww/Core/Rendering/Resources/`。Foundation不重复实现。测试根同构`Core/src/test/java/BarriEww/Core/Rendering/Resources/`。
 

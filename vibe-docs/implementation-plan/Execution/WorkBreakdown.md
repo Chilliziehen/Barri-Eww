@@ -2,23 +2,24 @@
 
 > 本计划覆盖后续代码工作，不表示这些任务已完成。不要用文件创建数推算完成率；按每卡的行为、失败路径和验证结果验收。编号是分派单位，多个紧耦合卡可由同一agent连续实施。
 
-## 1. 四份任务卡
+## 1. 任务卡文件与编号
 
 | 卡片文件 | 编号 | 范围 |
 | --- | --- | --- |
-| [GraphTaskCards](GraphTaskCards.md) | G01–G12 | 值类型、图、Prepare/Freeze、编译、协调、扩展、图文档、最小闭环 |
+| [GraphTaskCards](GraphTaskCards.md) | F01、G01–G12 | Foundation基础值类型、图、Prepare/Freeze、编译、协调、扩展、图文档、最小闭环 |
 | [ResourceTaskCards](ResourceTaskCards.md) | R01–R12 | registry、资产/材质、物理backing/descriptor、实际同步、history和压力 |
 | [RuntimeAndIntegrationTaskCards](RuntimeAndIntegrationTaskCards.md) | X01–X14、S01–S10 | wire/Worker/提交/FFM/presentation/Mod，以及Shader与参考场景 |
 | [ToolsAndOptimizationTaskCards](ToolsAndOptimizationTaskCards.md) | B01–B04、E01–E05、O01–O10 | 构建/平台/CI、Editor/参数表达式、缓存/并行/别名/特化/RT |
 
-共67张任务卡；G12与X08是同一最小端到端里程碑的Core和Native视角，实际验收复用同一测试，不重复创造两套执行器。G03接R01/R02、G10接R06/X03，接口共同评审后才可独立编码。
+共68张任务卡。F01（Foundation基础值类型）为2026-11-15所有者批准新增：G01与R01此前都假设“基础任务已交付”，但原67张卡无人承担`00Foundation` §2–§13，该缺口会让M0/M1无法收口。G12与X08是同一最小端到端里程碑的Core和Native视角，实际验收复用同一测试，不重复创造两套执行器。G03接R01/R02、G10接R06/X03，接口共同评审后才可独立编码。
 
 ## 2. 推荐阶段
 
 | 阶段 | 任务集合 | 入场条件 | 阶段产物与退出门 |
 | --- | --- | --- | --- |
-| M0 基线保护 | B01、B03、G01 | 读现状/共享合同，保存当前测试与ABI证据 | Java25/PascalCase/m_规范迁移完成，旧golden/ABI/Mixin回归，Mac架构识别正确 |
-| M1 纯逻辑模型 | R01/R02、G02/G03/G09 | M0完成 | generation/事务/canonical范围/多scope/注册版本可测，无driver依赖 |
+| M0 基线保护 | B01、B03 | 读现状/共享合同，保存当前测试与ABI证据 | Java25/PascalCase/m_规范迁移完成，旧golden/ABI/Mixin回归，Mac架构识别正确 |
+| M1 纯逻辑模型 | F01、G01、R01/R02、G02/G03/G09 | M0完成 | Foundation身份/错误/限制值类型可测；generation/事务/canonical范围/多scope/注册版本可测，无driver依赖 |
+
 | M2 图与执行状态 | G04/G05/G06/G07/G08、R03/R04的CPU部分 | M1合同稳定 | 完整Freeze/compile/cull/初始化/生命周期；fake gateway控制取消与错误，不能有stub |
 | M3 物理与跨语言 | R07/R08/R09、X01–X07、B02 | M2能产生真实FramePlan | 所有权/实际state/普通binding/深复制/录制/显式submit/receipt/completion闭环，保留V1 |
 | M4 第一条真实动态图 | R06、G10/G12、X08、S03最小值 | M3稳定 | clear→copy→READBACK真实Java→GPU，动态成员及resize，取消/部分提交可验 |
@@ -33,7 +34,7 @@
 
 ## 3. 必须遵守的依赖边
 
-1. 身份/范围值先于registry和graph；不能由下游各自定义不同ResourceHandle。
+1. F01 的 Foundation 身份/错误/限制值类型先于 G01 范围值与 R01 registry；不能由下游各自定义不同ResourceHandle。
 2. canonical范围与初始化规则先于compiler；不能在后端发现冲突再补图边。
 3. asset CPU snapshot可先实现，但GPU ready只能在X05真实receipt之后；测试用fake接受事实时标清是mock。
 4. descriptor/pipeline需要Shader接口反射；物理创建可先用已验证最小fixture，完整材质集成依赖S02。

@@ -74,11 +74,12 @@
 
 ## 7. 分派与验证入口
 
-- [总工作分解](Execution/WorkBreakdown.md)：M0–M10阶段、67张任务卡、依赖、并行分派和完成门。
+- [总工作分解](Execution/WorkBreakdown.md)：M0–M10阶段、68张任务卡、依赖、并行分派和完成门。
 - [普通agent实施规程](Execution/AgentProcedure.md)：接卡、逐字段/函数实现、失败路径、测试与交付步骤。
 - [图任务卡](Execution/GraphTaskCards.md)、[资源任务卡](Execution/ResourceTaskCards.md)、[运行时与场景任务卡](Execution/RuntimeAndIntegrationTaskCards.md)、[工具与优化任务卡](Execution/ToolsAndOptimizationTaskCards.md)。
 - [验证矩阵](Execution/ValidationPlan.md)：V001–V077基础/故障场景，以及优化、Editor、平台、真实宿主验收。
 - [当前源码盘点](Inventory/CurrentCode.md)：真实已有文件、行为和缺口；[新增与修改文件索引](Inventory/FileIndex.md)：目标文件、类型和权威章节。
+- [执行工作计划](../../docs/superpowers/plans/2026-11-15-dynamic-rendering-work-plan.md)（`docs/superpowers/plans/`）：工作规范、P0–P12阶段门禁、循环执行协议、端口性与换机验收清单、状态看板；不定义新契约，只组织本目录已批准的任务卡。
 
 ## 8. 已消除的跨模块歧义
 
