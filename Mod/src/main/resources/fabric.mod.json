@@ -6,7 +6,7 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "barrieww.mod.BarriEwwClientInitializer"
+      "BarriEww.Mod.BarriEwwClientInitializer"
     ]
   },
   "mixins": [

@@ -164,7 +164,7 @@ val demoTestTask = tasks.register<Test>("demoTest") {
 tasks.register<JavaExec>("runVisibleDemo") {
     description = "Runs the visible cross-platform presentation demo (requires a display)."
     group = ApplicationPlugin.APPLICATION_GROUP
-    mainClass = "barrieww.core.demo.VisibleClearDemo"
+    mainClass = "BarriEww.Core.Demo.VisibleClearDemo"
     classpath = demo.runtimeClasspath
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     doFirst {
