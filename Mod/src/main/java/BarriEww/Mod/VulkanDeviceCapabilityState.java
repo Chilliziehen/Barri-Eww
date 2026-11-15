@@ -8,10 +8,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * Publishes the buffer-device-address negotiation result for exactly one logical Vulkan device.
  */
 public final class VulkanDeviceCapabilityState {
-    private static final DeviceCapability s_emptyDeviceCapability =
+    private static final DeviceCapability m_emptyDeviceCapability =
         new DeviceCapability(0L, false);
-    private static final AtomicReference<DeviceCapability> s_deviceCapability =
-        new AtomicReference<>(s_emptyDeviceCapability);
+    private static final AtomicReference<DeviceCapability> m_deviceCapability =
+        new AtomicReference<>(m_emptyDeviceCapability);
 
     /** Prevents utility-class instantiation. */
     private VulkanDeviceCapabilityState() {
@@ -28,7 +28,7 @@ public final class VulkanDeviceCapabilityState {
     public static void publish(
         long logicalDeviceAddress,
         boolean isBufferDeviceAddressEnabled) {
-        s_deviceCapability.set(new DeviceCapability(
+        m_deviceCapability.set(new DeviceCapability(
             logicalDeviceAddress,
             isBufferDeviceAddressEnabled));
     }
@@ -42,7 +42,7 @@ public final class VulkanDeviceCapabilityState {
      * @return boolean True only for the published device with successful feature negotiation
      */
     public static boolean isBufferDeviceAddressEnabled(long logicalDeviceAddress) {
-        DeviceCapability deviceCapability = s_deviceCapability.get();
+        DeviceCapability deviceCapability = m_deviceCapability.get();
         return logicalDeviceAddress != 0L
             && deviceCapability.logicalDeviceAddress() == logicalDeviceAddress
             && deviceCapability.isBufferDeviceAddressEnabled();
@@ -58,14 +58,14 @@ public final class VulkanDeviceCapabilityState {
      */
     public static boolean clearIfOwned(long logicalDeviceAddress) {
         while (true) {
-            DeviceCapability deviceCapability = s_deviceCapability.get();
+            DeviceCapability deviceCapability = m_deviceCapability.get();
             if (logicalDeviceAddress == 0L
                 || deviceCapability.logicalDeviceAddress() != logicalDeviceAddress) {
                 return false;
             }
-            if (s_deviceCapability.compareAndSet(
+            if (m_deviceCapability.compareAndSet(
                 deviceCapability,
-                s_emptyDeviceCapability)) {
+                m_emptyDeviceCapability)) {
                 return true;
             }
         }

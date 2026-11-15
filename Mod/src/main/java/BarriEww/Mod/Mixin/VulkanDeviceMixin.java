@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(VulkanDevice.class)
 public abstract class VulkanDeviceMixin {
-    private static final Logger s_logger = LoggerFactory.getLogger("Barri-Eww");
+    private static final Logger m_logger = LoggerFactory.getLogger("Barri-Eww");
 
     @Shadow(aliases = "vkDevice")
     @Final
@@ -38,7 +38,7 @@ public abstract class VulkanDeviceMixin {
     private void barrieww$clearOwnedCapability(CallbackInfo callbackInformation) {
         long logicalDeviceAddress = m_logicalDevice.address();
         if (VulkanDeviceCapabilityState.clearIfOwned(logicalDeviceAddress)) {
-            s_logger.info(
+            m_logger.info(
                 "Cleared Minecraft Vulkan capability state for VkDevice=0x{}",
                 Long.toHexString(logicalDeviceAddress));
         }

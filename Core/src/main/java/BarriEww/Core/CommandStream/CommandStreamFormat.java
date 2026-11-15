@@ -10,22 +10,22 @@ package BarriEww.Core.CommandStream;
 public final class CommandStreamFormat {
 
     /** Magic bytes "BECS" identifying a lane stream. */
-    public static final byte[] s_expectedMagicBytes = {0x42, 0x45, 0x43, 0x53};
+    public static final byte[] m_expectedMagicBytes = {0x42, 0x45, 0x43, 0x53};
 
     /** Current format major version; replayers accept exactly this major (ADR-0002 D6). */
-    public static final short s_currentVersionMajor = 0;
+    public static final short m_currentVersionMajor = 0;
 
     /** Current format minor version; minors are additive (ADR-0002 D6). */
-    public static final short s_currentVersionMinor = 1;
+    public static final short m_currentVersionMinor = 1;
 
     /** Byte size of the lane-stream header (ADR-0002 D3). */
-    public static final int s_streamHeaderByteSize = 32;
+    public static final int m_streamHeaderByteSize = 32;
 
     /** Byte size of every command header (opcode, reserved flags, byteSize). */
-    public static final int s_commandHeaderByteSize = 8;
+    public static final int m_commandHeaderByteSize = 8;
 
     /** Required alignment of every command and of the stream base (ADR-0002 D1). */
-    public static final int s_commandAlignment = 8;
+    public static final int m_commandAlignment = 8;
 
     private CommandStreamFormat() {
         // Constants holder; never instantiated.

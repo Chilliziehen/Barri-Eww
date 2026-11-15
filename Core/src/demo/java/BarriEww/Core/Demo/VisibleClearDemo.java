@@ -40,7 +40,7 @@ import org.lwjgl.system.MemoryStack;
  * it is run manually via the {@code runVisibleDemo} Gradle task, not in headless CI.
  */
 public final class VisibleClearDemo {
-    private static final int s_framesInFlight = 2;
+    private static final int m_framesInFlight = 2;
 
     private VisibleClearDemo() {
     }
@@ -178,7 +178,7 @@ public final class VisibleClearDemo {
                                                          int framebufferHeight) {
         try {
             return NativePresentationRuntime.create(nativeLibraryPath, handles,
-                    framebufferWidth, framebufferHeight, s_framesInFlight);
+                    framebufferWidth, framebufferHeight, m_framesInFlight);
         } catch (Exception creationFailure) {
             throw new IllegalStateException("Failed to create the presentation runtime",
                     creationFailure);

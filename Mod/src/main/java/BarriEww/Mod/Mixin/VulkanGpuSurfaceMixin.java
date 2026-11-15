@@ -33,7 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(VulkanGpuSurface.class)
 public abstract class VulkanGpuSurfaceMixin {
-    private static final Logger s_logger = LoggerFactory.getLogger("Barri-Eww");
+    private static final Logger m_logger = LoggerFactory.getLogger("Barri-Eww");
 
     @Shadow(aliases = "device")
     @Final
@@ -47,7 +47,7 @@ public abstract class VulkanGpuSurfaceMixin {
     private boolean m_swapchainSuboptimal;
 
     @Unique
-    private Logger barrieww$m_logger = s_logger;
+    private Logger barrieww$m_logger = m_logger;
 
     @Unique
     private PresentationTakeoverCoordinator barrieww$m_presentationTakeoverCoordinator;
@@ -72,7 +72,7 @@ public abstract class VulkanGpuSurfaceMixin {
         Optional<PresentationBootstrapHandles> bootstrapHandles =
             MinecraftVulkanBootstrapHandles.extractBorrowedHandles(m_device, m_surface);
         if (bootstrapHandles.isPresent()) {
-            s_logger.info(
+            m_logger.info(
                 "Borrowed Minecraft Vulkan bootstrap VkDevice=0x{}",
                 Long.toHexString(bootstrapHandles.orElseThrow().logicalDeviceHandle()));
         }

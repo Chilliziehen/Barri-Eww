@@ -24,7 +24,7 @@ import java.util.List;
  */
 public final class CommandStreamImageHandleTableWriter {
 
-    private static final ValueLayout.OfInt s_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /** One collected entry (either created or imported shape). */
@@ -213,30 +213,30 @@ public final class CommandStreamImageHandleTableWriter {
                             + totalByteSize);
         }
 
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
 
         long entryOffset = 8;
         for (PendingImageEntry pendingEntry : m_pendingEntries) {
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset,
                     pendingEntry.imageKind().rawImageKindValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 4,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 4,
                     pendingEntry.imageFormat().rawImageFormatValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 8,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 8,
                     pendingEntry.width());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 12,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 12,
                     pendingEntry.height());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 16,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 16,
                     pendingEntry.depth());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 20,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 20,
                     pendingEntry.mipLevelCount());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 24,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 24,
                     pendingEntry.arrayLayerCount());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 28,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 28,
                     pendingEntry.sampleCountValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 32,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 32,
                     pendingEntry.usageFlags());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 36,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 36,
                     pendingEntry.importIdentifier());
             entryOffset += 40;
         }
@@ -282,7 +282,7 @@ public final class CommandStreamImageHandleTableWriter {
                     "CommandStreamImageHandleTableWriter: sample count " + sampleCountValue
                             + " must be 1, 2, 4 or 8");
         }
-        if ((usageFlags & ~CommandStreamImageUsage.s_allKnownUsageFlags) != 0) {
+        if ((usageFlags & ~CommandStreamImageUsage.m_allKnownUsageFlags) != 0) {
             throw new IllegalArgumentException(
                     "CommandStreamImageHandleTableWriter: usage mask 0x"
                             + Integer.toHexString(usageFlags) + " contains unassigned bits");

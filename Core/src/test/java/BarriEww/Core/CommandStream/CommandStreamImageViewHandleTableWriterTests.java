@@ -20,17 +20,17 @@ import org.junit.jupiter.api.Test;
  */
 class CommandStreamImageViewHandleTableWriterTests {
 
-    private static final long s_moduleGraphHash = 0x1122334455667788L;
+    private static final long m_moduleGraphHash = 0x1122334455667788L;
 
     /** Builds the canonical two-entry writer used by exact-layout and table golden tests. */
     private static CommandStreamImageViewHandleTableWriter createGoldenTableWriter() {
         CommandStreamImageViewHandleTableWriter tableWriter =
                 new CommandStreamImageViewHandleTableWriter();
         assertEquals(0, tableWriter.addImageView(4, CommandStreamImageViewKind.TWO_DIMENSIONAL,
-                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.s_color,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.m_color,
                 1, 2, 3, 1));
         assertEquals(1, tableWriter.addImageView(8, CommandStreamImageViewKind.THREE_DIMENSIONAL,
-                CommandStreamImageFormat.D32_FLOAT, CommandStreamImageAspect.s_depth,
+                CommandStreamImageFormat.D32_FLOAT, CommandStreamImageAspect.m_depth,
                 0, 1, 0, 1));
         return tableWriter;
     }
@@ -49,7 +49,7 @@ class CommandStreamImageViewHandleTableWriterTests {
                 new CommandStreamImageHandleTableWriter();
         imageTableWriter.addCreatedImage(CommandStreamImageKind.TWO_DIMENSIONAL,
                 CommandStreamImageFormat.R8G8B8A8_UNORM, 8, 8, 1, 1, 1, 1,
-                CommandStreamImageUsage.s_sampled);
+                CommandStreamImageUsage.m_sampled);
         MemorySegment imageTableSegment =
                 testArena.allocate(imageTableWriter.requiredByteSize(), 8);
         imageTableWriter.writeTo(imageTableSegment);
@@ -57,13 +57,13 @@ class CommandStreamImageViewHandleTableWriterTests {
         CommandStreamImageViewHandleTableWriter imageViewTableWriter =
                 new CommandStreamImageViewHandleTableWriter();
         imageViewTableWriter.addImageView(0, CommandStreamImageViewKind.TWO_DIMENSIONAL,
-                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.s_color,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.m_color,
                 0, 1, 0, 1);
         MemorySegment imageViewTableSegment =
                 testArena.allocate(imageViewTableWriter.requiredByteSize(), 8);
         imageViewTableWriter.writeTo(imageViewTableSegment);
 
-        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(s_moduleGraphHash);
+        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(m_moduleGraphHash);
         moduleWriter.addSection(CommandStreamModuleSectionType.IMAGE_HANDLE_TABLE, 0,
                 imageTableSegment);
         moduleWriter.addSection(CommandStreamModuleSectionType.IMAGE_VIEW_HANDLE_TABLE, 0,
@@ -124,14 +124,14 @@ class CommandStreamImageViewHandleTableWriterTests {
 
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(-1,
                 CommandStreamImageViewKind.TWO_DIMENSIONAL,
-                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.s_color,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.m_color,
                 0, 1, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(0, null,
-                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.s_color,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.m_color,
                 0, 1, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(0,
                 CommandStreamImageViewKind.TWO_DIMENSIONAL, null,
-                CommandStreamImageAspect.s_color, 0, 1, 0, 1));
+                CommandStreamImageAspect.m_color, 0, 1, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(0,
                 CommandStreamImageViewKind.TWO_DIMENSIONAL,
                 CommandStreamImageFormat.R8G8B8A8_UNORM, 0,
@@ -142,23 +142,23 @@ class CommandStreamImageViewHandleTableWriterTests {
                 0, 1, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(0,
                 CommandStreamImageViewKind.TWO_DIMENSIONAL,
-                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.s_color,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.m_color,
                 -1, 1, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(0,
                 CommandStreamImageViewKind.TWO_DIMENSIONAL,
-                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.s_color,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.m_color,
                 0, 0, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(0,
                 CommandStreamImageViewKind.TWO_DIMENSIONAL,
-                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.s_color,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.m_color,
                 0, 1, -1, 1));
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(0,
                 CommandStreamImageViewKind.THREE_DIMENSIONAL,
-                CommandStreamImageFormat.D32_FLOAT, CommandStreamImageAspect.s_depth,
+                CommandStreamImageFormat.D32_FLOAT, CommandStreamImageAspect.m_depth,
                 0, 1, 1, 1));
         assertThrows(IllegalArgumentException.class, () -> tableWriter.addImageView(0,
                 CommandStreamImageViewKind.TWO_DIMENSIONAL,
-                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.s_color,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, CommandStreamImageAspect.m_color,
                 0, 1, 0, 2));
 
         try (Arena testArena = Arena.ofConfined()) {

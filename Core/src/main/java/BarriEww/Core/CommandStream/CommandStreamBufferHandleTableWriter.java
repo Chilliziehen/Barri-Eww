@@ -22,9 +22,9 @@ import java.util.List;
  */
 public final class CommandStreamBufferHandleTableWriter {
 
-    private static final ValueLayout.OfInt s_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfLong s_unalignedLittleEndianLongLayout =
+    private static final ValueLayout.OfLong m_unalignedLittleEndianLongLayout =
             ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /** One collected entry (either created or imported shape). */
@@ -101,7 +101,7 @@ public final class CommandStreamBufferHandleTableWriter {
                             + " byteSize, got " + byteSize);
         }
         if (usageFlags == 0
-                || (usageFlags & ~CommandStreamBufferUsage.s_allKnownUsageFlags) != 0) {
+                || (usageFlags & ~CommandStreamBufferUsage.m_allKnownUsageFlags) != 0) {
             throw new IllegalArgumentException(
                     "CommandStreamBufferHandleTableWriter: usage mask 0x"
                             + Integer.toHexString(usageFlags)
@@ -169,20 +169,20 @@ public final class CommandStreamBufferHandleTableWriter {
                             + totalByteSize);
         }
 
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
 
         long entryOffset = 8;
         for (PendingBufferEntry pendingEntry : m_pendingEntries) {
-            targetSegment.set(s_unalignedLittleEndianLongLayout, entryOffset,
+            targetSegment.set(m_unalignedLittleEndianLongLayout, entryOffset,
                     pendingEntry.byteSize());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 8,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 8,
                     pendingEntry.usageFlags());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 12,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 12,
                     pendingEntry.memoryKind().rawMemoryKindValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 16,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 16,
                     pendingEntry.importIdentifier());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 20, 0);
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 20, 0);
             entryOffset += 24;
         }
         return totalByteSize;

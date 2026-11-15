@@ -23,11 +23,11 @@ import java.util.List;
 public final class CommandStreamBarrierBatchTableWriter {
 
     /** byteCount sentinel meaning "from byteOffset to the end of the buffer". */
-    public static final long s_wholeByteCount = 0xFFFFFFFFFFFFFFFFL;
+    public static final long m_wholeByteCount = 0xFFFFFFFFFFFFFFFFL;
 
-    private static final ValueLayout.OfInt s_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfLong s_unalignedLittleEndianLongLayout =
+    private static final ValueLayout.OfLong m_unalignedLittleEndianLongLayout =
             ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /**
@@ -88,7 +88,7 @@ public final class CommandStreamBarrierBatchTableWriter {
     /**
      * @note ThreadSafety: Immutable value class; thread-safe.
      * One buffer memory barrier: synchronization2 masks plus the buffer slot and byte
-     * range (byteCount of s_wholeByteCount mirrors Vulkan's VK_WHOLE_SIZE).
+     * range (byteCount of m_wholeByteCount mirrors Vulkan's VK_WHOLE_SIZE).
      */
     public static final class BufferBarrierDescription {
         private final long m_source_stage_mask;
@@ -160,14 +160,14 @@ public final class CommandStreamBarrierBatchTableWriter {
     }
 
     /** Count sentinel meaning "all remaining mip levels/array layers from the base". */
-    public static final int s_remainingCount = 0xFFFFFFFF;
+    public static final int m_remainingCount = 0xFFFFFFFF;
 
     /**
      * @note ThreadSafety: Immutable value class; thread-safe.
      * One image memory barrier: synchronization2 masks, the image slot, a neutral
      * aspect mask (CommandStreamImageAspect bits), the neutral layout transition
      * (CommandStreamImageLayout raw values) and the subresource range (counts of
-     * s_remainingCount mirror Vulkan's VK_REMAINING_*).
+     * m_remainingCount mirror Vulkan's VK_REMAINING_*).
      */
     public static final class ImageBarrierDescription {
         private final long m_source_stage_mask;
@@ -423,76 +423,76 @@ public final class CommandStreamBarrierBatchTableWriter {
                             + totalByteSize);
         }
 
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 0, m_pendingBatches.size());
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingBatches.size());
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
 
         long directoryOffset = 8;
         long recordsOffset = 8L + 24L * m_pendingBatches.size();
         for (PendingBatch pendingBatch : m_pendingBatches) {
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, directoryOffset,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset,
                     pendingBatch.globalBarriers().size());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, directoryOffset + 4,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 4,
                     pendingBatch.bufferBarriers().size());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, directoryOffset + 8,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 8,
                     pendingBatch.imageBarriers().size());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, directoryOffset + 12, 0);
-            targetSegment.set(s_unalignedLittleEndianLongLayout, directoryOffset + 16,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, directoryOffset + 12, 0);
+            targetSegment.set(m_unalignedLittleEndianLongLayout, directoryOffset + 16,
                     recordsOffset);
             directoryOffset += 24;
 
             for (GlobalBarrierDescription globalBarrier : pendingBatch.globalBarriers()) {
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset,
                         globalBarrier.sourceStageMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 8,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 8,
                         globalBarrier.sourceAccessMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 16,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 16,
                         globalBarrier.destinationStageMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 24,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 24,
                         globalBarrier.destinationAccessMask());
                 recordsOffset += 32;
             }
             for (BufferBarrierDescription bufferBarrier : pendingBatch.bufferBarriers()) {
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset,
                         bufferBarrier.sourceStageMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 8,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 8,
                         bufferBarrier.sourceAccessMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 16,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 16,
                         bufferBarrier.destinationStageMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 24,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 24,
                         bufferBarrier.destinationAccessMask());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 32,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 32,
                         bufferBarrier.bufferSlot());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 36, 0);
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 40,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 36, 0);
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 40,
                         bufferBarrier.byteOffset());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 48,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 48,
                         bufferBarrier.byteCount());
                 recordsOffset += 56;
             }
             for (ImageBarrierDescription imageBarrier : pendingBatch.imageBarriers()) {
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset,
                         imageBarrier.sourceStageMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 8,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 8,
                         imageBarrier.sourceAccessMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 16,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 16,
                         imageBarrier.destinationStageMask());
-                targetSegment.set(s_unalignedLittleEndianLongLayout, recordsOffset + 24,
+                targetSegment.set(m_unalignedLittleEndianLongLayout, recordsOffset + 24,
                         imageBarrier.destinationAccessMask());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 32,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 32,
                         imageBarrier.imageSlot());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 36,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 36,
                         imageBarrier.aspectMaskValue());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 40,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 40,
                         imageBarrier.oldLayoutValue());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 44,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 44,
                         imageBarrier.newLayoutValue());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 48,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 48,
                         imageBarrier.baseMipLevel());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 52,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 52,
                         imageBarrier.mipLevelCount());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 56,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 56,
                         imageBarrier.baseArrayLayer());
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordsOffset + 60,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordsOffset + 60,
                         imageBarrier.arrayLayerCount());
                 recordsOffset += 64;
             }

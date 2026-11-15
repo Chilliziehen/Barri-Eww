@@ -14,10 +14,10 @@ import org.slf4j.Logger;
  * closes it before replacement, fallback or coordinator teardown.
  */
 public final class PresentationTakeoverCoordinator implements AutoCloseable {
-    private static final float s_clearRed = 0.08f;
-    private static final float s_clearGreen = 0.72f;
-    private static final float s_clearBlue = 0.93f;
-    private static final int s_framesInFlightCount = 2;
+    private static final float m_clearRed = 0.08f;
+    private static final float m_clearGreen = 0.72f;
+    private static final float m_clearBlue = 0.93f;
+    private static final int m_framesInFlightCount = 2;
 
     private final PresentationRuntimeFactory m_runtimeFactory;
     private final Logger m_logger;
@@ -104,7 +104,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
                 inputs.bootstrapHandles(),
                 inputs.framebufferWidth(),
                 inputs.framebufferHeight(),
-                s_framesInFlightCount);
+                m_framesInFlightCount);
         } catch (NativeLibraryLoadingException loadingFailure) {
             m_isTakeoverPermanentlyDisabled = true;
             logLoadingFailure("Presentation runtime creation failed", loadingFailure);
@@ -135,7 +135,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
         PresentationFrameStatus submitStatus;
         try {
             submitStatus = candidateRuntime.submitAndPresentClearFrame(
-                s_clearRed, s_clearGreen, s_clearBlue);
+                m_clearRed, m_clearGreen, m_clearBlue);
         } catch (NativePresentationRuntimeException submitFailure) {
             return rejectCandidateRuntime(
                 candidateRuntime, "Presentation candidate submission failed", submitFailure);
@@ -199,7 +199,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
 
         try {
             PresentationFrameStatus frameStatus = m_runtime.submitAndPresentClearFrame(
-                s_clearRed, s_clearGreen, s_clearBlue);
+                m_clearRed, m_clearGreen, m_clearBlue);
             if (frameStatus != PresentationFrameStatus.SUCCESS) {
                 m_requiresReconfiguration = true;
             }

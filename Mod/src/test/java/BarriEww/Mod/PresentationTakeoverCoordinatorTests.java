@@ -31,7 +31,7 @@ import org.slf4j.Logger;
  * @warning MemoryOwnership: Fake runtimes model exclusive Native runtime ownership and record close.
  */
 final class PresentationTakeoverCoordinatorTests {
-    private static final PresentationBootstrapHandles s_bootstrapHandles =
+    private static final PresentationBootstrapHandles m_bootstrapHandles =
         new PresentationBootstrapHandles(1L, 2L, 3L, 4L, 5L, 5L, 6, 6);
 
     /** Verifies every first invalid or unready input permanently commits the surface to vanilla. */
@@ -40,10 +40,10 @@ final class PresentationTakeoverCoordinatorTests {
         PresentationGenerationInputs[] unavailableInputs = {
             null,
             new PresentationGenerationInputs(null, 800, 600, true, true),
-            new PresentationGenerationInputs(s_bootstrapHandles, 0, 600, true, true),
-            new PresentationGenerationInputs(s_bootstrapHandles, 800, -1, true, true),
-            new PresentationGenerationInputs(s_bootstrapHandles, 800, 600, false, true),
-            new PresentationGenerationInputs(s_bootstrapHandles, 800, 600, true, false)
+            new PresentationGenerationInputs(m_bootstrapHandles, 0, 600, true, true),
+            new PresentationGenerationInputs(m_bootstrapHandles, 800, -1, true, true),
+            new PresentationGenerationInputs(m_bootstrapHandles, 800, 600, false, true),
+            new PresentationGenerationInputs(m_bootstrapHandles, 800, 600, true, false)
         };
         for (PresentationGenerationInputs unavailableInput : unavailableInputs) {
             RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
@@ -71,7 +71,7 @@ final class PresentationTakeoverCoordinatorTests {
 
         assertEquals(1, runtimeFactory.m_createCount);
         assertEquals(2, runtimeFactory.m_framesInFlightCount);
-        assertEquals(s_bootstrapHandles, runtimeFactory.m_bootstrapHandles);
+        assertEquals(m_bootstrapHandles, runtimeFactory.m_bootstrapHandles);
         assertEquals(List.of("create:first", "begin:first:800x600", "submit:first"),
             runtimeFactory.m_events);
         assertEquals(1, runtime.m_beginCount);
@@ -608,16 +608,16 @@ final class PresentationTakeoverCoordinatorTests {
         try (MockedStatic<NativePresentationRuntime> nativeRuntimeCreation =
                  mockStatic(NativePresentationRuntime.class)) {
             nativeRuntimeCreation.when(() -> NativePresentationRuntime.create(
-                expectedLibraryPath, s_bootstrapHandles, 800, 600, 2)).thenReturn(nativeRuntime);
+                expectedLibraryPath, m_bootstrapHandles, 800, 600, 2)).thenReturn(nativeRuntime);
             CorePresentationRuntimeFactory runtimeFactory =
                 new CorePresentationRuntimeFactory(relativeLibraryPath);
 
             PresentationRuntime runtime = runtimeFactory.create(
-                s_bootstrapHandles, 800, 600, 2);
+                m_bootstrapHandles, 800, 600, 2);
 
             assertTrue(runtime instanceof CorePresentationRuntime);
             nativeRuntimeCreation.verify(() -> NativePresentationRuntime.create(
-                expectedLibraryPath, s_bootstrapHandles, 800, 600, 2));
+                expectedLibraryPath, m_bootstrapHandles, 800, 600, 2));
         }
     }
 
@@ -651,7 +651,7 @@ final class PresentationTakeoverCoordinatorTests {
         int framebufferWidth,
         int framebufferHeight) {
         return new PresentationGenerationInputs(
-            s_bootstrapHandles, framebufferWidth, framebufferHeight, true, true);
+            m_bootstrapHandles, framebufferWidth, framebufferHeight, true, true);
     }
 
     /**

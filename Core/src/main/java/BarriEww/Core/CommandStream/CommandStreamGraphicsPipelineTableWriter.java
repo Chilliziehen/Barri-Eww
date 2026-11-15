@@ -24,12 +24,12 @@ import java.util.Optional;
  */
 public final class CommandStreamGraphicsPipelineTableWriter {
 
-    private static final ValueLayout.OfInt s_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
-    private static final int s_maximumColorAttachmentCount = 8;
-    private static final int s_pipelineRecordByteSize = 80;
-    private static final int s_maximumPushConstantByteSize = 128;
+    private static final int m_maximumColorAttachmentCount = 8;
+    private static final int m_pipelineRecordByteSize = 80;
+    private static final int m_maximumPushConstantByteSize = 128;
 
     /**
      * @note ThreadSafety: Immutable value class; thread-safe.
@@ -191,12 +191,12 @@ public final class CommandStreamGraphicsPipelineTableWriter {
                            CommandStreamCullMode cullMode,
                            CommandStreamFrontFace frontFace) {
         if (pushConstantByteSize % 4 != 0 || pushConstantByteSize < 0
-                || pushConstantByteSize > s_maximumPushConstantByteSize) {
+                || pushConstantByteSize > m_maximumPushConstantByteSize) {
             throw new IllegalArgumentException(
                     "CommandStreamGraphicsPipelineTableWriter: pushConstantByteSize must be"
                             + " a multiple of 4 in [0, 128] but is " + pushConstantByteSize);
         }
-        if (colorAttachmentFormats.size() > s_maximumColorAttachmentCount) {
+        if (colorAttachmentFormats.size() > m_maximumColorAttachmentCount) {
             throw new IllegalArgumentException(
                     "CommandStreamGraphicsPipelineTableWriter: at most 8 color attachments"
                             + " but " + colorAttachmentFormats.size() + " were given");
@@ -247,7 +247,7 @@ public final class CommandStreamGraphicsPipelineTableWriter {
      * @return long Header plus one 80-byte record per pipeline; always a multiple of 8
      */
     public long requiredByteSize() {
-        return 8L + (long) s_pipelineRecordByteSize * m_pendingPipelines.size();
+        return 8L + (long) m_pipelineRecordByteSize * m_pendingPipelines.size();
     }
 
     /**
@@ -271,49 +271,49 @@ public final class CommandStreamGraphicsPipelineTableWriter {
                             + totalByteSize);
         }
 
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 0, m_pendingPipelines.size());
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingPipelines.size());
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
 
         long recordOffset = 8;
         for (PendingPipeline pendingPipeline : m_pendingPipelines) {
             Optional<DepthState> depthState = pendingPipeline.depthState();
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset,
                     pendingPipeline.vertexShaderModuleSlot());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 4,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 4,
                     pendingPipeline.fragmentShaderModuleSlot());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 8,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 8,
                     pendingPipeline.pushConstantByteSize());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 12,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 12,
                     pendingPipeline.topology().rawTopologyValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 16,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 16,
                     pendingPipeline.colorAttachmentFormats().size());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 20,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 20,
                     depthState.map(state -> state.depthAttachmentFormat()
                             .rawImageFormatValue()).orElse(0));
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 24,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 24,
                     depthState.map(state -> state.isDepthTestEnabled() ? 1 : 0).orElse(0));
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 28,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 28,
                     depthState.map(state -> state.isDepthWriteEnabled() ? 1 : 0).orElse(0));
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 32,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 32,
                     depthState.flatMap(DepthState::depthCompareOperation)
                             .map(CommandStreamCompareOperation::rawCompareOperationValue)
                             .orElse(0));
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 36,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 36,
                     pendingPipeline.cullMode().rawCullModeValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 40,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 40,
                     pendingPipeline.frontFace().rawFrontFaceValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, recordOffset + 44, 0);
-            for (int formatIndex = 0; formatIndex < s_maximumColorAttachmentCount;
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, recordOffset + 44, 0);
+            for (int formatIndex = 0; formatIndex < m_maximumColorAttachmentCount;
                     ++formatIndex) {
                 int formatValue =
                         formatIndex < pendingPipeline.colorAttachmentFormats().size()
                                 ? pendingPipeline.colorAttachmentFormats().get(formatIndex)
                                         .rawImageFormatValue()
                                 : 0;
-                targetSegment.set(s_unalignedLittleEndianIntegerLayout,
+                targetSegment.set(m_unalignedLittleEndianIntegerLayout,
                         recordOffset + 48 + 4L * formatIndex, formatValue);
             }
-            recordOffset += s_pipelineRecordByteSize;
+            recordOffset += m_pipelineRecordByteSize;
         }
         return totalByteSize;
     }

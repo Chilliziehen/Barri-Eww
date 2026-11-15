@@ -23,10 +23,10 @@ class CommandStreamBufferHandleTableWriterTests {
     void tableWriterProducesTheExactWireLayout() {
         CommandStreamBufferHandleTableWriter tableWriter =
                 new CommandStreamBufferHandleTableWriter();
-        assertEquals(0, tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.s_transferSource,
+        assertEquals(0, tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.m_transferSource,
                 CommandStreamBufferMemoryKind.HOST_VISIBLE_PERSISTENT_MAPPED));
         assertEquals(1, tableWriter.addCreatedBuffer(64,
-                CommandStreamBufferUsage.s_transferDestination,
+                CommandStreamBufferUsage.m_transferDestination,
                 CommandStreamBufferMemoryKind.DEVICE_LOCAL));
         assertEquals(2, tableWriter.addImportedBuffer(1001));
         assertEquals(80, tableWriter.requiredByteSize());
@@ -51,7 +51,7 @@ class CommandStreamBufferHandleTableWriterTests {
                 new CommandStreamBufferHandleTableWriter();
 
         assertThrows(IllegalArgumentException.class,
-                () -> tableWriter.addCreatedBuffer(0, CommandStreamBufferUsage.s_uniform,
+                () -> tableWriter.addCreatedBuffer(0, CommandStreamBufferUsage.m_uniform,
                         CommandStreamBufferMemoryKind.DEVICE_LOCAL));
         assertThrows(IllegalArgumentException.class,
                 () -> tableWriter.addCreatedBuffer(64, 0,
@@ -60,7 +60,7 @@ class CommandStreamBufferHandleTableWriterTests {
                 () -> tableWriter.addCreatedBuffer(64, 0x8000,
                         CommandStreamBufferMemoryKind.DEVICE_LOCAL));
         assertThrows(IllegalArgumentException.class,
-                () -> tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.s_uniform,
+                () -> tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.m_uniform,
                         CommandStreamBufferMemoryKind.NONE));
     }
 

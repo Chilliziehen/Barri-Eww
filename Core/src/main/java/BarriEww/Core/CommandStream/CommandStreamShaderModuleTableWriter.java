@@ -25,16 +25,16 @@ import java.util.List;
  */
 public final class CommandStreamShaderModuleTableWriter {
 
-    private static final ValueLayout.OfInt s_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfLong s_unalignedLittleEndianLongLayout =
+    private static final ValueLayout.OfLong m_unalignedLittleEndianLongLayout =
             ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /** The SPIR-V magic word every blob must start with. */
-    private static final int s_spirvMagicWord = 0x07230203;
+    private static final int m_spirvMagicWord = 0x07230203;
 
     /** Magic, version, generator, bound and schema words form the minimal SPIR-V header. */
-    private static final long s_minimumSpirvByteSize = 20;
+    private static final long m_minimumSpirvByteSize = 20;
 
     private final List<MemorySegment> m_pendingBlobs = new ArrayList<>();
 
@@ -51,14 +51,14 @@ public final class CommandStreamShaderModuleTableWriter {
      *          note for the required lifetime.
      */
     public int addShaderBlob(MemorySegment shaderBlob) {
-        if (shaderBlob.byteSize() < s_minimumSpirvByteSize
+        if (shaderBlob.byteSize() < m_minimumSpirvByteSize
                 || shaderBlob.byteSize() % 4 != 0) {
             throw new IllegalArgumentException(
                     "CommandStreamShaderModuleTableWriter: blob of " + shaderBlob.byteSize()
                             + " bytes is below the SPIR-V minimum or not a multiple of 4");
         }
-        int firstBlobWord = shaderBlob.get(s_unalignedLittleEndianIntegerLayout, 0);
-        if (firstBlobWord != s_spirvMagicWord) {
+        int firstBlobWord = shaderBlob.get(m_unalignedLittleEndianIntegerLayout, 0);
+        if (firstBlobWord != m_spirvMagicWord) {
             throw new IllegalArgumentException(
                     "CommandStreamShaderModuleTableWriter: blob does not start with the"
                             + " SPIR-V magic word (got 0x"
@@ -106,15 +106,15 @@ public final class CommandStreamShaderModuleTableWriter {
         }
 
         targetSegment.asSlice(0, totalByteSize).fill((byte) 0);
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 0, m_pendingBlobs.size());
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingBlobs.size());
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
 
         long layoutCursor = directoryEndOffset();
         for (int slotIndex = 0; slotIndex < m_pendingBlobs.size(); ++slotIndex) {
             MemorySegment pendingBlob = m_pendingBlobs.get(slotIndex);
             long entryOffset = 8L + 16L * slotIndex;
-            targetSegment.set(s_unalignedLittleEndianLongLayout, entryOffset, layoutCursor);
-            targetSegment.set(s_unalignedLittleEndianLongLayout, entryOffset + 8,
+            targetSegment.set(m_unalignedLittleEndianLongLayout, entryOffset, layoutCursor);
+            targetSegment.set(m_unalignedLittleEndianLongLayout, entryOffset + 8,
                     pendingBlob.byteSize());
             MemorySegment.copy(pendingBlob, 0, targetSegment, layoutCursor,
                     pendingBlob.byteSize());
@@ -130,7 +130,7 @@ public final class CommandStreamShaderModuleTableWriter {
 
     /** Rounds byteOffset up to the next multiple of the 8-byte command alignment. */
     private static long alignUpToCommandAlignment(long byteOffset) {
-        long alignment = CommandStreamFormat.s_commandAlignment;
+        long alignment = CommandStreamFormat.m_commandAlignment;
         return (byteOffset + alignment - 1) & -alignment;
     }
 }

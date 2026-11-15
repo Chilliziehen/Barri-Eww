@@ -20,9 +20,9 @@ import org.mockito.MockedStatic;
  * Verifies D9 step 1 static host color-texture readiness without Native resources.
  */
 final class MinecraftClearTakeoverReadinessTests {
-    private static final int s_hostTextureWidth = 854;
-    private static final int s_hostTextureHeight = 480;
-    private static final int s_requiredUsage = GpuTexture.USAGE_COPY_SRC
+    private static final int m_hostTextureWidth = 854;
+    private static final int m_hostTextureHeight = 480;
+    private static final int m_requiredUsage = GpuTexture.USAGE_COPY_SRC
         | GpuTexture.USAGE_TEXTURE_BINDING;
 
     /**
@@ -88,17 +88,17 @@ final class MinecraftClearTakeoverReadinessTests {
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
             textureState.m_textureView));
-        when(textureState.m_texture.getWidth(0)).thenReturn(s_hostTextureWidth);
+        when(textureState.m_texture.getWidth(0)).thenReturn(m_hostTextureWidth);
         when(textureState.m_texture.getHeight(0)).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
             textureState.m_textureView));
-        when(textureState.m_texture.getHeight(0)).thenReturn(s_hostTextureHeight);
+        when(textureState.m_texture.getHeight(0)).thenReturn(m_hostTextureHeight);
         when(textureState.m_textureView.getWidth(0)).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
             textureState.m_textureView));
-        when(textureState.m_textureView.getWidth(0)).thenReturn(s_hostTextureWidth);
+        when(textureState.m_textureView.getWidth(0)).thenReturn(m_hostTextureWidth);
         when(textureState.m_textureView.getHeight(0)).thenReturn(0);
         assertFalse(MinecraftClearTakeoverReadiness.isReady(
             textureState.m_texture,
@@ -261,16 +261,16 @@ final class MinecraftClearTakeoverReadinessTests {
         GpuTexture texture = mock(GpuTexture.class);
         GpuTextureView textureView = mock(GpuTextureView.class);
         when(texture.getFormat()).thenReturn(GpuFormat.RGBA8_UNORM);
-        when(texture.getWidth(0)).thenReturn(s_hostTextureWidth);
-        when(texture.getHeight(0)).thenReturn(s_hostTextureHeight);
+        when(texture.getWidth(0)).thenReturn(m_hostTextureWidth);
+        when(texture.getHeight(0)).thenReturn(m_hostTextureHeight);
         when(texture.getDepthOrLayers()).thenReturn(1);
         when(texture.getMipLevels()).thenReturn(1);
-        when(texture.usage()).thenReturn(s_requiredUsage);
+        when(texture.usage()).thenReturn(m_requiredUsage);
         when(textureView.texture()).thenReturn(texture);
         when(textureView.baseMipLevel()).thenReturn(0);
         when(textureView.mipLevels()).thenReturn(1);
-        when(textureView.getWidth(0)).thenReturn(s_hostTextureWidth);
-        when(textureView.getHeight(0)).thenReturn(s_hostTextureHeight);
+        when(textureView.getWidth(0)).thenReturn(m_hostTextureWidth);
+        when(textureView.getHeight(0)).thenReturn(m_hostTextureHeight);
         return new TextureState(texture, textureView);
     }
 

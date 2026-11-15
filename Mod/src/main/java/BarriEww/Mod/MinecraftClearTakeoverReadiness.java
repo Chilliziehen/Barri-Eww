@@ -15,7 +15,7 @@ import net.minecraft.client.renderer.GameRenderer;
  * @warning MemoryOwnership: All Minecraft texture and view objects are borrowed for each call.
  */
 public final class MinecraftClearTakeoverReadiness {
-    private static final int s_requiredUsage = GpuTexture.USAGE_COPY_SRC
+    private static final int m_requiredUsage = GpuTexture.USAGE_COPY_SRC
         | GpuTexture.USAGE_TEXTURE_BINDING;
 
     /** Prevents helper instantiation. */
@@ -107,6 +107,6 @@ public final class MinecraftClearTakeoverReadiness {
             && texture.getMipLevels() == 1
             && textureView.baseMipLevel() == 0
             && textureView.mipLevels() == 1
-            && (textureUsage & s_requiredUsage) == s_requiredUsage;
+            && (textureUsage & m_requiredUsage) == m_requiredUsage;
     }
 }

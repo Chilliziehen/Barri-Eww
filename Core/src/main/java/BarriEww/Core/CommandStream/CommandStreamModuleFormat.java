@@ -11,13 +11,13 @@ package BarriEww.Core.CommandStream;
 public final class CommandStreamModuleFormat {
 
     /** Magic bytes "BECM" identifying a module container. */
-    public static final byte[] s_expectedMagicBytes = {0x42, 0x45, 0x43, 0x4D};
+    public static final byte[] m_expectedMagicBytes = {0x42, 0x45, 0x43, 0x4D};
 
     /** Byte size of the module header (ADR-0002 D2). */
-    public static final int s_moduleHeaderByteSize = 32;
+    public static final int m_moduleHeaderByteSize = 32;
 
     /** Byte size of one section directory entry. */
-    public static final int s_sectionEntryByteSize = 24;
+    public static final int m_sectionEntryByteSize = 24;
 
     private CommandStreamModuleFormat() {
         // Constants holder; never instantiated.

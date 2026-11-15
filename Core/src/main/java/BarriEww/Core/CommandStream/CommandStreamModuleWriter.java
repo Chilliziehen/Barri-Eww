@@ -33,11 +33,11 @@ public final class CommandStreamModuleWriter {
     // Unaligned little-endian layouts: the module writer accepts heap or native
     // segments for contents and targets (slow path), so access must not assume the
     // 8-byte base alignment that the wire format itself guarantees for its offsets.
-    private static final ValueLayout.OfShort s_unalignedLittleEndianShortLayout =
+    private static final ValueLayout.OfShort m_unalignedLittleEndianShortLayout =
             ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfInt s_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
-    private static final ValueLayout.OfLong s_unalignedLittleEndianLongLayout =
+    private static final ValueLayout.OfLong m_unalignedLittleEndianLongLayout =
             ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /** One collected section: identity plus the borrowed content bytes. */
@@ -196,16 +196,16 @@ public final class CommandStreamModuleWriter {
         // Module header (ADR-0002 D2 layout, mirrored by CommandStreamModuleHeader.hpp).
         for (int magicByteIndex = 0; magicByteIndex < 4; ++magicByteIndex) {
             targetSegment.set(ValueLayout.JAVA_BYTE, magicByteIndex,
-                    CommandStreamModuleFormat.s_expectedMagicBytes[magicByteIndex]);
+                    CommandStreamModuleFormat.m_expectedMagicBytes[magicByteIndex]);
         }
-        targetSegment.set(s_unalignedLittleEndianShortLayout, 4,
-                CommandStreamFormat.s_currentVersionMajor);
-        targetSegment.set(s_unalignedLittleEndianShortLayout, 6,
-                CommandStreamFormat.s_currentVersionMinor);
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 8, m_pendingSections.size());
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 12, laneStreamCount);
-        targetSegment.set(s_unalignedLittleEndianLongLayout, 16, totalByteSize);
-        targetSegment.set(s_unalignedLittleEndianLongLayout, 24, m_graphHash);
+        targetSegment.set(m_unalignedLittleEndianShortLayout, 4,
+                CommandStreamFormat.m_currentVersionMajor);
+        targetSegment.set(m_unalignedLittleEndianShortLayout, 6,
+                CommandStreamFormat.m_currentVersionMinor);
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 8, m_pendingSections.size());
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 12, laneStreamCount);
+        targetSegment.set(m_unalignedLittleEndianLongLayout, 16, totalByteSize);
+        targetSegment.set(m_unalignedLittleEndianLongLayout, 24, m_graphHash);
 
         // Directory entries and section contents, both in add order.
         long layoutCursor = directoryEndOffset();
@@ -213,16 +213,16 @@ public final class CommandStreamModuleWriter {
                 ++sectionPosition) {
             PendingSection pendingSection = m_pendingSections.get(sectionPosition);
             long sectionByteSize = pendingSection.contentSegment().byteSize();
-            long entryOffset = CommandStreamModuleFormat.s_moduleHeaderByteSize
-                    + (long) sectionPosition * CommandStreamModuleFormat.s_sectionEntryByteSize;
+            long entryOffset = CommandStreamModuleFormat.m_moduleHeaderByteSize
+                    + (long) sectionPosition * CommandStreamModuleFormat.m_sectionEntryByteSize;
 
-            targetSegment.set(s_unalignedLittleEndianShortLayout, entryOffset,
+            targetSegment.set(m_unalignedLittleEndianShortLayout, entryOffset,
                     (short) pendingSection.sectionType().rawSectionTypeValue());
-            targetSegment.set(s_unalignedLittleEndianShortLayout, entryOffset + 2, (short) 0);
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 4,
+            targetSegment.set(m_unalignedLittleEndianShortLayout, entryOffset + 2, (short) 0);
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 4,
                     pendingSection.sectionIndex());
-            targetSegment.set(s_unalignedLittleEndianLongLayout, entryOffset + 8, layoutCursor);
-            targetSegment.set(s_unalignedLittleEndianLongLayout, entryOffset + 16,
+            targetSegment.set(m_unalignedLittleEndianLongLayout, entryOffset + 8, layoutCursor);
+            targetSegment.set(m_unalignedLittleEndianLongLayout, entryOffset + 16,
                     sectionByteSize);
 
             MemorySegment.copy(pendingSection.contentSegment(), 0, targetSegment,
@@ -234,14 +234,14 @@ public final class CommandStreamModuleWriter {
 
     /** The first byte after the directory: header plus one entry per pending section. */
     private long directoryEndOffset() {
-        return CommandStreamModuleFormat.s_moduleHeaderByteSize
+        return CommandStreamModuleFormat.m_moduleHeaderByteSize
                 + (long) m_pendingSections.size()
-                        * CommandStreamModuleFormat.s_sectionEntryByteSize;
+                        * CommandStreamModuleFormat.m_sectionEntryByteSize;
     }
 
     /** Rounds byteOffset up to the next multiple of the 8-byte command alignment. */
     private static long alignUpToCommandAlignment(long byteOffset) {
-        long alignment = CommandStreamFormat.s_commandAlignment;
+        long alignment = CommandStreamFormat.m_commandAlignment;
         return (byteOffset + alignment - 1) & -alignment;
     }
 
@@ -256,7 +256,7 @@ public final class CommandStreamModuleWriter {
      * @throws IllegalArgumentException When any of the four checks fails
      */
     private void verifyLaneStreamContent(int sectionIndex, MemorySegment laneStreamContent) {
-        if (laneStreamContent.byteSize() < CommandStreamFormat.s_streamHeaderByteSize) {
+        if (laneStreamContent.byteSize() < CommandStreamFormat.m_streamHeaderByteSize) {
             throw new IllegalArgumentException(
                     "CommandStreamModuleWriter: lane " + sectionIndex + " content holds "
                             + laneStreamContent.byteSize()
@@ -264,21 +264,21 @@ public final class CommandStreamModuleWriter {
         }
         for (int magicByteIndex = 0; magicByteIndex < 4; ++magicByteIndex) {
             if (laneStreamContent.get(ValueLayout.JAVA_BYTE, magicByteIndex)
-                    != CommandStreamFormat.s_expectedMagicBytes[magicByteIndex]) {
+                    != CommandStreamFormat.m_expectedMagicBytes[magicByteIndex]) {
                 throw new IllegalArgumentException(
                         "CommandStreamModuleWriter: lane " + sectionIndex
                                 + " content does not start with the BECS magic");
             }
         }
         int contentLaneIndex =
-                laneStreamContent.get(s_unalignedLittleEndianIntegerLayout, 8);
+                laneStreamContent.get(m_unalignedLittleEndianIntegerLayout, 8);
         if (contentLaneIndex != sectionIndex) {
             throw new IllegalArgumentException(
                     "CommandStreamModuleWriter: section index " + sectionIndex
                             + " embeds a stream recorded for lane " + contentLaneIndex);
         }
         long contentTotalByteSize =
-                laneStreamContent.get(s_unalignedLittleEndianLongLayout, 16);
+                laneStreamContent.get(m_unalignedLittleEndianLongLayout, 16);
         if (contentTotalByteSize != laneStreamContent.byteSize()) {
             throw new IllegalArgumentException(
                     "CommandStreamModuleWriter: lane " + sectionIndex + " header claims "
@@ -286,7 +286,7 @@ public final class CommandStreamModuleWriter {
                             + laneStreamContent.byteSize());
         }
         long contentGraphHash =
-                laneStreamContent.get(s_unalignedLittleEndianLongLayout, 24);
+                laneStreamContent.get(m_unalignedLittleEndianLongLayout, 24);
         if (contentGraphHash != m_graphHash) {
             throw new IllegalArgumentException(
                     "CommandStreamModuleWriter: lane " + sectionIndex + " carries graphHash 0x"

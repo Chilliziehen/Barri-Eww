@@ -23,11 +23,11 @@ import java.util.List;
  */
 public final class CommandStreamPipelineHandleTableWriter {
 
-    private static final ValueLayout.OfInt s_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /** Vulkan's guaranteed minimum for maxPushConstantsSize bounds the schema. */
-    private static final int s_maximumPushConstantByteSize = 128;
+    private static final int m_maximumPushConstantByteSize = 128;
 
     /** One collected compute pipeline description. */
     private static final class PendingPipelineEntry {
@@ -89,7 +89,7 @@ public final class CommandStreamPipelineHandleTableWriter {
                             + shaderModuleSlot);
         }
         if (pushConstantByteSize < 0 || pushConstantByteSize % 4 != 0
-                || pushConstantByteSize > s_maximumPushConstantByteSize) {
+                || pushConstantByteSize > m_maximumPushConstantByteSize) {
             throw new IllegalArgumentException(
                     "CommandStreamPipelineHandleTableWriter: pushConstantByteSize "
                             + pushConstantByteSize
@@ -130,18 +130,18 @@ public final class CommandStreamPipelineHandleTableWriter {
                             + totalByteSize);
         }
 
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
 
         long entryOffset = 8;
         for (PendingPipelineEntry pendingEntry : m_pendingEntries) {
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset,
                     CommandStreamPipelineKind.COMPUTE.rawPipelineKindValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 4,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 4,
                     pendingEntry.shaderModuleSlot());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 8,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 8,
                     pendingEntry.pushConstantByteSize());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 12, 0);
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 12, 0);
             entryOffset += 16;
         }
         return totalByteSize;

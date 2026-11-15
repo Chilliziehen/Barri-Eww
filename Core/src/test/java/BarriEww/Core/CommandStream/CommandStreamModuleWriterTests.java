@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  */
 class CommandStreamModuleWriterTests {
 
-    private static final long s_goldenGraphHash = 0x0102030405060708L;
+    private static final long m_goldenGraphHash = 0x0102030405060708L;
 
     /** Records one lane stream into a fresh native segment and returns the segment. */
     private static MemorySegment recordLaneStream(Arena testArena, int laneIndex,
@@ -45,9 +45,9 @@ class CommandStreamModuleWriterTests {
         // imported entries, matching the recorder's future CopyBuffer scenario).
         CommandStreamBufferHandleTableWriter tableWriter =
                 new CommandStreamBufferHandleTableWriter();
-        tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.s_transferSource,
+        tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.m_transferSource,
                 CommandStreamBufferMemoryKind.HOST_VISIBLE_PERSISTENT_MAPPED);
-        tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.s_transferDestination,
+        tableWriter.addCreatedBuffer(64, CommandStreamBufferUsage.m_transferDestination,
                 CommandStreamBufferMemoryKind.DEVICE_LOCAL);
         tableWriter.addImportedBuffer(1001);
         MemorySegment tableSegment = testArena.allocate(tableWriter.requiredByteSize(), 8);
@@ -58,32 +58,32 @@ class CommandStreamModuleWriterTests {
                 new CommandStreamBarrierBatchTableWriter();
         barrierTableWriter.addBatch(
                 List.of(new CommandStreamBarrierBatchTableWriter.GlobalBarrierDescription(
-                        CommandStreamPipelineStage.s_transfer,
-                        CommandStreamMemoryAccess.s_transferWrite,
-                        CommandStreamPipelineStage.s_transfer,
-                        CommandStreamMemoryAccess.s_transferRead)),
+                        CommandStreamPipelineStage.m_transfer,
+                        CommandStreamMemoryAccess.m_transferWrite,
+                        CommandStreamPipelineStage.m_transfer,
+                        CommandStreamMemoryAccess.m_transferRead)),
                 List.of());
         barrierTableWriter.addBatch(
                 List.of(),
                 List.of(new CommandStreamBarrierBatchTableWriter.BufferBarrierDescription(
-                        CommandStreamPipelineStage.s_transfer,
-                        CommandStreamMemoryAccess.s_transferWrite,
-                        CommandStreamPipelineStage.s_transfer,
-                        CommandStreamMemoryAccess.s_transferRead,
-                        1, 0, CommandStreamBarrierBatchTableWriter.s_wholeByteCount)));
+                        CommandStreamPipelineStage.m_transfer,
+                        CommandStreamMemoryAccess.m_transferWrite,
+                        CommandStreamPipelineStage.m_transfer,
+                        CommandStreamMemoryAccess.m_transferRead,
+                        1, 0, CommandStreamBarrierBatchTableWriter.m_wholeByteCount)));
         MemorySegment barrierTableSegment =
                 testArena.allocate(barrierTableWriter.requiredByteSize(), 8);
         barrierTableWriter.writeTo(barrierTableSegment);
 
-        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(s_goldenGraphHash);
+        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(m_goldenGraphHash);
         moduleWriter.addSection(CommandStreamModuleSectionType.BUFFER_HANDLE_TABLE, 0,
                 tableSegment);
         moduleWriter.addSection(CommandStreamModuleSectionType.BARRIER_BATCH_TABLE, 0,
                 barrierTableSegment);
         moduleWriter.addSection(CommandStreamModuleSectionType.LANE_STREAM, 0,
-                recordLaneStream(testArena, 0, s_goldenGraphHash, true));
+                recordLaneStream(testArena, 0, m_goldenGraphHash, true));
         moduleWriter.addSection(CommandStreamModuleSectionType.LANE_STREAM, 1,
-                recordLaneStream(testArena, 1, s_goldenGraphHash, false));
+                recordLaneStream(testArena, 1, m_goldenGraphHash, false));
 
         assertEquals(488, moduleWriter.requiredByteSize());
         MemorySegment moduleSegment = testArena.allocate(488, 8);
@@ -104,7 +104,7 @@ class CommandStreamModuleWriterTests {
 
     @Test
     void moduleWriterRejectsDuplicateSectionIdentities() {
-        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(s_goldenGraphHash);
+        CommandStreamModuleWriter moduleWriter = new CommandStreamModuleWriter(m_goldenGraphHash);
         moduleWriter.addSection(CommandStreamModuleSectionType.BUFFER_HANDLE_TABLE, 0,
                 MemorySegment.ofArray(new byte[8]));
 
@@ -117,9 +117,9 @@ class CommandStreamModuleWriterTests {
     void moduleWriterRejectsNonContiguousLaneIndices() {
         try (Arena testArena = Arena.ofConfined()) {
             CommandStreamModuleWriter moduleWriter =
-                    new CommandStreamModuleWriter(s_goldenGraphHash);
+                    new CommandStreamModuleWriter(m_goldenGraphHash);
             moduleWriter.addSection(CommandStreamModuleSectionType.LANE_STREAM, 1,
-                    recordLaneStream(testArena, 1, s_goldenGraphHash, false));
+                    recordLaneStream(testArena, 1, m_goldenGraphHash, false));
             MemorySegment moduleSegment = testArena.allocate(moduleWriter.requiredByteSize(), 8);
 
             assertThrows(IllegalStateException.class, () -> moduleWriter.writeTo(moduleSegment));
@@ -130,7 +130,7 @@ class CommandStreamModuleWriterTests {
     void moduleWriterRejectsLaneContentWithForeignGraphHash() {
         try (Arena testArena = Arena.ofConfined()) {
             CommandStreamModuleWriter moduleWriter =
-                    new CommandStreamModuleWriter(s_goldenGraphHash);
+                    new CommandStreamModuleWriter(m_goldenGraphHash);
             MemorySegment foreignLaneStream =
                     recordLaneStream(testArena, 0, 0x1111L, true);
 
@@ -144,9 +144,9 @@ class CommandStreamModuleWriterTests {
     void moduleWriterRejectsLaneContentRecordedForAnotherLane() {
         try (Arena testArena = Arena.ofConfined()) {
             CommandStreamModuleWriter moduleWriter =
-                    new CommandStreamModuleWriter(s_goldenGraphHash);
+                    new CommandStreamModuleWriter(m_goldenGraphHash);
             MemorySegment laneZeroStream =
-                    recordLaneStream(testArena, 0, s_goldenGraphHash, true);
+                    recordLaneStream(testArena, 0, m_goldenGraphHash, true);
 
             assertThrows(IllegalArgumentException.class,
                     () -> moduleWriter.addSection(CommandStreamModuleSectionType.LANE_STREAM, 1,
@@ -158,7 +158,7 @@ class CommandStreamModuleWriterTests {
     void moduleWriterRejectsUndersizedTargetSegments() {
         try (Arena testArena = Arena.ofConfined()) {
             CommandStreamModuleWriter moduleWriter =
-                    new CommandStreamModuleWriter(s_goldenGraphHash);
+                    new CommandStreamModuleWriter(m_goldenGraphHash);
             moduleWriter.addSection(CommandStreamModuleSectionType.BUFFER_HANDLE_TABLE, 0,
                     MemorySegment.ofArray(new byte[16]));
             MemorySegment undersizedSegment = testArena.allocate(32, 8);

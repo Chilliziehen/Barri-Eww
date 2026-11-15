@@ -79,8 +79,8 @@ class FirstTriangleModuleNativeIntegrationTests {
         for (int sectionEntryIndex = 0;
              sectionEntryIndex < sectionCount;
              ++sectionEntryIndex) {
-            long sectionEntryByteOffset = CommandStreamModuleFormat.s_moduleHeaderByteSize
-                    + (long) sectionEntryIndex * CommandStreamModuleFormat.s_sectionEntryByteSize;
+            long sectionEntryByteOffset = CommandStreamModuleFormat.m_moduleHeaderByteSize
+                    + (long) sectionEntryIndex * CommandStreamModuleFormat.m_sectionEntryByteSize;
             int sectionTypeValue = Short.toUnsignedInt(
                     moduleSegment.get(littleEndianShort, sectionEntryByteOffset));
             if (sectionTypeValue

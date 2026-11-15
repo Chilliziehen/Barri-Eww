@@ -22,7 +22,7 @@ import java.util.List;
  */
 public final class CommandStreamImageViewHandleTableWriter {
 
-    private static final ValueLayout.OfInt s_unalignedLittleEndianIntegerLayout =
+    private static final ValueLayout.OfInt m_unalignedLittleEndianIntegerLayout =
             ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
 
     /** One collected image-view description. */
@@ -140,7 +140,7 @@ public final class CommandStreamImageViewHandleTableWriter {
                     "CommandStreamImageViewHandleTableWriter: imageFormat must not be null");
         }
         if (aspectMaskValue == 0
-                || (aspectMaskValue & ~CommandStreamImageAspect.s_allKnownAspectFlags) != 0) {
+                || (aspectMaskValue & ~CommandStreamImageAspect.m_allKnownAspectFlags) != 0) {
             throw new IllegalArgumentException(
                     "CommandStreamImageViewHandleTableWriter: aspectMaskValue 0x"
                             + Integer.toHexString(aspectMaskValue)
@@ -200,26 +200,26 @@ public final class CommandStreamImageViewHandleTableWriter {
                             + totalByteSize);
         }
 
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
-        targetSegment.set(s_unalignedLittleEndianIntegerLayout, 4, 0);
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 0, m_pendingEntries.size());
+        targetSegment.set(m_unalignedLittleEndianIntegerLayout, 4, 0);
 
         long entryOffset = 8;
         for (PendingImageViewEntry pendingEntry : m_pendingEntries) {
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset,
                     pendingEntry.imageSlot());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 4,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 4,
                     pendingEntry.imageViewKind().rawImageViewKindValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 8,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 8,
                     pendingEntry.imageFormat().rawImageFormatValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 12,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 12,
                     pendingEntry.aspectMaskValue());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 16,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 16,
                     pendingEntry.baseMipLevel());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 20,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 20,
                     pendingEntry.mipLevelCount());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 24,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 24,
                     pendingEntry.baseArrayLayer());
-            targetSegment.set(s_unalignedLittleEndianIntegerLayout, entryOffset + 28,
+            targetSegment.set(m_unalignedLittleEndianIntegerLayout, entryOffset + 28,
                     pendingEntry.arrayLayerCount());
             entryOffset += 32;
         }

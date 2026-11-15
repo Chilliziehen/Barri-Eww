@@ -30,7 +30,7 @@ class NativePresentationRuntimeIntegrationTests {
             SymbolLookup symbolLookup = SymbolLookup.libraryLookup(
                     nativeLibraryPath, libraryArena);
             MemorySegment symbol = symbolLookup.find(
-                    NativePresentationRuntime.s_submitAndPresentClearFrameSymbolName)
+                    NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName)
                     .orElseThrow();
             FunctionDescriptor descriptor = FunctionDescriptor.of(
                     ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_FLOAT,
@@ -60,7 +60,7 @@ class NativePresentationRuntimeIntegrationTests {
                         1280, 720, 2));
         // 1 == NativePresentationRuntimeOperationResult::InvalidArgument.
         assertEquals(1, runtimeException.operationResultCode());
-        assertEquals(NativePresentationRuntime.s_createSymbolName,
+        assertEquals(NativePresentationRuntime.m_createSymbolName,
                 runtimeException.nativeSymbolName());
     }
 }

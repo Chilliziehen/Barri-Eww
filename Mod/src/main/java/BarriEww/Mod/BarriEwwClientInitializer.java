@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory;
  * resolving any Core or Native symbols.
  */
 public final class BarriEwwClientInitializer implements ClientModInitializer {
-    private static final Logger s_logger = LoggerFactory.getLogger("Barri-Eww");
+    private static final Logger m_logger = LoggerFactory.getLogger("Barri-Eww");
 
     /**
      * @note ThreadSafety: Called once by Fabric on the client initialization thread. The method
@@ -26,8 +26,8 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         logNativeLibraryReadiness(
-            s_logger,
-            NativeLibraryReadinessHolder.s_nativeLibraryReadiness);
+            m_logger,
+            NativeLibraryReadinessHolder.m_nativeLibraryReadiness);
     }
 
     /**
@@ -73,7 +73,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
      * @return Optional<Path> Immutable readiness path, or empty when unsupported or extraction failed
      */
     public static Optional<Path> nativeLibraryPath() {
-        return NativeLibraryReadinessHolder.s_nativeLibraryReadiness.nativeLibraryPath();
+        return NativeLibraryReadinessHolder.m_nativeLibraryReadiness.nativeLibraryPath();
     }
 
     /**
@@ -182,7 +182,7 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
      * Holds the one-time Native-library readiness result without mutable global state.
      */
     private static final class NativeLibraryReadinessHolder {
-        private static final NativeLibraryReadiness s_nativeLibraryReadiness =
+        private static final NativeLibraryReadiness m_nativeLibraryReadiness =
             resolveNativeLibraryReadiness(
                 BarriEwwClientInitializer.class.getClassLoader(),
                 System.getProperty("os.name"),

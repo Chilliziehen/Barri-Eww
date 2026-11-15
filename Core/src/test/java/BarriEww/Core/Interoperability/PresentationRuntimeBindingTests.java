@@ -27,7 +27,7 @@ class PresentationRuntimeBindingTests {
     @Test
     void submitAndPresentClearFrameSymbolNameMatchesVersionOneContract() {
         assertEquals("barriEwwSubmitAndPresentClearFrameVersion1",
-                NativePresentationRuntime.s_submitAndPresentClearFrameSymbolName);
+                NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName);
     }
 
     @Test
@@ -38,7 +38,7 @@ class PresentationRuntimeBindingTests {
                 NativeLibraryLoadingException.class,
                 () -> NativePresentationRuntime.create(Path.of("BarriEwwNativeFfm"), handles,
                         1280, 720, 2));
-        assertEquals(NativePresentationRuntime.s_createSymbolName,
+        assertEquals(NativePresentationRuntime.m_createSymbolName,
                 loadingException.nativeSymbolName());
     }
 
@@ -55,7 +55,7 @@ class PresentationRuntimeBindingTests {
         NativePresentationRuntimeException runtimeException = assertThrows(
                 NativePresentationRuntimeException.class, runtime::close);
 
-        assertEquals(NativePresentationRuntime.s_destroySymbolName,
+        assertEquals(NativePresentationRuntime.m_destroySymbolName,
                 runtimeException.nativeSymbolName());
         assertEquals(4, runtimeException.operationResultCode());
         assertEquals(0, runtimeException.vulkanResult());
@@ -80,7 +80,7 @@ class PresentationRuntimeBindingTests {
         NativePresentationRuntimeException runtimeException = assertThrows(
                 NativePresentationRuntimeException.class, runtime::close);
 
-        assertEquals(NativePresentationRuntime.s_destroySymbolName,
+        assertEquals(NativePresentationRuntime.m_destroySymbolName,
                 runtimeException.nativeSymbolName());
         assertEquals(-1, runtimeException.operationResultCode());
         assertEquals(0, runtimeException.vulkanResult());
@@ -217,7 +217,7 @@ class PresentationRuntimeBindingTests {
                 () -> runtime.beginFrameStatus(1280, 720));
         assertEquals(3, beginFailure.operationResultCode());
         assertEquals(-1001, beginFailure.vulkanResult());
-        assertEquals(NativePresentationRuntime.s_beginFrameSymbolName,
+        assertEquals(NativePresentationRuntime.m_beginFrameSymbolName,
                 beginFailure.nativeSymbolName());
 
         invocationObserver.m_beginOperationResult = 0;
@@ -227,7 +227,7 @@ class PresentationRuntimeBindingTests {
                 () -> runtime.submitAndPresentClearFrame(0.1f, 0.2f, 0.3f));
         assertEquals(3, submitFailure.operationResultCode());
         assertEquals(-1002, submitFailure.vulkanResult());
-        assertEquals(NativePresentationRuntime.s_submitAndPresentClearFrameSymbolName,
+        assertEquals(NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName,
                 submitFailure.nativeSymbolName());
         runtime.close();
     }
@@ -241,10 +241,10 @@ class PresentationRuntimeBindingTests {
                 NativeLibraryLoadingException.class,
                 () -> NativePresentationRuntime.findSymbol(missingSymbolLookup,
                         nativeLibraryPath,
-                        NativePresentationRuntime.s_submitAndPresentClearFrameSymbolName));
+                        NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName));
 
         assertEquals(nativeLibraryPath, loadingException.nativeLibraryPath());
-        assertEquals(NativePresentationRuntime.s_submitAndPresentClearFrameSymbolName,
+        assertEquals(NativePresentationRuntime.m_submitAndPresentClearFrameSymbolName,
                 loadingException.nativeSymbolName());
     }
 

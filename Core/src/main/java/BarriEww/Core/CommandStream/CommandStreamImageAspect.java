@@ -8,12 +8,12 @@ package BarriEww.Core.CommandStream;
  */
 public final class CommandStreamImageAspect {
 
-    public static final int s_color = 0x1;
-    public static final int s_depth = 0x2;
-    public static final int s_stencil = 0x4;
+    public static final int m_color = 0x1;
+    public static final int m_depth = 0x2;
+    public static final int m_stencil = 0x4;
 
     /** OR-mask of every image aspect bit assigned in the v0.1 schema. */
-    public static final int s_allKnownAspectFlags = 0x7;
+    public static final int m_allKnownAspectFlags = 0x7;
 
     private CommandStreamImageAspect() {
         // Constants holder; never instantiated.

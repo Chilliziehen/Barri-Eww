@@ -9,12 +9,12 @@ package BarriEww.Core.CommandStream;
  */
 public final class CommandStreamPipelineStage {
 
-    public static final long s_topOfPipe = 0x1L;
-    public static final long s_drawIndirect = 0x2L;
-    public static final long s_colorAttachmentOutput = 0x400L;
-    public static final long s_computeShader = 0x800L;
-    public static final long s_transfer = 0x1000L;
-    public static final long s_allCommands = 0x10000L;
+    public static final long m_topOfPipe = 0x1L;
+    public static final long m_drawIndirect = 0x2L;
+    public static final long m_colorAttachmentOutput = 0x400L;
+    public static final long m_computeShader = 0x800L;
+    public static final long m_transfer = 0x1000L;
+    public static final long m_allCommands = 0x10000L;
 
     private CommandStreamPipelineStage() {
         // Constants holder; never instantiated.
