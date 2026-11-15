@@ -10,19 +10,33 @@ fun selectNativeResourcePath(
     architectureName: String): String {
     val normalizedOperatingSystemName = operatingSystemName.lowercase(Locale.ROOT)
     val normalizedArchitectureName = architectureName.lowercase(Locale.ROOT)
-    val isSupportedArchitecture = normalizedArchitectureName == "amd64" ||
+    val isX86_64Architecture = normalizedArchitectureName == "amd64" ||
         normalizedArchitectureName == "x86_64"
-    if (!isSupportedArchitecture) {
+    val isArm64Architecture = normalizedArchitectureName == "aarch64" ||
+        normalizedArchitectureName == "arm64"
+    if (!isX86_64Architecture && !isArm64Architecture) {
         throw GradleException(
-            "Native packaging supports only x86_64 architecture: $normalizedArchitectureName")
+            "Native packaging supports only x86_64 and arm64 architectures: " +
+                normalizedArchitectureName)
     }
     return when {
-        normalizedOperatingSystemName.startsWith("windows") ->
+        normalizedOperatingSystemName.startsWith("windows") && isX86_64Architecture ->
             "barrieww/native/windows-x86_64/BarriEwwNativeFfm.dll"
-        normalizedOperatingSystemName.startsWith("linux") ->
+        normalizedOperatingSystemName.startsWith("windows") && isArm64Architecture ->
+            "barrieww/native/windows-aarch64/BarriEwwNativeFfm.dll"
+        normalizedOperatingSystemName.startsWith("linux") && isX86_64Architecture ->
             "barrieww/native/linux-x86_64/libBarriEwwNativeFfm.so"
+        normalizedOperatingSystemName.startsWith("linux") && isArm64Architecture ->
+            "barrieww/native/linux-aarch64/libBarriEwwNativeFfm.so"
+        (normalizedOperatingSystemName.startsWith("mac") ||
+            normalizedOperatingSystemName.startsWith("darwin")) && isArm64Architecture ->
+            "barrieww/native/macos-aarch64/libBarriEwwNativeFfm.dylib"
+        (normalizedOperatingSystemName.startsWith("mac") ||
+            normalizedOperatingSystemName.startsWith("darwin")) && isX86_64Architecture ->
+            "barrieww/native/macos-x86_64/libBarriEwwNativeFfm.dylib"
         else -> throw GradleException(
-            "Native packaging supports only Windows and Linux: $normalizedOperatingSystemName")
+            "Native packaging supports only Windows, Linux and macOS: " +
+                normalizedOperatingSystemName)
     }
 }
 
@@ -218,6 +232,34 @@ val verifyNativeResourceSelectionLocaleIndependence = tasks.register(
                 throw GradleException(
                     "Native resource selection changed under the Turkish locale: " +
                         nativeResourcePath)
+            }
+            val expectedResourcePaths: List<Triple<String, String, String>> = listOf(
+                Triple("WINDOWS", "AMD64",
+                    "barrieww/native/windows-x86_64/BarriEwwNativeFfm.dll"),
+                Triple("WINDOWS", "aarch64",
+                    "barrieww/native/windows-aarch64/BarriEwwNativeFfm.dll"),
+                Triple("Linux", "x86_64",
+                    "barrieww/native/linux-x86_64/libBarriEwwNativeFfm.so"),
+                Triple("Linux", "AARCH64",
+                    "barrieww/native/linux-aarch64/libBarriEwwNativeFfm.so"),
+                Triple("Mac OS X", "aarch64",
+                    "barrieww/native/macos-aarch64/libBarriEwwNativeFfm.dylib"),
+                Triple("Mac OS X", "x86_64",
+                    "barrieww/native/macos-x86_64/libBarriEwwNativeFfm.dylib"))
+            for ((operatingSystemName, architectureName, expectedPath) in expectedResourcePaths) {
+                val selectedPath = selectNativeResourcePath(operatingSystemName, architectureName)
+                if (selectedPath != expectedPath) {
+                    throw GradleException(
+                        "Native resource selection for $operatingSystemName/$architectureName " +
+                            "is $selectedPath but should be $expectedPath")
+                }
+            }
+            val unsupportedRejected = runCatching {
+                selectNativeResourcePath("Solaris", "x86_64")
+            }.isFailure
+            if (!unsupportedRejected) {
+                throw GradleException(
+                    "Native resource selection must reject unsupported operating systems")
             }
         } finally {
             Locale.setDefault(originalDefaultLocale)

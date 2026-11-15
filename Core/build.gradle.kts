@@ -111,11 +111,22 @@ tasks.jacocoTestCoverageVerification {
 
 // ── Visible demo (ADR-0004): Java LWJGL/GLFW bootstrap around the Core presentation binding. ──
 val lwjglVersion = "3.3.4"
+val currentOperatingSystem = org.gradle.internal.os.OperatingSystem.current()
+val currentArchitectureName = System.getProperty("os.arch").lowercase(java.util.Locale.ROOT)
+val isX86_64Architecture = currentArchitectureName == "amd64" ||
+    currentArchitectureName == "x86_64"
+val isArm64Architecture = currentArchitectureName == "aarch64" ||
+    currentArchitectureName == "arm64"
 val lwjglNatives = when {
-    org.gradle.internal.os.OperatingSystem.current().isWindows -> "natives-windows"
-    org.gradle.internal.os.OperatingSystem.current().isLinux -> "natives-linux"
-    org.gradle.internal.os.OperatingSystem.current().isMacOsX -> "natives-macos"
-    else -> throw GradleException("The visible demo supports Windows, Linux and macOS only")
+    currentOperatingSystem.isWindows && isX86_64Architecture -> "natives-windows"
+    currentOperatingSystem.isWindows && isArm64Architecture -> "natives-windows-arm64"
+    currentOperatingSystem.isLinux && isX86_64Architecture -> "natives-linux"
+    currentOperatingSystem.isLinux && isArm64Architecture -> "natives-linux-arm64"
+    currentOperatingSystem.isMacOsX && isArm64Architecture -> "natives-macos-arm64"
+    currentOperatingSystem.isMacOsX && isX86_64Architecture -> "natives-macos"
+    else -> throw GradleException(
+        "The visible demo supports Windows/Linux/macOS on x86_64 or arm64 only: " +
+            "${currentOperatingSystem.name}/${currentArchitectureName}")
 }
 
 val demo = sourceSets.create("demo") {

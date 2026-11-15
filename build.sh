@@ -130,10 +130,44 @@ enableCoverageCmake="OFF"
 
 nativeBuildDirectory="$scriptDirectory/Native/build-root-${buildConfiguration}-threaded-${threadedRecording}"
 coreLibraryFile="$scriptDirectory/Core/build/libs/BarriEwwCore-0.1.0.jar"
-nativeLibraryFile="$nativeBuildDirectory/ffm/libBarriEwwNativeFfm.so"
-if [[ "${OS:-}" == "Windows_NT" ]]; then
-    nativeLibraryFile="$nativeBuildDirectory/ffm/BarriEwwNativeFfm.dll"
+detectHostOperatingSystem() {
+    if [[ "${OS:-}" == "Windows_NT" ]]; then
+        printf 'windows'
+        return
+    fi
+    local kernelName
+    kernelName="$(uname -s)"
+    case "$kernelName" in
+        Darwin) printf 'macos' ;;
+        Linux) printf 'linux' ;;
+        *) printf 'unsupported' ;;
+    esac
+}
+
+detectHostArchitecture() {
+    local machineName
+    machineName="$(uname -m)"
+    case "$machineName" in
+        x86_64|amd64) printf 'x86_64' ;;
+        arm64|aarch64) printf 'aarch64' ;;
+        *) printf 'unsupported' ;;
+    esac
+}
+
+hostOperatingSystem="$(detectHostOperatingSystem)"
+hostArchitecture="$(detectHostArchitecture)"
+if [[ "$hostOperatingSystem" == "unsupported" || "$hostArchitecture" == "unsupported" ]]; then
+    fail "unsupported build host: $(uname -s)/$(uname -m)"
 fi
+
+nativeBuildDirectory="$nativeBuildDirectory-${hostOperatingSystem}-${hostArchitecture}"
+
+case "$hostOperatingSystem" in
+    windows) nativeLibraryFileName='BarriEwwNativeFfm.dll' ;;
+    linux) nativeLibraryFileName='libBarriEwwNativeFfm.so' ;;
+    macos) nativeLibraryFileName='libBarriEwwNativeFfm.dylib' ;;
+esac
+nativeLibraryFile="$nativeBuildDirectory/ffm/$nativeLibraryFileName"
 
 runCommand() {
     printf '+ '
