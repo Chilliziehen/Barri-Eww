@@ -16,7 +16,7 @@
 | Native 测试 cpp / hpp | 34 / 3 | namespace、字段、反射等回归同步迁移 |
 | Editor 源码 | 0 | 只有 `.gitkeep`；没有 package.json、测试或覆盖率配置 |
 
-下表中的“目标”只定义计划路径，不表示已经移动。文件名除明确列出的缩写迁移外保留；仅大小写变化应通过临时中间路径迁移，避免 macOS 默认文件系统漏记 Git 大小写变更。
+下表中的“目标”在 2026-11-15 已由 B01 落地：Java 包/目录、record 显式类化、成员 m_small_snake、`Op`→`Operation` 与 Native namespace/成员迁移均已合入 `feature/rendering-naming-baseline`，两侧命名检查器（`Core/scripts/VerifyNaming.py`、`Native/scripts/VerifyNaming.py`）当前报告 0 违规；表中路径保留为迁移映射记录。
 
 ## 2. Java 每文件清单
 
