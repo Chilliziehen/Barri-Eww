@@ -11,7 +11,7 @@
 #include "BarriEww/CommandStream/CommandStreamImageFormat.hpp"
 #include "BarriEww/CommandStream/CommandStreamPrimitiveTopology.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 namespace {
 
@@ -174,4 +174,4 @@ CommandStreamGraphicsPipelineTableValidator::validate(
     return CommandStreamGraphicsPipelineTableView{tableBytes, pipelineCount};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

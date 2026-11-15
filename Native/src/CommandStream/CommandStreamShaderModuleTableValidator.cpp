@@ -5,7 +5,7 @@
 
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * ShaderModuleTable schema validation (v0.1). Algorithm principle: the table is a
@@ -98,4 +98,4 @@ CommandStreamShaderModuleTableValidator::validate(
     return CommandStreamShaderModuleTableView{tableBytes, entryCount};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

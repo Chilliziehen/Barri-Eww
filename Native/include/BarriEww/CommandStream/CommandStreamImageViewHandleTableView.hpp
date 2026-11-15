@@ -7,7 +7,7 @@
 
 #include "BarriEww/CommandStream/CommandStreamImageViewHandleTableEntry.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 class CommandStreamImageViewHandleTableValidator;
 
@@ -54,4 +54,4 @@ private:
     std::uint32_t m_entryCount;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

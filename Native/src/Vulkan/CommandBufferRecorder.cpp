@@ -22,7 +22,7 @@
 #include "BarriEww/Vulkan/VulkanImageViewTable.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineTable.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 namespace {
 
@@ -1040,4 +1040,4 @@ CommandBufferRecorder::record(VkCommandBuffer commandBuffer,
     return {};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

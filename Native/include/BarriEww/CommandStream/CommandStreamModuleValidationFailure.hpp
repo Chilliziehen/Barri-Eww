@@ -6,7 +6,7 @@
 #include "BarriEww/CommandStream/CommandStreamModuleValidationError.hpp"
 #include "BarriEww/CommandStream/CommandStreamValidationFailure.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -22,4 +22,4 @@ struct CommandStreamModuleValidationFailure {
     std::optional<CommandStreamValidationFailure> laneStreamFailure;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

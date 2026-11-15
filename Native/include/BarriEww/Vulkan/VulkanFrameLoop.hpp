@@ -10,7 +10,7 @@
 #include "BarriEww/Vulkan/VulkanContext.hpp"
 #include "BarriEww/Vulkan/VulkanFrameLoopFailure.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Not thread-safe. The frame loop is driven by exactly one render
@@ -117,4 +117,4 @@ private:
     bool m_isFrameOpen;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

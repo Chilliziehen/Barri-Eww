@@ -3,12 +3,12 @@
 #include "BarriEww/CommandStream/CommandStreamModuleValidator.hpp"
 #include "NativeCommandStreamModuleValidationOperation.hpp"
 
-extern "C" barrieww::NativeCommandStreamModuleValidationOperationResult
+extern "C" BarriEww::NativeCommandStreamModuleValidationOperationResult
 barriEwwValidateCommandStreamModuleVersion1(
     const void* moduleBytes,
     std::uint64_t moduleByteSize,
-    barrieww::NativeCommandStreamModuleValidationStatus* validationStatus) noexcept {
-    return barrieww::interoperability::executeNativeCommandStreamModuleValidationVersion1(
+    BarriEww::NativeCommandStreamModuleValidationStatus* validationStatus) noexcept {
+    return BarriEww::interoperability::executeNativeCommandStreamModuleValidationVersion1(
         moduleBytes, moduleByteSize, validationStatus,
-        &barrieww::CommandStreamModuleValidator::validate);
+        &BarriEww::CommandStreamModuleValidator::validate);
 }

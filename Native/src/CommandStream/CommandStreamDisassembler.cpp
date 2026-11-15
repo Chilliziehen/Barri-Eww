@@ -6,7 +6,7 @@
 #include "BarriEww/CommandStream/CommandStreamModuleSectionType.hpp"
 #include "BarriEww/CommandStream/CommandStreamOpcode.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 namespace {
 
@@ -118,4 +118,4 @@ std::string CommandStreamDisassembler::disassemble(const CommandStreamModuleView
     return renderedText;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

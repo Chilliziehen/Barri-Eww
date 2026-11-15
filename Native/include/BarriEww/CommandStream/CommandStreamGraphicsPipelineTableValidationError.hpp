@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -51,4 +51,4 @@ enum class CommandStreamGraphicsPipelineTableValidationError : std::uint32_t {
     NonZeroDisabledDepthCompareOperation = 19,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

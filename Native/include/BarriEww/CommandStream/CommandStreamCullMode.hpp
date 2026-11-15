@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -29,4 +29,4 @@ isAssignedCommandStreamCullMode(std::uint32_t rawCullModeValue) noexcept {
     return rawCullModeValue >= 1u && rawCullModeValue <= 4u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

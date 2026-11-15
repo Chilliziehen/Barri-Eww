@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace barrieww {
+namespace BarriEww {
 
 std::string BuildConfiguration::describe() {
     // Assemble a one-switch-per-line summary of the compiled variant. This runs on the
@@ -28,4 +28,4 @@ std::string BuildConfiguration::describe() {
     return summary;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

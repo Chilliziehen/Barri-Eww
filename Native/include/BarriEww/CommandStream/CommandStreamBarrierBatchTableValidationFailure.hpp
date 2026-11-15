@@ -4,7 +4,7 @@
 
 #include "BarriEww/CommandStream/CommandStreamBarrierBatchTableValidationError.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -18,4 +18,4 @@ struct CommandStreamBarrierBatchTableValidationFailure {
     std::uint64_t byteOffset;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

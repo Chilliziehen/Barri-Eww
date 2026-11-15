@@ -14,7 +14,7 @@
     #define BARRIEWW_PRESENTATION_FFM_EXPORT __attribute__((visibility("default")))
 #endif
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -148,35 +148,35 @@ struct NativePresentationSubmitFrameResultVersion1 {
 static_assert(sizeof(NativePresentationSubmitFrameResultVersion1) == 8u);
 static_assert(std::is_standard_layout_v<NativePresentationSubmitFrameResultVersion1>);
 
-} // namespace barrieww
+} // namespace BarriEww
 
 /**
  * @note ThreadSafety: Not thread-safe; call on the single presentation/render thread.
  * @brief Creates the Native-owned Version 1 swapchain and frame runtime around Java-owned
  *        Vulkan bootstrap handles.
- * @param const barrieww::NativePresentationRuntimeCreateInfoVersion1* createInfo Borrowed
+ * @param const BarriEww::NativePresentationRuntimeCreateInfoVersion1* createInfo Borrowed
  *        fixed-layout creation input
- * @param barrieww::NativePresentationRuntimeCreateResultVersion1* createResult Writable
+ * @param BarriEww::NativePresentationRuntimeCreateResultVersion1* createResult Writable
  *        creation result, cleared before work
- * @return barrieww::NativePresentationRuntimeOperationResult Stable operation result
+ * @return BarriEww::NativePresentationRuntimeOperationResult Stable operation result
  * @warning MemoryOwnership: Java owns both records and every input handle; Native borrows
  *          them during the call. Success transfers ownership only of runtimeAddress to Java.
  */
 extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
-barrieww::NativePresentationRuntimeOperationResult
+BarriEww::NativePresentationRuntimeOperationResult
 barriEwwCreatePresentationRuntimeVersion1(
-    const barrieww::NativePresentationRuntimeCreateInfoVersion1* createInfo,
-    barrieww::NativePresentationRuntimeCreateResultVersion1* createResult) noexcept;
+    const BarriEww::NativePresentationRuntimeCreateInfoVersion1* createInfo,
+    BarriEww::NativePresentationRuntimeCreateResultVersion1* createResult) noexcept;
 
 /**
  * @note ThreadSafety: Not thread-safe; call on the owning presentation/render thread.
  * @brief Drains and destroys one Version 1 Native presentation runtime.
  * @param std::uint64_t runtimeAddress Native-owned address returned by create
- * @return barrieww::NativePresentationRuntimeOperationResult Stable operation result
+ * @return BarriEww::NativePresentationRuntimeOperationResult Stable operation result
  * @warning MemoryOwnership: Native frees the runtime. Java must never reuse the address.
  */
 extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
-barrieww::NativePresentationRuntimeOperationResult
+BarriEww::NativePresentationRuntimeOperationResult
 barriEwwDestroyPresentationRuntimeVersion1(std::uint64_t runtimeAddress) noexcept;
 
 /**
@@ -185,34 +185,34 @@ barriEwwDestroyPresentationRuntimeVersion1(std::uint64_t runtimeAddress) noexcep
  * @param std::uint64_t runtimeAddress Native-owned runtime address
  * @param std::uint32_t framebufferWidth Current framebuffer width; 0 means unavailable
  * @param std::uint32_t framebufferHeight Current framebuffer height; 0 means unavailable
- * @param barrieww::NativePresentationBeginFrameResultVersion1* beginResult Writable result
- * @param barrieww::NativePresentationFrameMetricsVersion1* priorMetrics Writable metrics of
+ * @param BarriEww::NativePresentationBeginFrameResultVersion1* beginResult Writable result
+ * @param BarriEww::NativePresentationFrameMetricsVersion1* priorMetrics Writable metrics of
  *        the prior frame that reused this slot; cleared then filled when valid
- * @return barrieww::NativePresentationRuntimeOperationResult Stable operation result
+ * @return BarriEww::NativePresentationRuntimeOperationResult Stable operation result
  * @warning MemoryOwnership: Java owns both output records; Native writes them synchronously.
  */
 extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
-barrieww::NativePresentationRuntimeOperationResult
+BarriEww::NativePresentationRuntimeOperationResult
 barriEwwBeginPresentationFrameVersion1(
     std::uint64_t runtimeAddress, std::uint32_t framebufferWidth,
     std::uint32_t framebufferHeight,
-    barrieww::NativePresentationBeginFrameResultVersion1* beginResult,
-    barrieww::NativePresentationFrameMetricsVersion1* priorMetrics) noexcept;
+    BarriEww::NativePresentationBeginFrameResultVersion1* beginResult,
+    BarriEww::NativePresentationFrameMetricsVersion1* priorMetrics) noexcept;
 
 /**
  * @note ThreadSafety: Not thread-safe; call on the owning presentation/render thread.
  * @brief Submits the open frame's prerecorded command buffer and presents it.
  * @param std::uint64_t runtimeAddress Native-owned runtime address
  * @param std::uint64_t commandBufferHandle Prerecorded primary command buffer, or 0 for none
- * @param barrieww::NativePresentationSubmitFrameResultVersion1* submitResult Writable result
- * @return barrieww::NativePresentationRuntimeOperationResult Stable operation result
+ * @param BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult Writable result
+ * @return BarriEww::NativePresentationRuntimeOperationResult Stable operation result
  * @warning MemoryOwnership: Java owns submitResult and the borrowed command buffer.
  */
 extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
-barrieww::NativePresentationRuntimeOperationResult
+BarriEww::NativePresentationRuntimeOperationResult
 barriEwwSubmitPresentationFrameVersion1(
     std::uint64_t runtimeAddress, std::uint64_t commandBufferHandle,
-    barrieww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept;
+    BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept;
 
 /**
  * @note ThreadSafety: Not thread-safe; call on the owning presentation/render thread.
@@ -221,17 +221,17 @@ barriEwwSubmitPresentationFrameVersion1(
  * @param float clearRed Clear color red channel in [0, 1]
  * @param float clearGreen Clear color green channel in [0, 1]
  * @param float clearBlue Clear color blue channel in [0, 1]
- * @param barrieww::NativePresentationSubmitFrameResultVersion1* submitResult Writable result,
+ * @param BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult Writable result,
  *        cleared before work
- * @return barrieww::NativePresentationRuntimeOperationResult Stable operation result
+ * @return BarriEww::NativePresentationRuntimeOperationResult Stable operation result
  * @warning MemoryOwnership: Java owns submitResult; Native writes it synchronously and does
  *          not retain its address.
  */
 extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
-barrieww::NativePresentationRuntimeOperationResult
+BarriEww::NativePresentationRuntimeOperationResult
 barriEwwSubmitAndPresentClearFrameVersion1(
     std::uint64_t runtimeAddress, float clearRed, float clearGreen, float clearBlue,
-    barrieww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept;
+    BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept;
 
 /**
  * @note ThreadSafety: Not thread-safe; call on the owning presentation/render thread.
@@ -244,17 +244,17 @@ barriEwwSubmitAndPresentClearFrameVersion1(
  * @param float clearRed Clear color red channel in [0, 1]
  * @param float clearGreen Clear color green channel in [0, 1]
  * @param float clearBlue Clear color blue channel in [0, 1]
- * @param barrieww::NativePresentationBeginFrameResultVersion1* beginResult Writable begin result
- * @param barrieww::NativePresentationFrameMetricsVersion1* priorMetrics Writable prior metrics
- * @param barrieww::NativePresentationSubmitFrameResultVersion1* submitResult Writable submit result
- * @return barrieww::NativePresentationRuntimeOperationResult Stable operation result
+ * @param BarriEww::NativePresentationBeginFrameResultVersion1* beginResult Writable begin result
+ * @param BarriEww::NativePresentationFrameMetricsVersion1* priorMetrics Writable prior metrics
+ * @param BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult Writable submit result
+ * @return BarriEww::NativePresentationRuntimeOperationResult Stable operation result
  * @warning MemoryOwnership: Java owns every output record; Native writes them synchronously.
  */
 extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
-barrieww::NativePresentationRuntimeOperationResult
+BarriEww::NativePresentationRuntimeOperationResult
 barriEwwPresentClearFrameVersion1(
     std::uint64_t runtimeAddress, std::uint32_t framebufferWidth,
     std::uint32_t framebufferHeight, float clearRed, float clearGreen, float clearBlue,
-    barrieww::NativePresentationBeginFrameResultVersion1* beginResult,
-    barrieww::NativePresentationFrameMetricsVersion1* priorMetrics,
-    barrieww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept;
+    BarriEww::NativePresentationBeginFrameResultVersion1* beginResult,
+    BarriEww::NativePresentationFrameMetricsVersion1* priorMetrics,
+    BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept;

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -34,4 +34,4 @@ isAssignedCommandStreamImageLayout(std::uint32_t rawImageLayoutValue) noexcept {
     return rawImageLayoutValue <= 7u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

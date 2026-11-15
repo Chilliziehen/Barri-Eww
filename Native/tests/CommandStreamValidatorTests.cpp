@@ -11,11 +11,11 @@
 #include "BarriEww/CommandStream/CommandStreamValidator.hpp"
 #include "TestCommandStreamBuilder.hpp"
 
-using barrieww::CommandStreamHeader;
-using barrieww::CommandStreamOpcode;
-using barrieww::CommandStreamValidationError;
-using barrieww::CommandStreamValidator;
-using barrieww::testing::TestCommandStreamBuilder;
+using BarriEww::CommandStreamHeader;
+using BarriEww::CommandStreamOpcode;
+using BarriEww::CommandStreamValidationError;
+using BarriEww::CommandStreamValidator;
+using BarriEww::testing::TestCommandStreamBuilder;
 
 namespace {
 

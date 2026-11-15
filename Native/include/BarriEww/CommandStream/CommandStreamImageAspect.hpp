@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -32,4 +32,4 @@ isUsableCommandStreamImageAspectMask(std::uint32_t rawAspectMask) noexcept {
            && (rawAspectMask & ~g_allKnownCommandStreamImageAspectFlags) == 0u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

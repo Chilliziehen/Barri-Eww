@@ -4,7 +4,7 @@
 
 #include "BarriEww/BuildConfiguration.hpp"
 
-using barrieww::BuildConfiguration;
+using BarriEww::BuildConfiguration;
 
 // Each feature query must agree with the macro CMake injected for it (spec §3.3). These
 // are compile-time checks (STATIC_REQUIRE), matching the constexpr nature of the queries

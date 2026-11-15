@@ -8,8 +8,8 @@
 #include "BarriEww/CommandStream/CommandStreamGraphicsPipelineTableValidationError.hpp"
 #include "BarriEww/CommandStream/CommandStreamGraphicsPipelineTableValidator.hpp"
 
-using barrieww::CommandStreamGraphicsPipelineTableValidationError;
-using barrieww::CommandStreamGraphicsPipelineTableValidator;
+using BarriEww::CommandStreamGraphicsPipelineTableValidationError;
+using BarriEww::CommandStreamGraphicsPipelineTableValidator;
 
 namespace {
 

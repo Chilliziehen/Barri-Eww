@@ -7,7 +7,7 @@
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 #include "BarriEww/CommandStream/CommandStreamOpcode.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 // ADR-0002 D1 fixes the wire format to little-endian with zero byte swapping on either
 // side, so a big-endian build of this replayer would silently misread every field.
@@ -114,4 +114,4 @@ CommandStreamValidator::validate(std::span<const std::byte> streamBytes) noexcep
     return CommandStreamView{streamBytes, header};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

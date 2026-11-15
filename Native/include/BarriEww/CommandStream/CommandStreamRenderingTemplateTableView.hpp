@@ -8,7 +8,7 @@
 #include "BarriEww/CommandStream/CommandStreamRenderingAttachmentRecord.hpp"
 #include "BarriEww/CommandStream/CommandStreamRenderingTemplateRecord.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 class CommandStreamRenderingTemplateTableValidator;
 
@@ -78,4 +78,4 @@ private:
     std::uint32_t m_templateCount;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -28,4 +28,4 @@ isAssignedCommandStreamAttachmentStoreOp(std::uint32_t rawStoreOpValue) noexcept
     return rawStoreOpValue <= 1u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

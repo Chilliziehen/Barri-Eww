@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-namespace barrieww {
+namespace BarriEww {
 
 VulkanContext::VulkanContext(const VulkanContextCreateInfo& createInfo)
     : m_instance(createInfo.instance)
@@ -38,4 +38,4 @@ VulkanContext::VulkanContext(const VulkanContextCreateInfo& createInfo)
     }
 }
 
-} // namespace barrieww
+} // namespace BarriEww

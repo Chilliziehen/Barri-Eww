@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -36,4 +36,4 @@ static_assert(offsetof(CommandStreamImageViewHandleTableEntry, aspectMaskValue) 
 static_assert(offsetof(CommandStreamImageViewHandleTableEntry, mipLevelCount) == 20u);
 static_assert(offsetof(CommandStreamImageViewHandleTableEntry, arrayLayerCount) == 28u);
 
-} // namespace barrieww
+} // namespace BarriEww

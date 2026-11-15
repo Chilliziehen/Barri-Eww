@@ -8,7 +8,7 @@
 #include "BarriEww/CommandStream/CommandStreamImageKind.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageUsage.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * ImageHandleTable schema validation (v0.1). Algorithm principle: fixed-stride record
@@ -106,4 +106,4 @@ CommandStreamImageHandleTableValidator::validate(
     return CommandStreamImageHandleTableView{tableBytes, entryCount};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

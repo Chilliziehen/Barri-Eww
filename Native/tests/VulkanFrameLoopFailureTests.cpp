@@ -10,10 +10,10 @@
 #include "BarriEww/Vulkan/VulkanFrameLoop.hpp"
 #include "BarriEww/Vulkan/VulkanFrameLoopError.hpp"
 
-using barrieww::VulkanContext;
-using barrieww::VulkanContextCreateInfo;
-using barrieww::VulkanFrameLoop;
-using barrieww::VulkanFrameLoopError;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanContextCreateInfo;
+using BarriEww::VulkanFrameLoop;
+using BarriEww::VulkanFrameLoopError;
 
 namespace {
 

@@ -5,7 +5,7 @@
 #include "BarriEww/CommandStream/CommandStreamBufferMemoryKind.hpp"
 #include "BarriEww/CommandStream/CommandStreamBufferUsage.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 namespace {
 
@@ -216,4 +216,4 @@ VulkanBufferTable::~VulkanBufferTable() {
     }
 }
 
-} // namespace barrieww
+} // namespace BarriEww

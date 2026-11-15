@@ -10,10 +10,10 @@
 #include "BarriEww/CommandStream/CommandStreamBufferUsage.hpp"
 #include "BarriEww/CommandStream/CommandStreamHandleTableValidationError.hpp"
 
-using barrieww::CommandStreamBufferHandleTableValidator;
-using barrieww::CommandStreamBufferMemoryKind;
-using barrieww::CommandStreamBufferUsage;
-using barrieww::CommandStreamHandleTableValidationError;
+using BarriEww::CommandStreamBufferHandleTableValidator;
+using BarriEww::CommandStreamBufferMemoryKind;
+using BarriEww::CommandStreamBufferUsage;
+using BarriEww::CommandStreamHandleTableValidationError;
 
 namespace {
 

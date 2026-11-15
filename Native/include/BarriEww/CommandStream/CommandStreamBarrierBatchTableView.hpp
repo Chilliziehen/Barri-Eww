@@ -10,7 +10,7 @@
 #include "BarriEww/CommandStream/CommandStreamGlobalBarrierRecord.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageBarrierRecord.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 class CommandStreamBarrierBatchTableValidator;
 
@@ -98,4 +98,4 @@ private:
     std::uint32_t m_batchCount;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

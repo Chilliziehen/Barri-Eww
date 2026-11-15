@@ -12,7 +12,7 @@
 #include "BarriEww/Vulkan/VulkanContext.hpp"
 #include "BarriEww/Vulkan/VulkanGraphicsPipelineTableCreationFailure.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Creation and destruction are single-threaded (load path,
@@ -109,4 +109,4 @@ private:
     std::vector<CommandStreamGraphicsPipelineRecord> m_pipelineRecords;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

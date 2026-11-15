@@ -18,16 +18,16 @@
 #include "TestCommandStreamBuilder.hpp"
 #include "TestVulkanDeviceHarness.hpp"
 
-using barrieww::CommandBufferRecorder;
-using barrieww::CommandStreamBufferHandleTableValidator;
-using barrieww::CommandStreamOpcode;
-using barrieww::CommandStreamValidator;
-using barrieww::VulkanBufferTable;
-using barrieww::VulkanContext;
-using barrieww::VulkanFrameLoop;
-using barrieww::VulkanFrameLoopError;
-using barrieww::testing::TestCommandStreamBuilder;
-using barrieww::testing::TestVulkanDeviceHarness;
+using BarriEww::CommandBufferRecorder;
+using BarriEww::CommandStreamBufferHandleTableValidator;
+using BarriEww::CommandStreamOpcode;
+using BarriEww::CommandStreamValidator;
+using BarriEww::VulkanBufferTable;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanFrameLoop;
+using BarriEww::VulkanFrameLoopError;
+using BarriEww::testing::TestCommandStreamBuilder;
+using BarriEww::testing::TestVulkanDeviceHarness;
 
 namespace {
 

@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -43,4 +43,4 @@ static_assert(offsetof(CommandStreamGraphicsPipelineRecord, depthCompareOperatio
 static_assert(offsetof(CommandStreamGraphicsPipelineRecord, reservedFlags) == 44u);
 static_assert(offsetof(CommandStreamGraphicsPipelineRecord, colorAttachmentFormatValues) == 48u);
 
-} // namespace barrieww
+} // namespace BarriEww

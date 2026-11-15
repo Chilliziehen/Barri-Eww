@@ -9,10 +9,10 @@
 #include "BarriEww/CommandStream/CommandStreamImageFormat.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageViewHandleTableValidator.hpp"
 
-using barrieww::CommandStreamHandleTableValidationError;
-using barrieww::CommandStreamImageFormat;
-using barrieww::CommandStreamImageViewHandleTableValidator;
-using barrieww::isCompatibleCommandStreamImageAspectMask;
+using BarriEww::CommandStreamHandleTableValidationError;
+using BarriEww::CommandStreamImageFormat;
+using BarriEww::CommandStreamImageViewHandleTableValidator;
+using BarriEww::isCompatibleCommandStreamImageAspectMask;
 
 namespace {
 

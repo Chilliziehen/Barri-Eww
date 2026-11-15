@@ -15,7 +15,7 @@
 #include "BarriEww/CommandStream/CommandStreamPrimitiveTopology.hpp"
 #include "BarriEww/Vulkan/VulkanFormatMapping.hpp"
 
-using namespace barrieww;
+using namespace BarriEww;
 
 TEST_CASE("Vulkan image mappings cover every neutral catalog value",
           "[vulkan][formatMapping]") {

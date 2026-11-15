@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -36,4 +36,4 @@ isAssignedCommandStreamBufferMemoryKind(std::uint32_t rawMemoryKindValue) noexce
     return rawMemoryKindValue <= 3u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

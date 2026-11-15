@@ -6,8 +6,8 @@
 #include "BarriEww/Vulkan/VulkanContext.hpp"
 #include "BarriEww/Vulkan/VulkanContextCreateInfo.hpp"
 
-using barrieww::VulkanContext;
-using barrieww::VulkanContextCreateInfo;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanContextCreateInfo;
 
 namespace {
 

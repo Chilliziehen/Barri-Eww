@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * Pipeline materialization (load path). Algorithm principle: one linear pass over the
@@ -114,4 +114,4 @@ VulkanPipelineTable::~VulkanPipelineTable() {
     }
 }
 
-} // namespace barrieww
+} // namespace BarriEww

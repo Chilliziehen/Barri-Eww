@@ -26,22 +26,22 @@
 #include "BarriEww/Vulkan/VulkanImageViewTable.hpp"
 #include "TestVulkanDeviceHarness.hpp"
 
-using barrieww::CommandBufferRecorder;
-using barrieww::CommandStreamBarrierBatchTableValidator;
-using barrieww::CommandStreamBufferHandleTableValidator;
-using barrieww::CommandStreamGraphicsPipelineTableValidator;
-using barrieww::CommandStreamImageHandleTableValidator;
-using barrieww::CommandStreamImageViewHandleTableValidator;
-using barrieww::CommandStreamModuleSectionType;
-using barrieww::CommandStreamModuleValidator;
-using barrieww::CommandStreamRenderingTemplateTableValidator;
-using barrieww::CommandStreamShaderModuleTableValidator;
-using barrieww::VulkanBufferTable;
-using barrieww::VulkanContext;
-using barrieww::VulkanGraphicsPipelineTable;
-using barrieww::VulkanImageTable;
-using barrieww::VulkanImageViewTable;
-using barrieww::testing::TestVulkanDeviceHarness;
+using BarriEww::CommandBufferRecorder;
+using BarriEww::CommandStreamBarrierBatchTableValidator;
+using BarriEww::CommandStreamBufferHandleTableValidator;
+using BarriEww::CommandStreamGraphicsPipelineTableValidator;
+using BarriEww::CommandStreamImageHandleTableValidator;
+using BarriEww::CommandStreamImageViewHandleTableValidator;
+using BarriEww::CommandStreamModuleSectionType;
+using BarriEww::CommandStreamModuleValidator;
+using BarriEww::CommandStreamRenderingTemplateTableValidator;
+using BarriEww::CommandStreamShaderModuleTableValidator;
+using BarriEww::VulkanBufferTable;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanGraphicsPipelineTable;
+using BarriEww::VulkanImageTable;
+using BarriEww::VulkanImageViewTable;
+using BarriEww::testing::TestVulkanDeviceHarness;
 
 namespace {
 

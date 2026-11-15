@@ -7,7 +7,7 @@
 
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 
-namespace barrieww::testing {
+namespace BarriEww::testing {
 
 /**
  * @note ThreadSafety: Not thread-safe; each test builds its own instance.
@@ -69,4 +69,4 @@ private:
     std::uint64_t m_graphHash = 0;
 };
 
-} // namespace barrieww::testing
+} // namespace BarriEww::testing

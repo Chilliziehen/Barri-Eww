@@ -13,12 +13,12 @@
 #include "BarriEww/Vulkan/VulkanPipelineTable.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineTableCreationError.hpp"
 
-using barrieww::CommandStreamPipelineHandleTableValidator;
-using barrieww::CommandStreamShaderModuleTableValidator;
-using barrieww::VulkanContext;
-using barrieww::VulkanContextCreateInfo;
-using barrieww::VulkanPipelineTable;
-using barrieww::VulkanPipelineTableCreationError;
+using BarriEww::CommandStreamPipelineHandleTableValidator;
+using BarriEww::CommandStreamShaderModuleTableValidator;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanContextCreateInfo;
+using BarriEww::VulkanPipelineTable;
+using BarriEww::VulkanPipelineTableCreationError;
 
 namespace {
 

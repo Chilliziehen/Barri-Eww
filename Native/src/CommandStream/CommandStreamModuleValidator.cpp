@@ -12,7 +12,7 @@
 #include "BarriEww/CommandStream/CommandStreamModuleSectionType.hpp"
 #include "BarriEww/CommandStream/CommandStreamValidator.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * Module validation (ADR-0002 D2/D5). Algorithm principle: the directory is the single
@@ -207,4 +207,4 @@ CommandStreamModuleValidator::validate(std::span<const std::byte> moduleBytes) {
                                    std::move(laneStreamViews)};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

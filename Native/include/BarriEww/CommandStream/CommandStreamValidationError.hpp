@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -32,4 +32,4 @@ enum class CommandStreamValidationError : std::uint32_t {
     CommandChainMismatch = 10,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

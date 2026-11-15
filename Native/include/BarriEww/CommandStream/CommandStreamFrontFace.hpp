@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -27,4 +27,4 @@ isAssignedCommandStreamFrontFace(std::uint32_t rawFrontFaceValue) noexcept {
     return rawFrontFaceValue >= 1u && rawFrontFaceValue <= 2u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

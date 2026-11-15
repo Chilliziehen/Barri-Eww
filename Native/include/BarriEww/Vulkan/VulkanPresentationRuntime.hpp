@@ -7,7 +7,7 @@
 
 #include <vulkan/vulkan.h>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Single-threaded creation/destruction and frame access.
@@ -210,4 +210,4 @@ private:
     std::chrono::steady_clock::time_point m_frameStartTimePoint{};
 };
 
-} // namespace barrieww
+} // namespace BarriEww

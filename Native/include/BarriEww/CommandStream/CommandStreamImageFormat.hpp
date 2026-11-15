@@ -4,7 +4,7 @@
 
 #include "BarriEww/CommandStream/CommandStreamImageAspect.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr helpers below are stateless and
@@ -91,4 +91,4 @@ isCompatibleCommandStreamImageAspectMask(CommandStreamImageFormat imageFormat,
     return aspectMaskValue != 0u && (aspectMaskValue & ~formatAspectMask) == 0u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

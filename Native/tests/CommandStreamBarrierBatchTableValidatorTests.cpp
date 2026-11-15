@@ -10,10 +10,10 @@
 #include "BarriEww/CommandStream/CommandStreamBufferBarrierRecord.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageBarrierRecord.hpp"
 
-using barrieww::CommandStreamBarrierBatchTableValidationError;
-using barrieww::CommandStreamBarrierBatchTableValidator;
-using barrieww::CommandStreamBufferBarrierRecord;
-using barrieww::CommandStreamImageBarrierRecord;
+using BarriEww::CommandStreamBarrierBatchTableValidationError;
+using BarriEww::CommandStreamBarrierBatchTableValidator;
+using BarriEww::CommandStreamBufferBarrierRecord;
+using BarriEww::CommandStreamImageBarrierRecord;
 
 namespace {
 

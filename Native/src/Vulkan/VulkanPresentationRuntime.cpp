@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace barrieww {
+namespace BarriEww {
 
 namespace {
 
@@ -541,4 +541,4 @@ VulkanPresentationRuntime::SubmitFrameResult VulkanPresentationRuntime::presentC
     return submitAndPresentClearFrame(clearColor);
 }
 
-} // namespace barrieww
+} // namespace BarriEww

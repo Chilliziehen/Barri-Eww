@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -21,4 +21,4 @@ static_assert(sizeof(CommandStreamShaderModuleTableEntry) == 16u,
               "ShaderModuleTable entries must be exactly 16 bytes (schema v0.1)");
 static_assert(offsetof(CommandStreamShaderModuleTableEntry, blobByteSize) == 8u);
 
-} // namespace barrieww
+} // namespace BarriEww

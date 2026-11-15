@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -21,4 +21,4 @@ enum class VulkanGraphicsPipelineTableCreationError : std::uint32_t {
     PipelineCreationFailed = 4,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

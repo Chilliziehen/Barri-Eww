@@ -8,7 +8,7 @@
 #include "BarriEww/CommandStream/CommandStreamImageViewKind.hpp"
 #include "BarriEww/Vulkan/VulkanFormatMapping.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 namespace {
 
@@ -202,4 +202,4 @@ VulkanImageViewTable::~VulkanImageViewTable() {
     }
 }
 
-} // namespace barrieww
+} // namespace BarriEww

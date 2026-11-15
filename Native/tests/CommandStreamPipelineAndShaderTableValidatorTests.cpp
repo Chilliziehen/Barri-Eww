@@ -11,9 +11,9 @@
 #include "BarriEww/CommandStream/CommandStreamPipelineHandleTableValidator.hpp"
 #include "BarriEww/CommandStream/CommandStreamShaderModuleTableValidator.hpp"
 
-using barrieww::CommandStreamHandleTableValidationError;
-using barrieww::CommandStreamPipelineHandleTableValidator;
-using barrieww::CommandStreamShaderModuleTableValidator;
+using BarriEww::CommandStreamHandleTableValidationError;
+using BarriEww::CommandStreamPipelineHandleTableValidator;
+using BarriEww::CommandStreamShaderModuleTableValidator;
 
 namespace {
 

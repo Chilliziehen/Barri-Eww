@@ -24,22 +24,22 @@
 #include "TestCommandStreamBuilder.hpp"
 #include "TestVulkanDeviceHarness.hpp"
 
-using barrieww::CommandBufferRecorder;
-using barrieww::CommandBufferRecordingError;
-using barrieww::CommandStreamBarrierBatchTableValidator;
-using barrieww::CommandStreamBufferHandleTableValidator;
-using barrieww::CommandStreamImageBarrierRecord;
-using barrieww::CommandStreamImageHandleTableValidator;
-using barrieww::CommandStreamImageViewHandleTableValidator;
-using barrieww::CommandStreamOpcode;
-using barrieww::CommandStreamRenderingTemplateTableValidator;
-using barrieww::CommandStreamValidator;
-using barrieww::VulkanBufferTable;
-using barrieww::VulkanContext;
-using barrieww::VulkanImageTable;
-using barrieww::VulkanImageViewTable;
-using barrieww::testing::TestCommandStreamBuilder;
-using barrieww::testing::TestVulkanDeviceHarness;
+using BarriEww::CommandBufferRecorder;
+using BarriEww::CommandBufferRecordingError;
+using BarriEww::CommandStreamBarrierBatchTableValidator;
+using BarriEww::CommandStreamBufferHandleTableValidator;
+using BarriEww::CommandStreamImageBarrierRecord;
+using BarriEww::CommandStreamImageHandleTableValidator;
+using BarriEww::CommandStreamImageViewHandleTableValidator;
+using BarriEww::CommandStreamOpcode;
+using BarriEww::CommandStreamRenderingTemplateTableValidator;
+using BarriEww::CommandStreamValidator;
+using BarriEww::VulkanBufferTable;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanImageTable;
+using BarriEww::VulkanImageViewTable;
+using BarriEww::testing::TestCommandStreamBuilder;
+using BarriEww::testing::TestVulkanDeviceHarness;
 
 namespace {
 
@@ -339,7 +339,7 @@ TEST_CASE("Dynamic-rendering recording rejects invalid streams with the precise 
 
     const auto recordBeginRendering =
         [&](std::uint32_t renderingTemplateSlot,
-            const barrieww::CommandStreamRenderingTemplateTableView* templateTablePointer,
+            const BarriEww::CommandStreamRenderingTemplateTableView* templateTablePointer,
             const VulkanImageViewTable* imageViewTablePointer) {
             TestCommandStreamBuilder streamBuilder{0u};
             std::vector<std::byte> payloadBytes;

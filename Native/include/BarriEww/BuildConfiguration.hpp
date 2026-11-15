@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Fully thread-safe. Every member is pure and stateless; the feature
@@ -109,4 +109,4 @@ public:
     [[nodiscard]] static std::string describe();
 };
 
-} // namespace barrieww
+} // namespace BarriEww

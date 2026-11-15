@@ -15,13 +15,13 @@
 #include "TestCommandStreamBuilder.hpp"
 #include "TestCommandStreamModuleBuilder.hpp"
 
-using barrieww::CommandStreamDisassembler;
-using barrieww::CommandStreamModuleSectionType;
-using barrieww::CommandStreamModuleValidator;
-using barrieww::CommandStreamOpcode;
-using barrieww::CommandStreamValidator;
-using barrieww::testing::TestCommandStreamBuilder;
-using barrieww::testing::TestCommandStreamModuleBuilder;
+using BarriEww::CommandStreamDisassembler;
+using BarriEww::CommandStreamModuleSectionType;
+using BarriEww::CommandStreamModuleValidator;
+using BarriEww::CommandStreamOpcode;
+using BarriEww::CommandStreamValidator;
+using BarriEww::testing::TestCommandStreamBuilder;
+using BarriEww::testing::TestCommandStreamModuleBuilder;
 
 TEST_CASE("Disassembler renders a lane stream with names, sizes and payload hex",
           "[commandStream][disassembler]") {

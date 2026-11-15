@@ -7,7 +7,7 @@
 
 #include "BarriEww/CommandStream/CommandStreamShaderModuleTableEntry.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 class CommandStreamShaderModuleTableValidator;
 
@@ -57,4 +57,4 @@ private:
     std::uint32_t m_entryCount;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

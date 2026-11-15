@@ -12,11 +12,11 @@
 #include "BarriEww/Vulkan/VulkanImageTable.hpp"
 #include "BarriEww/Vulkan/VulkanImageTableCreationError.hpp"
 
-using barrieww::CommandStreamImageHandleTableValidator;
-using barrieww::VulkanContext;
-using barrieww::VulkanContextCreateInfo;
-using barrieww::VulkanImageTable;
-using barrieww::VulkanImageTableCreationError;
+using BarriEww::CommandStreamImageHandleTableValidator;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanContextCreateInfo;
+using BarriEww::VulkanImageTable;
+using BarriEww::VulkanImageTableCreationError;
 
 namespace {
 

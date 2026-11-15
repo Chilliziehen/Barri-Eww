@@ -17,17 +17,17 @@
 #include "TestCommandStreamBuilder.hpp"
 #include "TestVulkanDeviceHarness.hpp"
 
-using barrieww::CommandBufferRecorder;
-using barrieww::CommandBufferRecordingError;
-using barrieww::CommandStreamBarrierBatchTableValidator;
-using barrieww::CommandStreamBufferBarrierRecord;
-using barrieww::CommandStreamBufferHandleTableValidator;
-using barrieww::CommandStreamOpcode;
-using barrieww::CommandStreamValidator;
-using barrieww::VulkanBufferTable;
-using barrieww::VulkanContext;
-using barrieww::testing::TestCommandStreamBuilder;
-using barrieww::testing::TestVulkanDeviceHarness;
+using BarriEww::CommandBufferRecorder;
+using BarriEww::CommandBufferRecordingError;
+using BarriEww::CommandStreamBarrierBatchTableValidator;
+using BarriEww::CommandStreamBufferBarrierRecord;
+using BarriEww::CommandStreamBufferHandleTableValidator;
+using BarriEww::CommandStreamOpcode;
+using BarriEww::CommandStreamValidator;
+using BarriEww::VulkanBufferTable;
+using BarriEww::VulkanContext;
+using BarriEww::testing::TestCommandStreamBuilder;
+using BarriEww::testing::TestVulkanDeviceHarness;
 
 namespace {
 

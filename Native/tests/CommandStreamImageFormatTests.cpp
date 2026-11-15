@@ -6,12 +6,12 @@
 #include "BarriEww/CommandStream/CommandStreamImageAspect.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageFormat.hpp"
 
-using barrieww::CommandStreamImageAspect;
-using barrieww::CommandStreamImageFormat;
-using barrieww::commandStreamImageFormatAspectMask;
-using barrieww::commandStreamImageFormatTexelByteSize;
-using barrieww::isAssignedCommandStreamImageFormat;
-using barrieww::isCompatibleCommandStreamImageAspectMask;
+using BarriEww::CommandStreamImageAspect;
+using BarriEww::CommandStreamImageFormat;
+using BarriEww::commandStreamImageFormatAspectMask;
+using BarriEww::commandStreamImageFormatTexelByteSize;
+using BarriEww::isAssignedCommandStreamImageFormat;
+using BarriEww::isCompatibleCommandStreamImageAspectMask;
 
 TEST_CASE("Image format helpers cover the complete assigned catalog",
           "[commandStream][imageFormat]") {

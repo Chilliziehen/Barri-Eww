@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -30,4 +30,4 @@ enum class VulkanImageViewTableCreationError : std::uint32_t {
     MissingSourceImageTable = 9,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

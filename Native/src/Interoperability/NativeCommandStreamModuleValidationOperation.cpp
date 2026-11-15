@@ -5,7 +5,7 @@
 #include <limits>
 #include <span>
 
-namespace barrieww::interoperability {
+namespace BarriEww::interoperability {
 
 NativeCommandStreamModuleValidationOperationResult
 executeNativeCommandStreamModuleValidationVersion1(
@@ -50,4 +50,4 @@ executeNativeCommandStreamModuleValidationVersion1(
     }
 }
 
-} // namespace barrieww::interoperability
+} // namespace BarriEww::interoperability

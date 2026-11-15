@@ -7,7 +7,7 @@
 #include "BarriEww/CommandStream/CommandStreamImageAspect.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageLayout.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * BarrierBatchTable schema validation (v0.1). Algorithm principle: the batch directory
@@ -168,4 +168,4 @@ CommandStreamBarrierBatchTableValidator::validate(
         tableBytes, batchCount};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

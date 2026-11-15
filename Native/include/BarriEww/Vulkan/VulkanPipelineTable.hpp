@@ -11,7 +11,7 @@
 #include "BarriEww/Vulkan/VulkanContext.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineTableCreationFailure.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Creation and destruction are single-threaded (load path,
@@ -93,4 +93,4 @@ private:
     std::vector<PipelineSlot> m_pipelineSlots;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

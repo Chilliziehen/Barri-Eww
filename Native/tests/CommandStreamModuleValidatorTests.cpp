@@ -12,13 +12,13 @@
 #include "TestCommandStreamBuilder.hpp"
 #include "TestCommandStreamModuleBuilder.hpp"
 
-using barrieww::CommandStreamModuleSectionType;
-using barrieww::CommandStreamModuleValidationError;
-using barrieww::CommandStreamModuleValidator;
-using barrieww::CommandStreamOpcode;
-using barrieww::CommandStreamValidationError;
-using barrieww::testing::TestCommandStreamBuilder;
-using barrieww::testing::TestCommandStreamModuleBuilder;
+using BarriEww::CommandStreamModuleSectionType;
+using BarriEww::CommandStreamModuleValidationError;
+using BarriEww::CommandStreamModuleValidator;
+using BarriEww::CommandStreamOpcode;
+using BarriEww::CommandStreamValidationError;
+using BarriEww::testing::TestCommandStreamBuilder;
+using BarriEww::testing::TestCommandStreamModuleBuilder;
 
 namespace {
 

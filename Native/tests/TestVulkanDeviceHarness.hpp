@@ -9,7 +9,7 @@
 #include "BarriEww/Vulkan/VulkanContext.hpp"
 #include "BarriEww/Vulkan/VulkanContextCreateInfo.hpp"
 
-namespace barrieww::testing {
+namespace BarriEww::testing {
 
 /**
  * @note ThreadSafety: Not thread-safe; each test owns one harness on one thread.
@@ -218,4 +218,4 @@ private:
     bool m_supportsDynamicRendering = false;
 };
 
-} // namespace barrieww::testing
+} // namespace BarriEww::testing

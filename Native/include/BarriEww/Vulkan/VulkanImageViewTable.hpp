@@ -11,7 +11,7 @@
 #include "BarriEww/Vulkan/VulkanImageTable.hpp"
 #include "BarriEww/Vulkan/VulkanImageViewTableCreationFailure.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Creation and destruction are single-threaded (load path,
@@ -95,4 +95,4 @@ private:
     std::vector<CommandStreamImageViewHandleTableEntry> m_descriptions;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

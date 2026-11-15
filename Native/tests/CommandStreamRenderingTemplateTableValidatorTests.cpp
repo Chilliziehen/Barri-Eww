@@ -8,8 +8,8 @@
 #include "BarriEww/CommandStream/CommandStreamRenderingTemplateTableValidationError.hpp"
 #include "BarriEww/CommandStream/CommandStreamRenderingTemplateTableValidator.hpp"
 
-using barrieww::CommandStreamRenderingTemplateTableValidationError;
-using barrieww::CommandStreamRenderingTemplateTableValidator;
+using BarriEww::CommandStreamRenderingTemplateTableValidationError;
+using BarriEww::CommandStreamRenderingTemplateTableValidator;
 
 namespace {
 

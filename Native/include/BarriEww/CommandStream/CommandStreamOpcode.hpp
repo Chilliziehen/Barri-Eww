@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicates below are stateless and
@@ -111,4 +111,4 @@ enum class CommandStreamOpcode : std::uint16_t {
     return false;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

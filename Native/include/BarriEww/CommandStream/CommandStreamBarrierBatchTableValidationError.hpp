@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -33,4 +33,4 @@ enum class CommandStreamBarrierBatchTableValidationError : std::uint32_t {
     EmptyImageSubresourceRange = 10,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

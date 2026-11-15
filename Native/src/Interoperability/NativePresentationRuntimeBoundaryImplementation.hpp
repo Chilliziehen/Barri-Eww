@@ -4,7 +4,7 @@
 
 #include "BarriEww/Interoperability/NativePresentationRuntimeBoundary.hpp"
 
-namespace barrieww::interoperability {
+namespace BarriEww::interoperability {
 
 /**
  * @note ThreadSafety: Thread-confined to the presentation thread of the supplied operation.
@@ -31,4 +31,4 @@ NativePresentationRuntimeOperationResult executeNativePresentationSubmitFrameOpe
     }
 }
 
-} // namespace barrieww::interoperability
+} // namespace BarriEww::interoperability

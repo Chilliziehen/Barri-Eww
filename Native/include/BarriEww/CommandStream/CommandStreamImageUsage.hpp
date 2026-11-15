@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -34,4 +34,4 @@ isKnownCommandStreamImageUsageMask(std::uint32_t rawUsageFlags) noexcept {
     return (rawUsageFlags & ~g_allKnownCommandStreamImageUsageFlags) == 0u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

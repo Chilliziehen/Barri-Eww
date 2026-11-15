@@ -30,26 +30,26 @@
 #include "TestCommandStreamBuilder.hpp"
 #include "TestVulkanDeviceHarness.hpp"
 
-using barrieww::CommandBufferRecorder;
-using barrieww::CommandBufferRecordingError;
-using barrieww::CommandStreamBarrierBatchTableValidator;
-using barrieww::CommandStreamBufferHandleTableValidator;
-using barrieww::CommandStreamGraphicsPipelineTableValidator;
-using barrieww::CommandStreamImageBarrierRecord;
-using barrieww::CommandStreamImageHandleTableValidator;
-using barrieww::CommandStreamImageViewHandleTableValidator;
-using barrieww::CommandStreamOpcode;
-using barrieww::CommandStreamRenderingTemplateTableValidator;
-using barrieww::CommandStreamShaderModuleTableValidator;
-using barrieww::CommandStreamValidator;
-using barrieww::VulkanBufferTable;
-using barrieww::VulkanContext;
-using barrieww::VulkanGraphicsPipelineTable;
-using barrieww::VulkanGraphicsPipelineTableCreationError;
-using barrieww::VulkanImageTable;
-using barrieww::VulkanImageViewTable;
-using barrieww::testing::TestCommandStreamBuilder;
-using barrieww::testing::TestVulkanDeviceHarness;
+using BarriEww::CommandBufferRecorder;
+using BarriEww::CommandBufferRecordingError;
+using BarriEww::CommandStreamBarrierBatchTableValidator;
+using BarriEww::CommandStreamBufferHandleTableValidator;
+using BarriEww::CommandStreamGraphicsPipelineTableValidator;
+using BarriEww::CommandStreamImageBarrierRecord;
+using BarriEww::CommandStreamImageHandleTableValidator;
+using BarriEww::CommandStreamImageViewHandleTableValidator;
+using BarriEww::CommandStreamOpcode;
+using BarriEww::CommandStreamRenderingTemplateTableValidator;
+using BarriEww::CommandStreamShaderModuleTableValidator;
+using BarriEww::CommandStreamValidator;
+using BarriEww::VulkanBufferTable;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanGraphicsPipelineTable;
+using BarriEww::VulkanGraphicsPipelineTableCreationError;
+using BarriEww::VulkanImageTable;
+using BarriEww::VulkanImageViewTable;
+using BarriEww::testing::TestCommandStreamBuilder;
+using BarriEww::testing::TestVulkanDeviceHarness;
 
 namespace {
 

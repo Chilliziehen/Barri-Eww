@@ -23,9 +23,9 @@ std::uint32_t neutralFormatValue(VkFormat format) {
 }
 
 /** Fills the fixed metrics record from a runtime frame-metrics value. */
-void writeFrameMetrics(const barrieww::VulkanPresentationRuntime& runtime,
-                       const barrieww::VulkanPresentationRuntime::FrameMetrics& source,
-                       barrieww::NativePresentationFrameMetricsVersion1* target) {
+void writeFrameMetrics(const BarriEww::VulkanPresentationRuntime& runtime,
+                       const BarriEww::VulkanPresentationRuntime::FrameMetrics& source,
+                       BarriEww::NativePresentationFrameMetricsVersion1* target) {
     *target = {};
     target->frameSequence = source.frameSequence;
     target->swapchainGeneration = source.swapchainGeneration;
@@ -48,11 +48,11 @@ void writeFrameMetrics(const barrieww::VulkanPresentationRuntime& runtime,
 
 } // namespace
 
-extern "C" barrieww::NativePresentationRuntimeOperationResult
+extern "C" BarriEww::NativePresentationRuntimeOperationResult
 barriEwwCreatePresentationRuntimeVersion1(
-    const barrieww::NativePresentationRuntimeCreateInfoVersion1* createInfo,
-    barrieww::NativePresentationRuntimeCreateResultVersion1* createResult) noexcept {
-    using barrieww::NativePresentationRuntimeOperationResult;
+    const BarriEww::NativePresentationRuntimeCreateInfoVersion1* createInfo,
+    BarriEww::NativePresentationRuntimeCreateResultVersion1* createResult) noexcept {
+    using BarriEww::NativePresentationRuntimeOperationResult;
 
     if (createInfo == nullptr || createResult == nullptr) {
         return NativePresentationRuntimeOperationResult::InvalidArgument;
@@ -66,7 +66,7 @@ barriEwwCreatePresentationRuntimeVersion1(
     }
 
     try {
-        barrieww::VulkanPresentationRuntime::CreateInfo runtimeCreateInfo{
+        BarriEww::VulkanPresentationRuntime::CreateInfo runtimeCreateInfo{
             reinterpret_cast<VkPhysicalDevice>(createInfo->physicalDeviceHandle),
             reinterpret_cast<VkDevice>(createInfo->logicalDeviceHandle),
             reinterpret_cast<VkSurfaceKHR>(createInfo->surfaceHandle),
@@ -77,7 +77,7 @@ barriEwwCreatePresentationRuntimeVersion1(
             createInfo->framebufferWidth,
             createInfo->framebufferHeight,
             createInfo->framesInFlightCount};
-        auto runtimeResult = barrieww::VulkanPresentationRuntime::create(runtimeCreateInfo);
+        auto runtimeResult = BarriEww::VulkanPresentationRuntime::create(runtimeCreateInfo);
         if (!runtimeResult.has_value()) {
             createResult->vulkanResult = runtimeResult.error().vulkanResult;
             return runtimeResult.error().unsupportedSurface
@@ -85,7 +85,7 @@ barriEwwCreatePresentationRuntimeVersion1(
                 : NativePresentationRuntimeOperationResult::VulkanFailure;
         }
 
-        auto runtime = std::make_unique<barrieww::VulkanPresentationRuntime>(
+        auto runtime = std::make_unique<BarriEww::VulkanPresentationRuntime>(
             std::move(*runtimeResult));
         createResult->selectedFormatValue = neutralFormatValue(runtime->imageFormat());
         createResult->selectedPresentModeValue =
@@ -101,27 +101,27 @@ barriEwwCreatePresentationRuntimeVersion1(
     }
 }
 
-extern "C" barrieww::NativePresentationRuntimeOperationResult
+extern "C" BarriEww::NativePresentationRuntimeOperationResult
 barriEwwDestroyPresentationRuntimeVersion1(std::uint64_t runtimeAddress) noexcept {
-    using barrieww::NativePresentationRuntimeOperationResult;
+    using BarriEww::NativePresentationRuntimeOperationResult;
     if (runtimeAddress == 0u) {
         return NativePresentationRuntimeOperationResult::InvalidArgument;
     }
     try {
-        delete reinterpret_cast<barrieww::VulkanPresentationRuntime*>(runtimeAddress);
+        delete reinterpret_cast<BarriEww::VulkanPresentationRuntime*>(runtimeAddress);
         return NativePresentationRuntimeOperationResult::Success;
     } catch (...) {
         return NativePresentationRuntimeOperationResult::InternalFailure;
     }
 }
 
-extern "C" barrieww::NativePresentationRuntimeOperationResult
+extern "C" BarriEww::NativePresentationRuntimeOperationResult
 barriEwwBeginPresentationFrameVersion1(
     std::uint64_t runtimeAddress, std::uint32_t framebufferWidth,
     std::uint32_t framebufferHeight,
-    barrieww::NativePresentationBeginFrameResultVersion1* beginResult,
-    barrieww::NativePresentationFrameMetricsVersion1* priorMetrics) noexcept {
-    using barrieww::NativePresentationRuntimeOperationResult;
+    BarriEww::NativePresentationBeginFrameResultVersion1* beginResult,
+    BarriEww::NativePresentationFrameMetricsVersion1* priorMetrics) noexcept {
+    using BarriEww::NativePresentationRuntimeOperationResult;
     if (beginResult == nullptr || priorMetrics == nullptr) {
         return NativePresentationRuntimeOperationResult::InvalidArgument;
     }
@@ -133,7 +133,7 @@ barriEwwBeginPresentationFrameVersion1(
 
     try {
         auto* runtime =
-            reinterpret_cast<barrieww::VulkanPresentationRuntime*>(runtimeAddress);
+            reinterpret_cast<BarriEww::VulkanPresentationRuntime*>(runtimeAddress);
         const auto frameResult = runtime->beginFrame(framebufferWidth, framebufferHeight);
         beginResult->frameStatusValue = static_cast<std::uint32_t>(frameResult.status);
         beginResult->frameSlotIndex = frameResult.frameSlotIndex;
@@ -153,11 +153,11 @@ barriEwwBeginPresentationFrameVersion1(
     }
 }
 
-extern "C" barrieww::NativePresentationRuntimeOperationResult
+extern "C" BarriEww::NativePresentationRuntimeOperationResult
 barriEwwSubmitPresentationFrameVersion1(
     std::uint64_t runtimeAddress, std::uint64_t commandBufferHandle,
-    barrieww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept {
-    using barrieww::NativePresentationRuntimeOperationResult;
+    BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept {
+    using BarriEww::NativePresentationRuntimeOperationResult;
     if (submitResult == nullptr) {
         return NativePresentationRuntimeOperationResult::InvalidArgument;
     }
@@ -168,7 +168,7 @@ barriEwwSubmitPresentationFrameVersion1(
 
     try {
         auto* runtime =
-            reinterpret_cast<barrieww::VulkanPresentationRuntime*>(runtimeAddress);
+            reinterpret_cast<BarriEww::VulkanPresentationRuntime*>(runtimeAddress);
         if (!runtime->isFrameOpen()) {
             return NativePresentationRuntimeOperationResult::InvalidArgument;
         }
@@ -183,11 +183,11 @@ barriEwwSubmitPresentationFrameVersion1(
     }
 }
 
-extern "C" barrieww::NativePresentationRuntimeOperationResult
+extern "C" BarriEww::NativePresentationRuntimeOperationResult
 barriEwwSubmitAndPresentClearFrameVersion1(
     std::uint64_t runtimeAddress, float clearRed, float clearGreen, float clearBlue,
-    barrieww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept {
-    using barrieww::NativePresentationRuntimeOperationResult;
+    BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept {
+    using BarriEww::NativePresentationRuntimeOperationResult;
     if (submitResult == nullptr) {
         return NativePresentationRuntimeOperationResult::InvalidArgument;
     }
@@ -201,12 +201,12 @@ barriEwwSubmitAndPresentClearFrameVersion1(
 
     try {
         auto* runtime =
-            reinterpret_cast<barrieww::VulkanPresentationRuntime*>(runtimeAddress);
+            reinterpret_cast<BarriEww::VulkanPresentationRuntime*>(runtimeAddress);
         if (!runtime->isFrameOpen()) {
             return NativePresentationRuntimeOperationResult::InvalidArgument;
         }
         const float clearColor[3] = {clearRed, clearGreen, clearBlue};
-        return barrieww::interoperability::executeNativePresentationSubmitFrameOperation(
+        return BarriEww::interoperability::executeNativePresentationSubmitFrameOperation(
             submitResult,
             [runtime, &clearColor] {
                 return runtime->submitAndPresentClearFrame(clearColor);
@@ -217,14 +217,14 @@ barriEwwSubmitAndPresentClearFrameVersion1(
     }
 }
 
-extern "C" barrieww::NativePresentationRuntimeOperationResult
+extern "C" BarriEww::NativePresentationRuntimeOperationResult
 barriEwwPresentClearFrameVersion1(
     std::uint64_t runtimeAddress, std::uint32_t framebufferWidth,
     std::uint32_t framebufferHeight, float clearRed, float clearGreen, float clearBlue,
-    barrieww::NativePresentationBeginFrameResultVersion1* beginResult,
-    barrieww::NativePresentationFrameMetricsVersion1* priorMetrics,
-    barrieww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept {
-    using barrieww::NativePresentationRuntimeOperationResult;
+    BarriEww::NativePresentationBeginFrameResultVersion1* beginResult,
+    BarriEww::NativePresentationFrameMetricsVersion1* priorMetrics,
+    BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept {
+    using BarriEww::NativePresentationRuntimeOperationResult;
     if (beginResult == nullptr || priorMetrics == nullptr || submitResult == nullptr) {
         return NativePresentationRuntimeOperationResult::InvalidArgument;
     }
@@ -237,9 +237,9 @@ barriEwwPresentClearFrameVersion1(
 
     try {
         auto* runtime =
-            reinterpret_cast<barrieww::VulkanPresentationRuntime*>(runtimeAddress);
+            reinterpret_cast<BarriEww::VulkanPresentationRuntime*>(runtimeAddress);
         const float clearColor[3] = {clearRed, clearGreen, clearBlue};
-        barrieww::VulkanPresentationRuntime::BeginFrameResult frameBeginResult{};
+        BarriEww::VulkanPresentationRuntime::BeginFrameResult frameBeginResult{};
         const auto frameSubmitResult = runtime->presentClearFrame(
             framebufferWidth, framebufferHeight, clearColor, frameBeginResult);
         beginResult->frameStatusValue =

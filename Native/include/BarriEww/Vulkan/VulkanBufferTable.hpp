@@ -11,7 +11,7 @@
 #include "BarriEww/Vulkan/VulkanBufferTableCreationFailure.hpp"
 #include "BarriEww/Vulkan/VulkanContext.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Creation and destruction are single-threaded (load path, ADR-0003
@@ -102,4 +102,4 @@ private:
     std::vector<BufferSlot> m_bufferSlots;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

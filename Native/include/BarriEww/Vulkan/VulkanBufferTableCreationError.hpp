@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -23,4 +23,4 @@ enum class VulkanBufferTableCreationError : std::uint32_t {
     MemoryMappingFailed = 5,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

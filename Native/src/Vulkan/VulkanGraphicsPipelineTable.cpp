@@ -10,7 +10,7 @@
 #include "BarriEww/CommandStream/CommandStreamPrimitiveTopology.hpp"
 #include "BarriEww/Vulkan/VulkanFormatMapping.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 namespace {
 
@@ -281,4 +281,4 @@ VulkanGraphicsPipelineTable::~VulkanGraphicsPipelineTable() {
     }
 }
 
-} // namespace barrieww
+} // namespace BarriEww

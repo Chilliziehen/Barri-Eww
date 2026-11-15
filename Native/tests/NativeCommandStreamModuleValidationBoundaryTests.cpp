@@ -15,13 +15,13 @@
 #include "BarriEww/CommandStream/CommandStreamValidationError.hpp"
 #include "BarriEww/Interoperability/NativeCommandStreamModuleValidationBoundary.hpp"
 
-using barrieww::CommandStreamModuleHeader;
-using barrieww::CommandStreamModuleSectionEntry;
-using barrieww::CommandStreamModuleSectionType;
-using barrieww::CommandStreamModuleValidationError;
-using barrieww::CommandStreamValidationError;
-using barrieww::NativeCommandStreamModuleValidationOperationResult;
-using barrieww::NativeCommandStreamModuleValidationStatus;
+using BarriEww::CommandStreamModuleHeader;
+using BarriEww::CommandStreamModuleSectionEntry;
+using BarriEww::CommandStreamModuleSectionType;
+using BarriEww::CommandStreamModuleValidationError;
+using BarriEww::CommandStreamValidationError;
+using BarriEww::NativeCommandStreamModuleValidationOperationResult;
+using BarriEww::NativeCommandStreamModuleValidationStatus;
 
 namespace {
 

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -27,4 +27,4 @@ isAssignedCommandStreamPipelineKind(std::uint32_t rawPipelineKindValue) noexcept
     return rawPipelineKindValue == 1u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

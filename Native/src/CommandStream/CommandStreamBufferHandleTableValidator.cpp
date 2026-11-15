@@ -7,7 +7,7 @@
 #include "BarriEww/CommandStream/CommandStreamBufferUsage.hpp"
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * BufferHandleTable schema validation (v0.1). Algorithm principle: the table is a
@@ -101,4 +101,4 @@ CommandStreamBufferHandleTableValidator::validate(
     return CommandStreamBufferHandleTableView{tableBytes, entryCount};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

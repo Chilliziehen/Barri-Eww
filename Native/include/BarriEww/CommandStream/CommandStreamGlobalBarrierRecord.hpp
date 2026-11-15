@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -24,4 +24,4 @@ static_assert(sizeof(CommandStreamGlobalBarrierRecord) == 32u,
               "Global barrier records must be exactly 32 bytes");
 static_assert(offsetof(CommandStreamGlobalBarrierRecord, destinationAccessMask) == 24u);
 
-} // namespace barrieww
+} // namespace BarriEww

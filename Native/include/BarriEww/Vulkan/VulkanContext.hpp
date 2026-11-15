@@ -5,7 +5,7 @@
 #include "BarriEww/Vulkan/VulkanContextCreateInfo.hpp"
 #include "BarriEww/Vulkan/VulkanQueueFamilyIndices.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: After construction every accessor is read-only and thread-safe
@@ -74,4 +74,4 @@ private:
     VkQueue m_computeQueue;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

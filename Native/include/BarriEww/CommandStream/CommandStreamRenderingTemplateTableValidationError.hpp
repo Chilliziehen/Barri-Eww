@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -39,4 +39,4 @@ enum class CommandStreamRenderingTemplateTableValidationError : std::uint32_t {
     UnknownAttachmentStoreOp = 13,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

@@ -8,8 +8,8 @@
 #include "BarriEww/CommandStream/CommandStreamHandleTableValidationError.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageHandleTableValidator.hpp"
 
-using barrieww::CommandStreamHandleTableValidationError;
-using barrieww::CommandStreamImageHandleTableValidator;
+using BarriEww::CommandStreamHandleTableValidationError;
+using BarriEww::CommandStreamImageHandleTableValidator;
 
 namespace {
 

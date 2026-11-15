@@ -8,7 +8,7 @@
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 #include "BarriEww/CommandStream/CommandStreamImageLayout.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * RenderingTemplateTable schema validation (v0.1). Algorithm principle: the template
@@ -139,4 +139,4 @@ CommandStreamRenderingTemplateTableValidator::validate(
     return CommandStreamRenderingTemplateTableView{tableBytes, templateCount};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

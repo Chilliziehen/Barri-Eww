@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -59,4 +59,4 @@ isAssignedCommandStreamModuleSectionType(std::uint16_t rawSectionTypeValue) noex
     return false;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

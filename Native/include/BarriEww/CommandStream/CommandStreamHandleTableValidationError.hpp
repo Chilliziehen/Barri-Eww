@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -57,4 +57,4 @@ enum class CommandStreamHandleTableValidationError : std::uint32_t {
     InvalidImageViewSubresourceCounts = 22,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

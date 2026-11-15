@@ -14,11 +14,11 @@
 #include "BarriEww/Vulkan/VulkanImageTableCreationError.hpp"
 #include "TestVulkanDeviceHarness.hpp"
 
-using barrieww::CommandStreamImageHandleTableEntry;
-using barrieww::CommandStreamImageHandleTableValidator;
-using barrieww::VulkanContext;
-using barrieww::VulkanImageTable;
-using barrieww::testing::TestVulkanDeviceHarness;
+using BarriEww::CommandStreamImageHandleTableEntry;
+using BarriEww::CommandStreamImageHandleTableValidator;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanImageTable;
+using BarriEww::testing::TestVulkanDeviceHarness;
 
 namespace {
 

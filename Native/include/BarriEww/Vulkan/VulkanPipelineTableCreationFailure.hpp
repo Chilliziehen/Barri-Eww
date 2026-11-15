@@ -4,7 +4,7 @@
 
 #include "BarriEww/Vulkan/VulkanPipelineTableCreationError.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -18,4 +18,4 @@ struct VulkanPipelineTableCreationFailure {
     std::int32_t resultValue;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

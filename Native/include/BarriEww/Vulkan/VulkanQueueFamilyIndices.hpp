@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <optional>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Trivially thread-safe as a plain value type; it carries no
@@ -30,4 +30,4 @@ struct VulkanQueueFamilyIndices {
     }
 };
 
-} // namespace barrieww
+} // namespace BarriEww

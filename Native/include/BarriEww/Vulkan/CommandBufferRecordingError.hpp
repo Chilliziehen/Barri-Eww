@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -94,4 +94,4 @@ enum class CommandBufferRecordingError : std::uint32_t {
     BarrierRangeOutOfBounds = 10,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

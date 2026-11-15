@@ -5,7 +5,7 @@
 #include "BarriEww/CommandStream/CommandStreamModuleView.hpp"
 #include "BarriEww/CommandStream/CommandStreamView.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Stateless; both methods are pure functions of their input views
@@ -37,4 +37,4 @@ public:
     [[nodiscard]] static std::string disassemble(const CommandStreamModuleView& moduleView);
 };
 
-} // namespace barrieww
+} // namespace BarriEww

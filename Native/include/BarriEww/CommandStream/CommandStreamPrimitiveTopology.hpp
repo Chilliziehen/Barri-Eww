@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -31,4 +31,4 @@ isAssignedCommandStreamPrimitiveTopology(std::uint32_t rawTopologyValue) noexcep
     return rawTopologyValue >= 1u && rawTopologyValue <= 5u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

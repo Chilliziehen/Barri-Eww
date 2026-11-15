@@ -11,7 +11,7 @@
 #include "BarriEww/CommandStream/CommandStreamModuleSectionType.hpp"
 #include "BarriEww/CommandStream/CommandStreamView.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 class CommandStreamModuleValidator;
 
@@ -98,4 +98,4 @@ private:
     std::vector<CommandStreamView> m_laneStreamViews;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

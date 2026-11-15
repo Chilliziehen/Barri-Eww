@@ -8,7 +8,7 @@
 #include "BarriEww/CommandStream/CommandStreamModuleView.hpp"
 #include "BarriEww/Interoperability/NativeCommandStreamModuleValidationBoundary.hpp"
 
-namespace barrieww::interoperability {
+namespace BarriEww::interoperability {
 
 using NativeCommandStreamModuleValidationFunction =
     std::expected<CommandStreamModuleView, CommandStreamModuleValidationFailure> (*)(
@@ -35,4 +35,4 @@ executeNativeCommandStreamModuleValidationVersion1(
     NativeCommandStreamModuleValidationStatus* validationStatus,
     NativeCommandStreamModuleValidationFunction validationFunction) noexcept;
 
-} // namespace barrieww::interoperability
+} // namespace BarriEww::interoperability

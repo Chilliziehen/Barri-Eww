@@ -12,9 +12,9 @@
 #include "BarriEww/Vulkan/VulkanPresentationRuntime.hpp"
 #include "../src/Interoperability/NativePresentationRuntimeBoundaryImplementation.hpp"
 
-using barrieww::NativePresentationRuntimeCreateInfoVersion1;
-using barrieww::NativePresentationRuntimeCreateResultVersion1;
-using barrieww::NativePresentationRuntimeOperationResult;
+using BarriEww::NativePresentationRuntimeCreateInfoVersion1;
+using BarriEww::NativePresentationRuntimeCreateResultVersion1;
+using BarriEww::NativePresentationRuntimeOperationResult;
 
 namespace {
 
@@ -488,7 +488,7 @@ std::uint64_t openRuntime() {
 }
 
 /** Builds a nonzero submit result that exposes whether a boundary cleared it. */
-barrieww::NativePresentationSubmitFrameResultVersion1 makeSentinelSubmitResult() {
+BarriEww::NativePresentationSubmitFrameResultVersion1 makeSentinelSubmitResult() {
     return {std::numeric_limits<std::uint32_t>::max(), VK_ERROR_UNKNOWN};
 }
 
@@ -498,15 +498,15 @@ TEST_CASE("Presentation frame reports surface unavailable on zero extent",
           "[presentationRuntime]") {
     resetPresentationState();
     const std::uint64_t runtimeAddress = openRuntime();
-    barrieww::NativePresentationBeginFrameResultVersion1 beginResult{};
-    barrieww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
 
     REQUIRE(barriEwwBeginPresentationFrameVersion1(runtimeAddress, 0u, 720u, &beginResult,
                                                    &priorMetrics)
             == NativePresentationRuntimeOperationResult::Success);
     REQUIRE(beginResult.frameStatusValue
             == static_cast<std::uint32_t>(
-                barrieww::VulkanPresentationRuntime::FrameStatus::SurfaceUnavailable));
+                BarriEww::VulkanPresentationRuntime::FrameStatus::SurfaceUnavailable));
     REQUIRE(beginResult.priorMetricsValid == 0u);
 
     REQUIRE(barriEwwDestroyPresentationRuntimeVersion1(runtimeAddress)
@@ -517,7 +517,7 @@ TEST_CASE("Presentation frame rejects submit without an open frame and null resu
            "[presentationRuntime]") {
     resetPresentationState();
     const std::uint64_t runtimeAddress = openRuntime();
-    barrieww::NativePresentationSubmitFrameResultVersion1 submitResult =
+    BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult =
         makeSentinelSubmitResult();
 
     REQUIRE(barriEwwSubmitPresentationFrameVersion1(runtimeAddress, 0u, &submitResult)
@@ -550,8 +550,8 @@ TEST_CASE("Presentation clear submission rejects non-finite and out-of-range col
           "[presentationRuntime]") {
     resetPresentationState();
     const std::uint64_t runtimeAddress = openRuntime();
-    barrieww::NativePresentationBeginFrameResultVersion1 beginResult{};
-    barrieww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
     constexpr float validChannel = 0.5f;
     const float notANumber = std::numeric_limits<float>::quiet_NaN();
     const float infinity = std::numeric_limits<float>::infinity();
@@ -576,7 +576,7 @@ TEST_CASE("Presentation clear submission rejects non-finite and out-of-range col
         REQUIRE(barriEwwBeginPresentationFrameVersion1(runtimeAddress, 1280u, 720u,
                                                        &beginResult, &priorMetrics)
                 == NativePresentationRuntimeOperationResult::Success);
-        barrieww::NativePresentationSubmitFrameResultVersion1 submitResult =
+        BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult =
             makeSentinelSubmitResult();
         const auto& invalidColor = invalidColors[invalidColorIndex];
         REQUIRE(barriEwwSubmitAndPresentClearFrameVersion1(
@@ -594,7 +594,7 @@ TEST_CASE("Presentation clear submission rejects non-finite and out-of-range col
                 == NativePresentationRuntimeOperationResult::Success);
         REQUIRE(submitResult.frameStatusValue
                 == static_cast<std::uint32_t>(
-                    barrieww::VulkanPresentationRuntime::FrameStatus::Success));
+                    BarriEww::VulkanPresentationRuntime::FrameStatus::Success));
         REQUIRE(submitResult.vulkanResult == VK_SUCCESS);
     }
 
@@ -606,9 +606,9 @@ TEST_CASE("Presentation clear submission records the requested color for an open
           "[presentationRuntime]") {
     resetPresentationState();
     const std::uint64_t runtimeAddress = openRuntime();
-    barrieww::NativePresentationBeginFrameResultVersion1 beginResult{};
-    barrieww::NativePresentationFrameMetricsVersion1 priorMetrics{};
-    barrieww::NativePresentationSubmitFrameResultVersion1 submitResult{};
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult{};
 
     REQUIRE(barriEwwBeginPresentationFrameVersion1(runtimeAddress, 1280u, 720u,
                                                    &beginResult, &priorMetrics)
@@ -618,7 +618,7 @@ TEST_CASE("Presentation clear submission records the requested color for an open
             == NativePresentationRuntimeOperationResult::Success);
     REQUIRE(submitResult.frameStatusValue
             == static_cast<std::uint32_t>(
-                barrieww::VulkanPresentationRuntime::FrameStatus::Success));
+                BarriEww::VulkanPresentationRuntime::FrameStatus::Success));
     REQUIRE(g_observedClearColor == std::array{0.1f, 0.3f, 0.7f, 1.0f});
     REQUIRE(g_clearImageCallCount == 1u);
     REQUIRE(g_submitCallCount == 1u);
@@ -632,9 +632,9 @@ TEST_CASE("Presentation clear submission propagates submit and present results",
           "[presentationRuntime]") {
     resetPresentationState();
     const std::uint64_t runtimeAddress = openRuntime();
-    barrieww::NativePresentationBeginFrameResultVersion1 beginResult{};
-    barrieww::NativePresentationFrameMetricsVersion1 priorMetrics{};
-    barrieww::NativePresentationSubmitFrameResultVersion1 submitResult =
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult =
         makeSentinelSubmitResult();
 
     SECTION("submit failure requests recreation and preserves the raw result") {
@@ -647,7 +647,7 @@ TEST_CASE("Presentation clear submission propagates submit and present results",
                 == NativePresentationRuntimeOperationResult::Success);
         REQUIRE(submitResult.frameStatusValue
                 == static_cast<std::uint32_t>(
-                    barrieww::VulkanPresentationRuntime::FrameStatus::RecreateRequired));
+                    BarriEww::VulkanPresentationRuntime::FrameStatus::RecreateRequired));
         REQUIRE(submitResult.vulkanResult == VK_ERROR_DEVICE_LOST);
         REQUIRE(g_clearImageCallCount == 1u);
         REQUIRE(g_submitCallCount == 1u);
@@ -664,7 +664,7 @@ TEST_CASE("Presentation clear submission propagates submit and present results",
                 == NativePresentationRuntimeOperationResult::Success);
         REQUIRE(submitResult.frameStatusValue
                 == static_cast<std::uint32_t>(
-                    barrieww::VulkanPresentationRuntime::FrameStatus::Suboptimal));
+                    BarriEww::VulkanPresentationRuntime::FrameStatus::Suboptimal));
         REQUIRE(submitResult.vulkanResult == VK_SUBOPTIMAL_KHR);
         REQUIRE(g_clearImageCallCount == 1u);
         REQUIRE(g_submitCallCount == 1u);
@@ -677,14 +677,14 @@ TEST_CASE("Presentation clear submission propagates submit and present results",
 
 TEST_CASE("Presentation clear submission contains clear exceptions and clears output",
           "[presentationRuntime]") {
-    barrieww::NativePresentationSubmitFrameResultVersion1 submitResult =
+    BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult =
         makeSentinelSubmitResult();
     const auto throwingClearSubmission =
-        []() -> barrieww::VulkanPresentationRuntime::SubmitFrameResult {
+        []() -> BarriEww::VulkanPresentationRuntime::SubmitFrameResult {
         throw std::runtime_error{"Injected clear failure"};
     };
 
-    REQUIRE(barrieww::interoperability::executeNativePresentationSubmitFrameOperation(
+    REQUIRE(BarriEww::interoperability::executeNativePresentationSubmitFrameOperation(
                 &submitResult, throwingClearSubmission)
             == NativePresentationRuntimeOperationResult::InternalFailure);
     REQUIRE(submitResult.frameStatusValue == 0u);
@@ -695,9 +695,9 @@ TEST_CASE("Presentation frame cycles begin/submit and reuses a slot with prior m
           "[presentationRuntime]") {
     resetPresentationState();
     const std::uint64_t runtimeAddress = openRuntime();
-    barrieww::NativePresentationBeginFrameResultVersion1 beginResult{};
-    barrieww::NativePresentationFrameMetricsVersion1 priorMetrics{};
-    barrieww::NativePresentationSubmitFrameResultVersion1 submitResult{};
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult{};
 
     // Frames-in-flight is 2, so the third frame reuses slot 0 and returns its metrics.
     for (std::uint32_t frameIndex = 0u; frameIndex < 3u; ++frameIndex) {
@@ -707,7 +707,7 @@ TEST_CASE("Presentation frame cycles begin/submit and reuses a slot with prior m
                 == NativePresentationRuntimeOperationResult::Success);
         REQUIRE(beginResult.frameStatusValue
                 == static_cast<std::uint32_t>(
-                    barrieww::VulkanPresentationRuntime::FrameStatus::Success));
+                    BarriEww::VulkanPresentationRuntime::FrameStatus::Success));
         REQUIRE(beginResult.frameSlotIndex == frameIndex % 2u);
         REQUIRE(beginResult.frameSequence == frameIndex);
         if (frameIndex == 2u) {
@@ -715,7 +715,7 @@ TEST_CASE("Presentation frame cycles begin/submit and reuses a slot with prior m
             REQUIRE(priorMetrics.frameSequence == 0u);
             REQUIRE(priorMetrics.frameSlotIndex == 0u);
             REQUIRE((priorMetrics.validFlags
-                     & barrieww::VulkanPresentationRuntime::s_cpuMetricsValidFlag) != 0u);
+                     & BarriEww::VulkanPresentationRuntime::s_cpuMetricsValidFlag) != 0u);
             REQUIRE(priorMetrics.presentModeValue
                     == static_cast<std::uint32_t>(VK_PRESENT_MODE_MAILBOX_KHR));
         }
@@ -723,7 +723,7 @@ TEST_CASE("Presentation frame cycles begin/submit and reuses a slot with prior m
                 == NativePresentationRuntimeOperationResult::Success);
         REQUIRE(submitResult.frameStatusValue
                 == static_cast<std::uint32_t>(
-                    barrieww::VulkanPresentationRuntime::FrameStatus::Success));
+                    BarriEww::VulkanPresentationRuntime::FrameStatus::Success));
     }
     REQUIRE(g_submitCallCount == 3u);
     REQUIRE(g_presentCallCount == 3u);
@@ -736,19 +736,19 @@ TEST_CASE("Presentation clear frame records a clear, submits and presents",
           "[presentationRuntime]") {
     resetPresentationState();
     const std::uint64_t runtimeAddress = openRuntime();
-    barrieww::NativePresentationBeginFrameResultVersion1 beginResult{};
-    barrieww::NativePresentationFrameMetricsVersion1 priorMetrics{};
-    barrieww::NativePresentationSubmitFrameResultVersion1 submitResult{};
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult{};
 
     REQUIRE(barriEwwPresentClearFrameVersion1(runtimeAddress, 1280u, 720u, 0.2f, 0.4f, 0.6f,
                                               &beginResult, &priorMetrics, &submitResult)
             == NativePresentationRuntimeOperationResult::Success);
     REQUIRE(beginResult.frameStatusValue
             == static_cast<std::uint32_t>(
-                barrieww::VulkanPresentationRuntime::FrameStatus::Success));
+                BarriEww::VulkanPresentationRuntime::FrameStatus::Success));
     REQUIRE(submitResult.frameStatusValue
             == static_cast<std::uint32_t>(
-                barrieww::VulkanPresentationRuntime::FrameStatus::Success));
+                BarriEww::VulkanPresentationRuntime::FrameStatus::Success));
     REQUIRE(g_clearImageCallCount == 1u);
     REQUIRE(g_recordedCommandBufferCount == 1u);
     REQUIRE(g_submitCallCount == 1u);
@@ -760,7 +760,7 @@ TEST_CASE("Presentation clear frame records a clear, submits and presents",
             == NativePresentationRuntimeOperationResult::Success);
     REQUIRE(submitResult.frameStatusValue
             == static_cast<std::uint32_t>(
-                barrieww::VulkanPresentationRuntime::FrameStatus::SurfaceUnavailable));
+                BarriEww::VulkanPresentationRuntime::FrameStatus::SurfaceUnavailable));
     REQUIRE(g_clearImageCallCount == 1u);
 
     REQUIRE(barriEwwPresentClearFrameVersion1(0u, 8u, 8u, 0.0f, 0.0f, 0.0f, nullptr, nullptr,
@@ -775,9 +775,9 @@ TEST_CASE("Presentation frame maps out-of-date and suboptimal to recreate/subopt
           "[presentationRuntime]") {
     resetPresentationState();
     const std::uint64_t runtimeAddress = openRuntime();
-    barrieww::NativePresentationBeginFrameResultVersion1 beginResult{};
-    barrieww::NativePresentationFrameMetricsVersion1 priorMetrics{};
-    barrieww::NativePresentationSubmitFrameResultVersion1 submitResult{};
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult{};
 
     SECTION("out-of-date at acquire requests recreation without submitting") {
         g_acquireResult = VK_ERROR_OUT_OF_DATE_KHR;
@@ -786,7 +786,7 @@ TEST_CASE("Presentation frame maps out-of-date and suboptimal to recreate/subopt
                 == NativePresentationRuntimeOperationResult::Success);
         REQUIRE(beginResult.frameStatusValue
                 == static_cast<std::uint32_t>(
-                    barrieww::VulkanPresentationRuntime::FrameStatus::RecreateRequired));
+                    BarriEww::VulkanPresentationRuntime::FrameStatus::RecreateRequired));
         REQUIRE(barriEwwSubmitPresentationFrameVersion1(runtimeAddress, 0u, &submitResult)
                 == NativePresentationRuntimeOperationResult::InvalidArgument);
     }
@@ -800,7 +800,7 @@ TEST_CASE("Presentation frame maps out-of-date and suboptimal to recreate/subopt
                 == NativePresentationRuntimeOperationResult::Success);
         REQUIRE(submitResult.frameStatusValue
                 == static_cast<std::uint32_t>(
-                    barrieww::VulkanPresentationRuntime::FrameStatus::Suboptimal));
+                    BarriEww::VulkanPresentationRuntime::FrameStatus::Suboptimal));
         REQUIRE(g_presentCallCount == 1u);
     }
 

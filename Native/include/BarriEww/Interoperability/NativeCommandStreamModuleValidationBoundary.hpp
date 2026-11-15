@@ -14,7 +14,7 @@
     #define BARRIEWW_NATIVE_FFM_EXPORT __attribute__((visibility("default")))
 #endif
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -56,7 +56,7 @@ static_assert(offsetof(NativeCommandStreamModuleValidationStatus, laneStreamByte
 static_assert(std::is_standard_layout_v<NativeCommandStreamModuleValidationStatus>);
 static_assert(std::is_trivially_copyable_v<NativeCommandStreamModuleValidationStatus>);
 
-} // namespace barrieww
+} // namespace BarriEww
 
 /**
  * @note ThreadSafety: Concurrency-safe. The function has no shared mutable state and may
@@ -66,9 +66,9 @@ static_assert(std::is_trivially_copyable_v<NativeCommandStreamModuleValidationSt
  *        outside this boundary.
  * @param const void* moduleBytes Complete candidate module base, aligned to 8 bytes
  * @param std::uint64_t moduleByteSize Exact candidate module size in bytes
- * @param barrieww::NativeCommandStreamModuleValidationStatus* validationStatus Writable
+ * @param BarriEww::NativeCommandStreamModuleValidationStatus* validationStatus Writable
  *        24-byte status storage; cleared before validation begins
- * @return barrieww::NativeCommandStreamModuleValidationOperationResult Stable operation
+ * @return BarriEww::NativeCommandStreamModuleValidationOperationResult Stable operation
  *         result distinguishing success, invalid arguments, validation failure, and a
  *         contained unexpected native failure
  * @warning MemoryOwnership: Java owns moduleBytes and validationStatus. Native borrows
@@ -76,8 +76,8 @@ static_assert(std::is_trivially_copyable_v<NativeCommandStreamModuleValidationSt
  *          no pointer or validated view after return.
  */
 extern "C" BARRIEWW_NATIVE_FFM_EXPORT
-barrieww::NativeCommandStreamModuleValidationOperationResult
+BarriEww::NativeCommandStreamModuleValidationOperationResult
 barriEwwValidateCommandStreamModuleVersion1(
     const void* moduleBytes,
     std::uint64_t moduleByteSize,
-    barrieww::NativeCommandStreamModuleValidationStatus* validationStatus) noexcept;
+    BarriEww::NativeCommandStreamModuleValidationStatus* validationStatus) noexcept;

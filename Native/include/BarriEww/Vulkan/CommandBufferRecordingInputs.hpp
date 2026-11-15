@@ -1,6 +1,6 @@
 #pragma once
 
-namespace barrieww {
+namespace BarriEww {
 
 class VulkanBufferTable;
 class VulkanGraphicsPipelineTable;
@@ -33,4 +33,4 @@ struct CommandBufferRecordingInputs {
     const VulkanGraphicsPipelineTable* graphicsPipelineTable = nullptr;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

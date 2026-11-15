@@ -16,12 +16,12 @@
 #include "BarriEww/Vulkan/VulkanPipelineTableCreationError.hpp"
 #include "TestVulkanDeviceHarness.hpp"
 
-using barrieww::CommandStreamPipelineHandleTableValidator;
-using barrieww::CommandStreamShaderModuleTableValidator;
-using barrieww::VulkanContext;
-using barrieww::VulkanPipelineTable;
-using barrieww::VulkanPipelineTableCreationError;
-using barrieww::testing::TestVulkanDeviceHarness;
+using BarriEww::CommandStreamPipelineHandleTableValidator;
+using BarriEww::CommandStreamShaderModuleTableValidator;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanPipelineTable;
+using BarriEww::VulkanPipelineTableCreationError;
+using BarriEww::testing::TestVulkanDeviceHarness;
 
 namespace {
 

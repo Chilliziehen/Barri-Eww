@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -44,4 +44,4 @@ enum class CommandStreamModuleValidationError : std::uint32_t {
     LaneStreamInvalid = 16,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

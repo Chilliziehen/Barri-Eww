@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -35,4 +35,4 @@ isAssignedCommandStreamCompareOperation(std::uint32_t rawCompareOperationValue) 
     return rawCompareOperationValue >= 1u && rawCompareOperationValue <= 8u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

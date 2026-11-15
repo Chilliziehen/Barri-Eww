@@ -6,7 +6,7 @@
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 #include "BarriEww/CommandStream/CommandStreamPipelineKind.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * PipelineHandleTable schema validation (v0.1). Algorithm principle: fixed-stride
@@ -83,4 +83,4 @@ CommandStreamPipelineHandleTableValidator::validate(
     return CommandStreamPipelineHandleTableView{tableBytes, entryCount};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

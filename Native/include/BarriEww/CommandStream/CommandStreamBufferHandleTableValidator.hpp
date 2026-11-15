@@ -7,7 +7,7 @@
 #include "BarriEww/CommandStream/CommandStreamBufferHandleTableView.hpp"
 #include "BarriEww/CommandStream/CommandStreamHandleTableValidationFailure.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Stateless; validate() is a pure function of its input bytes and
@@ -40,4 +40,4 @@ public:
     validate(std::span<const std::byte> tableBytes) noexcept;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

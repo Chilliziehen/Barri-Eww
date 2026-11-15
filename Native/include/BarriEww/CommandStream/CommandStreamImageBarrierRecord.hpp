@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -39,4 +39,4 @@ static_assert(offsetof(CommandStreamImageBarrierRecord, oldLayoutValue) == 40u);
 static_assert(offsetof(CommandStreamImageBarrierRecord, baseMipLevel) == 48u);
 static_assert(offsetof(CommandStreamImageBarrierRecord, arrayLayerCount) == 60u);
 
-} // namespace barrieww
+} // namespace BarriEww

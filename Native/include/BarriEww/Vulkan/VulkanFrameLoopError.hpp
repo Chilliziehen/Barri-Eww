@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumeration; trivially thread-safe.
@@ -27,4 +27,4 @@ enum class VulkanFrameLoopError : std::uint32_t {
     FrameNotOpen = 7,
 };
 
-} // namespace barrieww
+} // namespace BarriEww

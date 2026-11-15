@@ -5,7 +5,7 @@
 
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -42,4 +42,4 @@ static_assert(offsetof(CommandStreamModuleHeader, laneStreamCount) == 12u);
 static_assert(offsetof(CommandStreamModuleHeader, totalByteSize) == 16u);
 static_assert(offsetof(CommandStreamModuleHeader, graphHash) == 24u);
 
-} // namespace barrieww
+} // namespace BarriEww

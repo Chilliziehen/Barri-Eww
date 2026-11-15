@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr predicate below are stateless and
@@ -27,4 +27,4 @@ isAssignedCommandStreamImageKind(std::uint32_t rawImageKindValue) noexcept {
     return rawImageKindValue >= 1u && rawImageKindValue <= 3u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

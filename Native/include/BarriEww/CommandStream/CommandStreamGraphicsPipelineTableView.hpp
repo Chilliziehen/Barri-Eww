@@ -7,7 +7,7 @@
 
 #include "BarriEww/CommandStream/CommandStreamGraphicsPipelineRecord.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 class CommandStreamGraphicsPipelineTableValidator;
 
@@ -54,4 +54,4 @@ private:
     std::uint32_t m_pipelineCount;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

@@ -14,7 +14,7 @@
 #include "BarriEww/CommandStream/CommandStreamImageLayout.hpp"
 #include "BarriEww/CommandStream/CommandStreamPrimitiveTopology.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Pure functions; fully thread-safe.
@@ -193,4 +193,4 @@ mapCommandStreamFrontFace(CommandStreamFrontFace frontFace) noexcept {
     return VK_FRONT_FACE_COUNTER_CLOCKWISE;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

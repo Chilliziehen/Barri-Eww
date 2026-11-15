@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /*
  * Frame pacing (ADR-0003 D3 items 2/3). Algorithm principle: N slots cycled
@@ -123,4 +123,4 @@ VulkanFrameLoop::submitFrame(std::span<const VkCommandBuffer> commandBuffers) {
     return {};
 }
 
-} // namespace barrieww
+} // namespace BarriEww

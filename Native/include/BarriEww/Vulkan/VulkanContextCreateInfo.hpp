@@ -4,7 +4,7 @@
 
 #include "BarriEww/Vulkan/VulkanQueueFamilyIndices.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Plain value type; no internal synchronization.
@@ -30,4 +30,4 @@ struct VulkanContextCreateInfo {
     VkQueue computeQueue = VK_NULL_HANDLE;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

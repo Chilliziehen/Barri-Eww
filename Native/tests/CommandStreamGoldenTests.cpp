@@ -21,19 +21,19 @@
 #include "BarriEww/CommandStream/CommandStreamShaderModuleTableValidator.hpp"
 #include "BarriEww/CommandStream/CommandStreamValidator.hpp"
 
-using barrieww::CommandStreamBarrierBatchTableValidator;
-using barrieww::CommandStreamGraphicsPipelineTableValidator;
-using barrieww::CommandStreamRenderingTemplateTableValidator;
-using barrieww::CommandStreamBufferHandleTableValidator;
-using barrieww::CommandStreamBufferMemoryKind;
-using barrieww::CommandStreamBufferUsage;
-using barrieww::CommandStreamImageHandleTableValidator;
-using barrieww::CommandStreamImageViewHandleTableValidator;
-using barrieww::CommandStreamShaderModuleTableValidator;
-using barrieww::CommandStreamModuleSectionType;
-using barrieww::CommandStreamModuleValidator;
-using barrieww::CommandStreamOpcode;
-using barrieww::CommandStreamValidator;
+using BarriEww::CommandStreamBarrierBatchTableValidator;
+using BarriEww::CommandStreamGraphicsPipelineTableValidator;
+using BarriEww::CommandStreamRenderingTemplateTableValidator;
+using BarriEww::CommandStreamBufferHandleTableValidator;
+using BarriEww::CommandStreamBufferMemoryKind;
+using BarriEww::CommandStreamBufferUsage;
+using BarriEww::CommandStreamImageHandleTableValidator;
+using BarriEww::CommandStreamImageViewHandleTableValidator;
+using BarriEww::CommandStreamShaderModuleTableValidator;
+using BarriEww::CommandStreamModuleSectionType;
+using BarriEww::CommandStreamModuleValidator;
+using BarriEww::CommandStreamOpcode;
+using BarriEww::CommandStreamValidator;
 
 namespace {
 
@@ -218,7 +218,7 @@ TEST_CASE("Committed golden module validates and decodes as authored",
     const auto goldenBufferBarrier = barrierTableValidationResult->bufferBarrier(1u, 0u);
     REQUIRE(goldenBufferBarrier.bufferSlot == 1u);
     REQUIRE(goldenBufferBarrier.byteCount
-            == barrieww::CommandStreamBufferBarrierRecord::s_wholeByteCount);
+            == BarriEww::CommandStreamBufferBarrierRecord::s_wholeByteCount);
 
     const auto bufferTableSection =
         validationResult->findSection(CommandStreamModuleSectionType::BufferHandleTable);

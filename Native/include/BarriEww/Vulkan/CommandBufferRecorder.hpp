@@ -8,7 +8,7 @@
 #include "BarriEww/Vulkan/CommandBufferRecordingFailure.hpp"
 #include "BarriEww/Vulkan/CommandBufferRecordingInputs.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Stateless. Distinct command buffers from distinct command pools
@@ -55,4 +55,4 @@ public:
            const CommandBufferRecordingInputs& recordingInputs);
 };
 
-} // namespace barrieww
+} // namespace BarriEww

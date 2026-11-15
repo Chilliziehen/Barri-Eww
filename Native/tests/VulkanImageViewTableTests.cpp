@@ -19,15 +19,15 @@
 #include "BarriEww/Vulkan/VulkanImageViewTableCreationError.hpp"
 #include "TestVulkanDeviceHarness.hpp"
 
-using barrieww::CommandStreamImageHandleTableValidator;
-using barrieww::CommandStreamImageViewHandleTableValidator;
-using barrieww::CommandStreamModuleSectionType;
-using barrieww::CommandStreamModuleValidator;
-using barrieww::VulkanContext;
-using barrieww::VulkanImageTable;
-using barrieww::VulkanImageViewTable;
-using barrieww::VulkanImageViewTableCreationError;
-using barrieww::testing::TestVulkanDeviceHarness;
+using BarriEww::CommandStreamImageHandleTableValidator;
+using BarriEww::CommandStreamImageViewHandleTableValidator;
+using BarriEww::CommandStreamModuleSectionType;
+using BarriEww::CommandStreamModuleValidator;
+using BarriEww::VulkanContext;
+using BarriEww::VulkanImageTable;
+using BarriEww::VulkanImageViewTable;
+using BarriEww::VulkanImageViewTableCreationError;
+using BarriEww::testing::TestVulkanDeviceHarness;
 
 namespace {
 

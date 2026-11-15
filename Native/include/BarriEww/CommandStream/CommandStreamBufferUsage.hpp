@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Enumerations and the constexpr helpers below are stateless and
@@ -40,4 +40,4 @@ isKnownCommandStreamBufferUsageMask(std::uint32_t rawUsageFlags) noexcept {
     return (rawUsageFlags & ~g_allKnownCommandStreamBufferUsageFlags) == 0u;
 }
 
-} // namespace barrieww
+} // namespace BarriEww

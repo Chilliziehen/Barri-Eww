@@ -9,7 +9,7 @@
 #include "BarriEww/CommandStream/CommandStreamHeader.hpp"
 #include "BarriEww/CommandStream/CommandStreamOpcode.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 class CommandStreamValidator;
 
@@ -128,4 +128,4 @@ private:
     CommandStreamHeader m_header;
 };
 
-} // namespace barrieww
+} // namespace BarriEww

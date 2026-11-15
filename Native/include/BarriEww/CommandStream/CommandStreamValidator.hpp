@@ -7,7 +7,7 @@
 #include "BarriEww/CommandStream/CommandStreamValidationFailure.hpp"
 #include "BarriEww/CommandStream/CommandStreamView.hpp"
 
-namespace barrieww {
+namespace BarriEww {
 
 /**
  * @note ThreadSafety: Stateless; validate() is a pure function of its input bytes and
@@ -37,4 +37,4 @@ public:
     validate(std::span<const std::byte> streamBytes) noexcept;
 };
 
-} // namespace barrieww
+} // namespace BarriEww
