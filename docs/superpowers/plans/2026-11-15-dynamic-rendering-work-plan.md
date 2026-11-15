@@ -309,7 +309,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 
 | 阶段 | 卡片 | 状态 | 分支/提交 | 证据 | 阻塞 |
 | --- | --- | --- | --- | --- | --- |
-| P0 | B01, B03 | NOT_STARTED | | | |
+| P0 | B01, B03 | IN_PROGRESS | `feature/rendering-naming-baseline`（8a2f296 基线、73735c6 Java迁移、5c5f780 Native命名空间、3111a26 Op展开、d6bac0f s_→m_） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4、Native ON 100/OFF 44 全通过；7 C符号与7 golden 未变 | B01 剩余：Native 结构体成员 `m_` 命名、NamingConventionVerifier 与两侧脚本；B03 未开始 |
 | P1 | F01 | NOT_STARTED | | | |
 | P2 | R01, R02, G01, G02, G03, G09 | NOT_STARTED | | | |
 | P3 | G04–G08 | NOT_STARTED | | | |

@@ -41,6 +41,9 @@
 /**/*.gcda
 /**/*.gcno
 
+# ── Repo-local build trees (disposable; never committed) ────────────
+/build/
+
 # ── IDE / OS ──────────────────────────────────────────────────────────
 .idea/
 .vscode/
