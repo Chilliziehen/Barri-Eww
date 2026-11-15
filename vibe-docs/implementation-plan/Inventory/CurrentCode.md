@@ -388,6 +388,25 @@ Windows Vulkan execution、macOS GPU CI、真实 Minecraft 可见世界图验收
 
 共 7 个 `.becs`、6 份 Shader 源码及6份对应 `.spv`。源码注释提供 glslc 生成命令；未见自动重编、编译器固定版本或源码/SPIR-V一致性门禁。WriteDispatchArguments、WritePatternByDeviceAddress 使用 Vulkan1.2 target，其他相关例子使用 Vulkan1.3。命名迁移保持 golden 字节，新增效果创建独立 fixture，不覆盖旧 ABI 回归证据。
 
+### 6.1 实测基线（2026-11-15，P0 第 1 步）
+
+以下为本机实际运行结果，用于命名迁移前后对比；数字来自测试报告 XML 与 ctest 摘要，不是静态注解计数。
+
+| 入口 | 结果 | 备注 |
+| --- | --- | --- |
+| `./Core/gradlew -p Core cleanTest test` | 56 tests，0 failure，0 skip，14 个报告文件 | 与 §5.1 的 62 个注解计数不同属正常（参数化/嵌套） |
+| Core `nativeIntegrationTest` | 6 tests，0 failure | 使用 `build/native-baseline/ffm/libBarriEwwNativeFfm.dylib` |
+| Core `demoTest` | 4 tests，0 failure | 同库；macOS arm64 上 MoltenVK 可用 |
+| `./Mod/gradlew -p Mod check` | BUILD SUCCESSFUL（含 jacoco 90% 门） | `cleanTest test` 为 86 tests，0 failure |
+| Native `BARRIEWW_BACKEND_VULKAN=ON, THREADED_RECORDING=ON` | ctest 100/100 通过 | 4.25 s |
+| Native `VULKAN=ON, THREADED=OFF` | ctest 100/100 通过 | 4.31 s |
+| Native `VULKAN=OFF, THREADED=ON` | ctest 44/44 通过 | 0.26 s |
+| Native `VULKAN=OFF, THREADED=OFF` | ctest 44/44 通过 | 0.26 s |
+
+机器 profile：macOS / arm64，OpenJDK 25.0.5，CMake 4.4.5，Ninja 1.13.2，AppleClang 21，Vulkan SDK 1.4.363.1（glslc/vulkaninfo 可用）。
+
+未覆盖项：Windows Vulkan 执行、macOS GPU 专用 CI、真实 Minecraft 可见世界图；ctest 统计不区分用例内部 Catch2 SKIP。上述缺口按 B04 处理，不能据此声明 P29 已满足。
+
 ## 7. 已有能力与待实现能力
 
 | 已有可复用构件 | 仍需实现的体系 |
