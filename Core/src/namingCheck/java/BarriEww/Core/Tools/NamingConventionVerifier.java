@@ -202,6 +202,10 @@ public final class NamingConventionVerifier {
         }
 
         private void checkTypeName(ClassTree classTree, String identifier) {
+            if (identifier.isEmpty()) {
+                // Anonymous classes carry no declared name; nothing to verify.
+                return;
+            }
             boolean isPascalCase = !identifier.isEmpty()
                     && Character.isUpperCase(identifier.charAt(0))
                     && identifier.indexOf('_') < 0;
