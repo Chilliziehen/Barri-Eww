@@ -6,7 +6,7 @@ import java.util.Objects;
  * @note ThreadSafety: Immutable failure carrier; safe to hand to the coordinator.
  * Checked exception used by the Java control layer for structured rendering failures.
  */
-public final class RenderingOperationException extends Exception {
+public class RenderingOperationException extends Exception {
     private static final long m_serial_version_identifier = 1L;
 
     private final RenderingFailure m_failure;
