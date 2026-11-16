@@ -154,6 +154,16 @@ public final class NamingConventionVerifier {
         }
 
         @Override
+        public Void visitLambdaExpression(
+                com.sun.source.tree.LambdaExpressionTree lambdaExpressionTree, Void unused) {
+            boolean wasInsideMethod = m_is_inside_method;
+            m_is_inside_method = true;
+            Void result = super.visitLambdaExpression(lambdaExpressionTree, unused);
+            m_is_inside_method = wasInsideMethod;
+            return result;
+        }
+
+        @Override
         public Void visitVariable(VariableTree variableTree, Void unused) {
             String identifier = variableTree.getName().toString();
             if (isEnumConstant(variableTree)) {
