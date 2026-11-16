@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、2f3da2d 资产与绑定值层） | 资产身份/版本、Bindings 枚举与 Sampler/槽位/布局/附件/Pipeline 描述、Materials 的 ShaderStageProgram 与 MaterialRenderState 已落地；Core 193项、命名0违规、覆盖率≥90%、Mod check 通过 | 剩余（按序）：AssetContent 族与容器/解码 → AssetManager/租约/驻留 → RenderMaterial/ShaderSelection → MaterialSelection/MaterialSelectionSnapshot → PreparedPass/FrozenGraph 收口 G02 → G07/G08 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、2f3da2d 资产/绑定值层、6a6f2d5 资产内容层） | 资产身份/版本、内容值（TextureUpload/TextureAssetContent/MeshPart/AssetVersion）、Bindings 全值层、Materials 管线输入均已落地；Core 197项、命名0违规、覆盖率≥90%、Mod check 通过 | 剩余：AssetLease/AssetManager/AssetSnapshot（含 pin 与依赖闭包）→ ShaderAssetContent/MeshAssetContent/RenderMaterial/ShaderSelection → MaterialSelection/Snapshot → G02 收口 → G07/G08 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
