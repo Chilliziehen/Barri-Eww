@@ -128,6 +128,76 @@ public final class LogicalResourceSnapshot implements AutoCloseable {
     }
 
     /**
+     * @param CanonicalResourceReference canonicalReference Reference that must already be canonical
+     * @return CanonicalResourceReference The same reference after re-validating its leaf and range
+     * @throws RenderingOperationException When the snapshot is closed or the leaf is unknown
+     * @throws IllegalArgumentException When the range no longer fits the leaf
+     */
+    public CanonicalResourceReference canonicalize(CanonicalResourceReference canonicalReference)
+            throws RenderingOperationException {
+        Objects.requireNonNull(canonicalReference, "canonicalReference");
+        return canonicalize(canonicalReference.getResourceHandle(), canonicalReference.getRange());
+    }
+
+    /**
+     * @param ResourceHandle resourceHandle Composite or leaf handle to expand
+     * @param int maximumDependencyDepth Maximum expansion depth; positive
+     * @param int maximumLeafCount Maximum number of leaves; positive
+     * @return List<ResourceHandle> Sorted canonical leaf handles
+     * @throws RenderingOperationException When a dependency is missing, a cycle exists, or a
+     *         budget is exceeded
+     */
+    public List<ResourceHandle> enumerateLeaves(ResourceHandle resourceHandle,
+                                                int maximumDependencyDepth,
+                                                int maximumLeafCount)
+            throws RenderingOperationException {
+        if (maximumDependencyDepth <= 0 || maximumLeafCount <= 0) {
+            throw new IllegalArgumentException("Expansion budgets must be positive");
+        }
+        List<ResourceHandle> leafHandles = new ArrayList<>();
+        expandLeaves(resourceHandle, 0, maximumDependencyDepth, maximumLeafCount,
+                new LinkedHashSet<>(), leafHandles);
+        leafHandles.sort(m_handle_comparator);
+        return List.copyOf(leafHandles);
+    }
+
+    private void expandLeaves(ResourceHandle resourceHandle, int currentDepth,
+                               int maximumDependencyDepth, int maximumLeafCount,
+                               Set<ResourceHandle> visitedHandles,
+                               List<ResourceHandle> leafHandles)
+            throws RenderingOperationException {
+        requireOpen("enumerateLeaves");
+        if (currentDepth > maximumDependencyDepth) {
+            throw new RenderingOperationException(new RenderingFailure(
+                    RenderingErrorCode.BUDGET_EXCEEDED, m_execution_identity, 0L, resourceHandle,
+                    "enumerateLeaves", "dependency depth budget exceeded", null));
+        }
+        if (!visitedHandles.add(resourceHandle)) {
+            throw new RenderingOperationException(new RenderingFailure(
+                    RenderingErrorCode.DEPENDENCY_CYCLE, m_execution_identity, 0L, resourceHandle,
+                    "enumerateLeaves", "dependency cycle detected", null));
+        }
+        LogicalResourceRecord record = m_records.get(resourceHandle);
+        if (record == null) {
+            throw staleHandleFailure("enumerateLeaves", resourceHandle);
+        }
+        ResourceKind resourceKind = record.getResourceHandle().getResourceKind();
+        if (resourceKind == ResourceKind.IMAGE || resourceKind == ResourceKind.BUFFER) {
+            if (leafHandles.size() >= maximumLeafCount) {
+                throw new RenderingOperationException(new RenderingFailure(
+                        RenderingErrorCode.BUDGET_EXCEEDED, m_execution_identity, 0L,
+                        resourceHandle, "enumerateLeaves", "leaf count budget exceeded", null));
+            }
+            leafHandles.add(resourceHandle);
+            return;
+        }
+        for (ResourceHandle dependencyHandle : record.getDependencyHandles()) {
+            expandLeaves(dependencyHandle, currentDepth + 1, maximumDependencyDepth,
+                    maximumLeafCount, visitedHandles, leafHandles);
+        }
+    }
+
+    /**
      * @param ResourceHandle resourceHandle Composite or leaf handle to expand
      * @return List<ResourceHandle> Sorted canonical leaf handles
      * @throws RenderingOperationException When a dependency is missing or a cycle exists

@@ -32,4 +32,10 @@ public sealed interface ResourceDescription
      * @throws IllegalArgumentException When the range kind, aspect or extent does not fit
      */
     void validateRange(ResourceRange resourceRange);
+
+    /**
+     * @return ResourceRange Range covering the complete resource
+     * @throws IllegalArgumentException When the description cannot be addressed as a leaf
+     */
+    ResourceRange getWholeRange();
 }

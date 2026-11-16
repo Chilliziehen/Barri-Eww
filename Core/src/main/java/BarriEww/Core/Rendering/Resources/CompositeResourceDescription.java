@@ -62,6 +62,16 @@ public final class CompositeResourceDescription implements ResourceDescription {
                 "Composite resources cannot be accessed directly; expand their dependencies");
     }
 
+    /**
+     * @return ResourceRange Never returns: composites must be expanded first
+     * @throws IllegalArgumentException Always
+     */
+    @Override
+    public ResourceRange getWholeRange() {
+        throw new IllegalArgumentException(
+                "Composite resources have no addressable whole range");
+    }
+
     @Override
     public boolean equals(Object other) {
         if (this == other) {

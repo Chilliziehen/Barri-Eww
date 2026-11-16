@@ -193,6 +193,21 @@ public final class ImageResourceDescription implements ResourceDescription {
         }
     }
 
+    /**
+     * @return ResourceRange Range covering every aspect, mip level and array layer
+     */
+    @Override
+    public ResourceRange getWholeRange() {
+        int aspectMask = switch (m_format) {
+            case D32_FLOAT -> ImageAspect.DEPTH.getAspectMask();
+            case D24_UNORM_S8_UINT -> ImageAspect.DEPTH.getAspectMask()
+                    | ImageAspect.STENCIL.getAspectMask();
+            default -> ImageAspect.COLOR.getAspectMask();
+        };
+        return ResourceRange.createImageRange(aspectMask, 0, m_mipmap_level_count, 0,
+                m_array_layer_count);
+    }
+
     private void requireCompatibleAspects(int aspectMask) {
         int colorMask = ImageAspect.COLOR.getAspectMask();
         int depthMask = ImageAspect.DEPTH.getAspectMask();

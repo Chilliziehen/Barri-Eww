@@ -123,6 +123,14 @@ public final class BufferResourceDescription implements ResourceDescription {
                 resourceRange.getByteCount());
     }
 
+    /**
+     * @return ResourceRange Range covering the complete buffer
+     */
+    @Override
+    public ResourceRange getWholeRange() {
+        return ResourceRange.createBufferRange(0L, m_byte_size);
+    }
+
     @Override
     public boolean equals(Object other) {
         if (this == other) {

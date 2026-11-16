@@ -153,6 +153,68 @@ public final class ResourceRange {
     }
 
     /**
+     * @param ResourceRange parentRange Buffer range the slice lives in
+     * @param long relativeByteOffset Slice offset inside the parent range; non-negative
+     * @param long byteCount Slice length; positive
+     * @return ResourceRange Absolute byte range composed with checked arithmetic
+     * @throws IllegalArgumentException When the parent is not a buffer or the slice leaves it
+     */
+    public static ResourceRange createDerivedBufferRange(ResourceRange parentRange,
+                                                         long relativeByteOffset,
+                                                         long byteCount) {
+        if (parentRange == null
+                || parentRange.getRangeKind() != ResourceRangeKind.BUFFER_BYTE) {
+            throw new IllegalArgumentException("Derived slices need a buffer parent range");
+        }
+        if (relativeByteOffset < 0L || byteCount <= 0L) {
+            throw new IllegalArgumentException("Derived slice offset must be non-negative and its"
+                    + " length positive");
+        }
+        CheckedArithmetic.requireContainedRange(parentRange.getByteCount(), relativeByteOffset,
+                byteCount);
+        long absoluteOffset = CheckedArithmetic.addByteCounts(parentRange.getByteOffset(),
+                relativeByteOffset);
+        return createBufferRange(absoluteOffset, byteCount);
+    }
+
+    /**
+     * @param ResourceRange parentRange Image range the sub-box lives in
+     * @param int relativeBaseMipLevel Mip offset inside the parent; non-negative
+     * @param int mipLevelCount Sub-box mip count; positive
+     * @param int relativeBaseArrayLayer Array layer offset inside the parent; non-negative
+     * @param int arrayLayerCount Sub-box layer count; positive
+     * @return ResourceRange Absolute image subresource range composed with checked arithmetic
+     * @throws IllegalArgumentException When the parent is not an image or the box leaves it
+     */
+    public static ResourceRange createDerivedImageRange(ResourceRange parentRange,
+                                                        int relativeBaseMipLevel,
+                                                        int mipLevelCount,
+                                                        int relativeBaseArrayLayer,
+                                                        int arrayLayerCount) {
+        if (parentRange == null
+                || parentRange.getRangeKind() != ResourceRangeKind.IMAGE_SUBRESOURCE) {
+            throw new IllegalArgumentException("Derived boxes need an image parent range");
+        }
+        if (relativeBaseMipLevel < 0 || mipLevelCount <= 0 || relativeBaseArrayLayer < 0
+                || arrayLayerCount <= 0) {
+            throw new IllegalArgumentException("Derived box offsets must be non-negative and its"
+                    + " counts positive");
+        }
+        CheckedArithmetic.requireContainedRange(parentRange.getMipLevelCount(),
+                relativeBaseMipLevel, mipLevelCount);
+        CheckedArithmetic.requireContainedRange(parentRange.getArrayLayerCount(),
+                relativeBaseArrayLayer, arrayLayerCount);
+        int absoluteBaseMipLevel = CheckedArithmetic.requireIntegerCount(
+                CheckedArithmetic.addByteCounts(parentRange.getBaseMipLevel(),
+                        relativeBaseMipLevel));
+        int absoluteBaseArrayLayer = CheckedArithmetic.requireIntegerCount(
+                CheckedArithmetic.addByteCounts(parentRange.getBaseArrayLayer(),
+                        relativeBaseArrayLayer));
+        return createImageRange(parentRange.getAspectMask(), absoluteBaseMipLevel, mipLevelCount,
+                absoluteBaseArrayLayer, arrayLayerCount);
+    }
+
+    /**
      * @param ResourceRange other Range to test
      * @return boolean Whether the two ranges share at least one coordinate
      * @throws IllegalArgumentException When the kinds differ
