@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（5233159 G01、b45a9d7 R01、3364f63c R02） | G01 范围代数与身份、R01 registry/事务/快照、R02 整体范围/派生切片/展开预算均已交付；Core 155项、命名0违规、覆盖率≥90%、Mod check 通过 | 剩余：G02（不可变图模型与多 scope）、G03（图资源合同接线）、G09（Helper 注册） |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（5233159 G01、b45a9d7 R01、3364f63c R02、d26f07b+d54f48b G02前两批） | G01/R01/R02 完成；G02 已交付图枚举与异常、ResourceReference/Member/Node/Access、RenderArea/附件/PassAttachmentConfiguration/PreparedRenderingScope/GraphOutputDeclaration；Core 168项、命名0违规、覆盖率≥90%、Mod check 通过 | 剩余：G02 的 HelperReference/RenderingDescription/RenderPassNode/GraphDefinition/PreparedPass/FrozenGraph 及多scope校验；G03 合同接线；G09 Helper 注册 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
