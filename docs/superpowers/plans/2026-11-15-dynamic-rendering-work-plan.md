@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、37d9185 AssetManager、20981c0 Shader链） | 资产身份/内容/版本/管理器/快照、Bindings 全值层、Shader 需求/用途实现/选择/ShaderAssetContent 已落地；Core 212项、命名0违规、覆盖率≥90%、Mod check 通过 | 剩余：RenderMaterial/MaterialInstance/MaterialParameterSchema → MaterialSelection/Snapshot → G02 收口（PreparedPass/FrozenGraph）→ G07/G08；MeshAssetContent 依赖 Scene.AxisAlignedBounds 未建 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、20981c0 Shader链、60ae1fb 材质定义） | 资产层（身份/内容/管理器/快照）、Bindings 全值层、Shader 链、材质参数schema/纹理通道/RenderMaterial 已落地；Core 215项、命名0违规、覆盖率≥90%、Mod check 通过 | 剩余：MaterialInstance/ObjectOverrides/MaterialSnapshot → MaterialSelection/MaterialSelectionSnapshot → G02 收口（PreparedPass/FrozenGraph/多scope）→ G07/G08 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
