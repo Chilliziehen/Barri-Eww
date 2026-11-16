@@ -95,11 +95,30 @@ def walkAstNodes(node: object, collectedNodes: list[dict]) -> None:
             walkAstNodes(item, collectedNodes)
 
 
+def collectFunctionOffsets(astDump: dict) -> list[tuple[int, int]]:
+    """Return source offset spans of every function body declared in the main file."""
+    collectedNodes: list[dict] = []
+    walkAstNodes(astDump, collectedNodes)
+    spans: list[tuple[int, int]] = []
+    for node in collectedNodes:
+        if node.get("kind") not in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl"):
+            continue
+        if not isDeclarationInMainFile(node):
+            continue
+        nodeRange = node.get("range", {})
+        beginOffset = nodeRange.get("begin", {}).get("offset")
+        endOffset = nodeRange.get("end", {}).get("offset")
+        if beginOffset is not None and endOffset is not None:
+            spans.append((int(beginOffset), int(endOffset)))
+    return spans
+
+
 def inspectDeclarations(headerPath: Path, astDump: dict, allowedNames: set[str]) -> list[dict]:
     """Inspect field, static data and record declarations for naming violations."""
     violations: list[dict] = []
     collectedNodes: list[dict] = []
     walkAstNodes(astDump, collectedNodes)
+    functionSpans = collectFunctionOffsets(astDump)
     for node in collectedNodes:
         kind = node.get("kind")
         name = node.get("name")
@@ -116,6 +135,10 @@ def inspectDeclarations(headerPath: Path, astDump: dict, allowedNames: set[str])
                 "identifier": name,
                 "message": "instance member must use the m_small_snake prefix",
             })
+        elif kind == "VarDecl" and "offset" in location and any(
+                beginOffset <= location["offset"] <= endOffset
+                for beginOffset, endOffset in functionSpans):
+            continue
         elif kind == "VarDecl" and not name.startswith(("m_", "g_")):
             violations.append({
                 "file": str(headerPath),

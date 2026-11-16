@@ -22,7 +22,8 @@ set(BARRIEWW_TEST_SOURCES
     CommandStreamImageViewHandleTableValidatorTests.cpp
     CommandStreamRenderingTemplateTableValidatorTests.cpp
     CommandStreamGraphicsPipelineTableValidatorTests.cpp
-    NativeCommandStreamModuleValidationOperationTests.cpp)
+    NativeCommandStreamModuleValidationOperationTests.cpp
+    Rendering/FoundationTests.cpp)
 if(BARRIEWW_BACKEND_VULKAN)
     list(APPEND BARRIEWW_TEST_SOURCES
         VulkanContextTests.cpp
