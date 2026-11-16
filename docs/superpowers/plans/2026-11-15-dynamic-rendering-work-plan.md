@@ -310,8 +310,8 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | 阶段 | 卡片 | 状态 | 分支/提交 | 证据 | 阻塞 |
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
-| P1 | F01 | IN_PROGRESS | `feature/rendering-naming-baseline`（ceeea98） | Java侧14个值类型完成，Foundation测试59项通过，Core总计118项、命名0违规、覆盖率≥90% | 剩余：13个Native镜像头文件（含*Hash与CheckedArithmetic）与Native/tests/Rendering/FoundationTests.cpp，以及跨语言数值上限一致性用例 |
-| P2 | R01, R02, G01, G02, G03, G09 | NOT_STARTED | | | |
+| P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（5233159 G01） | G01 已交付：ResourceRange 代数/ImageAspect/图身份分配器，含逐元素 oracle 与并发唯一性测试；Core 131项、命名0违规、覆盖率≥90% | 剩余：R01/R02（逻辑资源 registry/canonical）、G02/G03（图模型与资源合同）、G09（Helper 注册） |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
