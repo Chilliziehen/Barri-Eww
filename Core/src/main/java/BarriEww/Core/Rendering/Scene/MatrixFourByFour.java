@@ -87,4 +87,24 @@ public final class MatrixFourByFour {
                 + m_values[14] * translationZ + m_values[15];
         return new MatrixFourByFour(translatedValues);
     }
+    /**
+     * @param MatrixFourByFour rightTransform Transform applied first
+     * @return MatrixFourByFour This transform multiplied by rightTransform
+     */
+    public MatrixFourByFour multiply(MatrixFourByFour rightTransform) {
+        java.util.Objects.requireNonNull(rightTransform, "rightTransform");
+        float[] rightValues = rightTransform.m_values;
+        float[] productValues = new float[m_element_count];
+        for (int rowIndex = 0; rowIndex < 4; rowIndex++) {
+            for (int columnIndex = 0; columnIndex < 4; columnIndex++) {
+                float accumulated = 0.0f;
+                for (int innerIndex = 0; innerIndex < 4; innerIndex++) {
+                    accumulated += m_values[rowIndex * 4 + innerIndex]
+                            * rightValues[innerIndex * 4 + columnIndex];
+                }
+                productValues[rowIndex * 4 + columnIndex] = accumulated;
+            }
+        }
+        return new MatrixFourByFour(productValues);
+    }
 }
