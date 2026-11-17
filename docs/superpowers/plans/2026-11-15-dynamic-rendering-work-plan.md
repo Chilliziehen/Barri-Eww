@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、f00a07b FramePlan值层、d382850 编译器流水线） | G01/R01/R02/G02/G03/G07 完成；G04–G06 编译器流水线（validate/outputs/normalize/值依赖/保活/重建依赖/稳定调度/同步需求/寿命）已实现；Core 260项、命名0违规、覆盖率≥90%、Mod check 通过 | 下一步：RenderTaskBuilder + Drawer/DrawerContext + ResolvedPassContext → FrameExecution/Coordinator → X01 协议与 Native 侧 → G10/G12 第一条真实动态图 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、d382850 编译器、b2584b7 物理请求值层） | G01/R01/R02/G02/G03/G07 完成；编译器流水线完成；上传/请求条目/解析引用/FrameResourceView 已落地；Core 263项、命名0违规、覆盖率≥90%、Mod check 通过 | 剩余：MaterialRepresentationRequest族 → ResourceRequestBatch/Builder → RenderTaskBuilder/Drawer → FrameExecution/Coordinator → X01/Native → G10/G12 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
