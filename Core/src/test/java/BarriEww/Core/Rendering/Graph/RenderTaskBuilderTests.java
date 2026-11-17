@@ -1,0 +1,121 @@
+package BarriEww.Core.Rendering.Graph;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import BarriEww.Core.Rendering.Execution.RenderTask;
+import BarriEww.Core.Rendering.Execution.RenderTaskBatch;
+import BarriEww.Core.Rendering.Execution.RenderTaskBuilder;
+import BarriEww.Core.Rendering.Execution.RenderTaskKind;
+import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
+import BarriEww.Core.Rendering.Foundation.RenderingErrorCode;
+import BarriEww.Core.Rendering.Foundation.RenderingLimits;
+import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
+import BarriEww.Core.Rendering.Materials.MaterialSelectionSnapshot;
+import BarriEww.Core.Rendering.Resources.FrameResourceView;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Unit tests for task building, batch publication and command stream copying. */
+class RenderTaskBuilderTests {
+
+    private static final ExecutionIdentity m_execution_identity =
+            new ExecutionIdentity(141L, 1L, 1L, 0L);
+
+    private static FramePlan createPlan() {
+        PreparedPass preparedPass = new PreparedPass(1L, 1L, true,
+                new RenderingDescription(List.of(), List.of(), null, null),
+                new MaterialSelectionSnapshot(m_execution_identity, Map.of()), List.of(), 0L,
+                List.of(), List.of());
+        return new FramePlan(m_execution_identity,
+                List.of(new PlannedPass(1L, 0, 0, PassExecutionDomain.GRAPHICS, preparedPass,
+                        List.of())),
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
+    @Test
+    void builderPublishesTasksBatchesAndOwnsTheArena() throws Exception {
+        RenderTaskBuilder builder = new RenderTaskBuilder(createPlan(),
+                new FrameResourceView(m_execution_identity, 7L),
+                RenderingLimits.createDevelopmentDefaults());
+        long batchIdentifier = builder.beginSubmissionBatch(1L, 0, List.of());
+        try (Arena localArena = Arena.ofConfined()) {
+            MemorySegment commandBytes = localArena.allocate(16L, 8L);
+            commandBytes.set(ValueLayout.JAVA_INT, 0L, 42);
+            assertTrue(builder.appendTask(batchIdentifier, RenderTaskKind.GRAPHICS, 0L, 5L,
+                    commandBytes, List.of(), List.of()) > 0L);
+        }
+        RenderTaskBatch taskBatch = builder.finish();
+        assertEquals(1, taskBatch.getTasks().size());
+        assertEquals(1, taskBatch.getSubmissionBatches().size());
+        assertEquals(1, taskBatch.getCommandStreams().size());
+        assertEquals(42, taskBatch.getCommandStreams().get(0).get(ValueLayout.JAVA_INT, 0L));
+        assertTrue(builder.isFinished());
+        assertThrows(RenderingOperationException.class, () -> builder.appendTask(batchIdentifier,
+                RenderTaskKind.GRAPHICS, 0L, 5L, null, List.of(), List.of()));
+        taskBatch.close();
+        taskBatch.close();
+        assertTrue(taskBatch.isClosed());
+        builder.close();
+    }
+
+    @Test
+    void builderRejectsInvalidBatchesTasksAndScopes() throws Exception {
+        RenderTaskBuilder builder = new RenderTaskBuilder(createPlan(),
+                new FrameResourceView(m_execution_identity, 8L),
+                RenderingLimits.createDevelopmentDefaults());
+
+        assertThrows(RenderingOperationException.class,
+                () -> builder.beginSubmissionBatch(9L, 0, List.of()));
+        assertThrows(RenderingOperationException.class,
+                () -> builder.beginSubmissionBatch(1L, -1, List.of()));
+        long batchIdentifier = builder.beginSubmissionBatch(1L, 0, List.of());
+        assertThrows(RenderingOperationException.class,
+                () -> builder.beginSubmissionBatch(2L, 1, List.of(99L)));
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendTask(99L, RenderTaskKind.COMPUTE, 0L, 0L, null, List.of(),
+                        List.of()));
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendTask(batchIdentifier, RenderTaskKind.UPLOAD, 0L, 0L, null,
+                        List.of(), List.of()));
+        RenderingOperationException undeclaredUse = assertThrows(
+                RenderingOperationException.class,
+                () -> builder.appendTask(batchIdentifier, RenderTaskKind.COMPUTE, 0L, 0L, null,
+                        List.of(0), List.of()));
+        assertEquals(RenderingErrorCode.UNDECLARED_ACCESS,
+                undeclaredUse.getFailure().getErrorCode());
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendTask(batchIdentifier, RenderTaskKind.COMPUTE, 0L, 0L, null,
+                        List.of(), List.of(5L)));
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendUploadTask(batchIdentifier, 0L, List.of(), List.of(),
+                        List.of()));
+        assertThrows(RenderingOperationException.class, builder::finish);
+        builder.close();
+        builder.close();
+    }
+
+    @Test
+    void uploadTasksCarryIdentitiesAndNoCommandStream() throws Exception {
+        RenderTaskBuilder builder = new RenderTaskBuilder(createPlan(),
+                new FrameResourceView(m_execution_identity, 9L),
+                RenderingLimits.createDevelopmentDefaults());
+        long batchIdentifier = builder.beginSubmissionBatch(1L, 0, List.of());
+        assertTrue(builder.appendUploadTask(batchIdentifier, 1L, List.of(3L), List.of(),
+                List.of()) > 0L);
+        RenderTaskBatch taskBatch = builder.finish();
+        RenderTask uploadTask = taskBatch.getTasks().get(0);
+        assertEquals(RenderTaskKind.UPLOAD, uploadTask.getTaskKind());
+        assertEquals(-1, uploadTask.getCommandStreamIndex());
+        assertEquals(List.of(3L), uploadTask.getUploadIdentifiers());
+        assertFalse(taskBatch.getSubmissionBatches().isEmpty());
+        taskBatch.close();
+        builder.close();
+    }
+}
