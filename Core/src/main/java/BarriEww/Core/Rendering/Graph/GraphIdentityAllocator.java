@@ -1,10 +1,12 @@
-package BarriEww.Core.Rendering.Foundation;
+package BarriEww.Core.Rendering.Graph;
 
+import BarriEww.Core.Rendering.Foundation.RenderingErrorCode;
+import BarriEww.Core.Rendering.Foundation.RenderingFailure;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * @note ThreadSafety: Thread-safe through one atomic counter; safe for concurrent callers.
- * Issues process-local graph identities. An issued value is never reused, and exhaustion fails
+ * Issues engine-wide graph identities. An issued value is never reused, and exhaustion fails
  * permanently instead of wrapping around.
  */
 public final class GraphIdentityAllocator {
@@ -20,10 +22,11 @@ public final class GraphIdentityAllocator {
 
     /**
      * @note ThreadSafety: Construction is single-threaded; the counter is atomic afterwards.
-     * Creates an allocator that starts issuing from the given identity. Callers outside this
-     * package use the no-argument constructor; this overload exists so exhaustion is testable.
+     * Starts issuing from the given identity. Package-private so exhaustion is testable without
+     * iterating through the whole identity space; production callers use the no-argument
+     * constructor.
      *
-     * @param long firstIdentifier First identity to issue; must be positive
+     * @param long firstIdentifier First identity to issue; positive
      * @throws IllegalArgumentException When the identifier is not positive
      */
     GraphIdentityAllocator(long firstIdentifier) {
@@ -36,15 +39,18 @@ public final class GraphIdentityAllocator {
 
     /**
      * @return long Fresh identity greater than zero
-     * @throws IllegalStateException When the identity space is exhausted
+     * @throws GraphValidationException When the identity space is exhausted
      */
-    public long allocate() {
-        long candidateIdentifier = m_next_identifier.getAndIncrement();
-        if (candidateIdentifier <= 0L || candidateIdentifier == Long.MAX_VALUE) {
-            m_next_identifier.set(Long.MAX_VALUE);
-            throw new IllegalStateException("Graph identity space is exhausted");
+    public long allocateIdentifier() throws GraphValidationException {
+        while (true) {
+            long candidateIdentifier = m_next_identifier.get();
+            if (candidateIdentifier == Long.MAX_VALUE) {
+                throw exhaustionFailure();
+            }
+            if (m_next_identifier.compareAndSet(candidateIdentifier, candidateIdentifier + 1L)) {
+                return candidateIdentifier;
+            }
         }
-        return candidateIdentifier;
     }
 
     /**
@@ -59,5 +65,11 @@ public final class GraphIdentityAllocator {
      */
     public long peekNextIdentifier() {
         return m_next_identifier.get();
+    }
+
+    private GraphValidationException exhaustionFailure() {
+        return new GraphValidationException(new RenderingFailure(
+                RenderingErrorCode.BUDGET_EXCEEDED, null, 0L, null, "allocateIdentifier",
+                "graph identity space is exhausted", null));
     }
 }
