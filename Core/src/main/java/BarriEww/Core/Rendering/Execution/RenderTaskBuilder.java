@@ -32,7 +32,9 @@ public final class RenderTaskBuilder implements AutoCloseable {
     private final Map<Long, MutableBatch> m_batches = new LinkedHashMap<>();
     private final List<RenderTask> m_tasks = new ArrayList<>();
     private final List<MemorySegment> m_command_streams = new ArrayList<>();
+    private final List<ExecutionDependency> m_execution_dependencies = new ArrayList<>();
     private final Set<Long> m_task_identifiers = new LinkedHashSet<>();
+    private long m_encoded_byte_count;
     private long m_next_task_identifier = 1L;
     private boolean m_is_finished;
     private boolean m_is_closed;
@@ -184,6 +186,27 @@ public final class RenderTaskBuilder implements AutoCloseable {
     }
 
     /**
+     * @param ExecutionDependency dependency Planned dependency on an earlier execution
+     * @throws RenderingOperationException When the builder is closed, the dependent batch is
+     *         unknown, or the predecessor ticket was already released
+     */
+    public void addExecutionDependency(ExecutionDependency dependency)
+            throws RenderingOperationException {
+        requireOpen();
+        Objects.requireNonNull(dependency, "dependency");
+        if (!m_batches.containsKey(dependency.getDependentSubmissionBatchIdentifier())) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, 0L, "addExecutionDependency",
+                    "dependent batch is unknown: "
+                            + dependency.getDependentSubmissionBatchIdentifier());
+        }
+        if (dependency.getPredecessorTicket().isReleased()) {
+            throw failure(RenderingErrorCode.STALE_HANDLE, 0L, "addExecutionDependency",
+                    "predecessor ticket was already released");
+        }
+        m_execution_dependencies.add(dependency);
+    }
+
+    /**
      * @return List<SubmissionBatchDescription> Immutable preview of the batches collected so far
      */
     public List<SubmissionBatchDescription> getSubmissionBatchDescriptions() {
@@ -218,9 +241,11 @@ public final class RenderTaskBuilder implements AutoCloseable {
             }
         }
         m_is_finished = true;
-        return new RenderTaskBatch(m_frame_plan.getExecutionIdentity(), List.copyOf(m_tasks),
-                getSubmissionBatchDescriptions(), List.copyOf(m_command_streams),
-                m_command_arena);
+        return new RenderTaskBatch(m_frame_plan.getExecutionIdentity(),
+                m_resource_view.getTableIdentifier(), List.copyOf(m_tasks),
+                getSubmissionBatchDescriptions(), m_frame_plan.getResourceUses(),
+                List.copyOf(m_execution_dependencies), List.copyOf(m_command_streams),
+                m_encoded_byte_count, m_command_arena);
     }
 
     /**

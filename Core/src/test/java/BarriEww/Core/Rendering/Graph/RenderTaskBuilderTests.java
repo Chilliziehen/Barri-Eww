@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import BarriEww.Core.Rendering.Execution.ExecutionDependency;
+import BarriEww.Core.Rendering.Execution.NativeExecutionTicket;
 import BarriEww.Core.Rendering.Execution.RenderTask;
 import BarriEww.Core.Rendering.Execution.RenderTaskBatch;
 import BarriEww.Core.Rendering.Execution.RenderTaskBuilder;
@@ -13,6 +15,7 @@ import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
 import BarriEww.Core.Rendering.Foundation.RenderingErrorCode;
 import BarriEww.Core.Rendering.Foundation.RenderingLimits;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
+import BarriEww.Core.Rendering.Interoperability.NativeRenderingRuntime;
 import BarriEww.Core.Rendering.Materials.MaterialSelectionSnapshot;
 import BarriEww.Core.Rendering.Resources.FrameResourceView;
 import java.lang.foreign.Arena;
@@ -117,5 +120,45 @@ class RenderTaskBuilderTests {
         assertFalse(taskBatch.getSubmissionBatches().isEmpty());
         taskBatch.close();
         builder.close();
+    }
+
+    @Test
+    void builderRecordsExecutionDependenciesAndRejectsReleasedTickets() throws Exception {
+        NativeRenderingRuntime runtime = new NativeRenderingRuntime(1L);
+        NativeExecutionTicket predecessorTicket = runtime.issueTicket(m_execution_identity, 51L);
+        RenderTaskBuilder builder = new RenderTaskBuilder(createPlan(),
+                new FrameResourceView(m_execution_identity, 21L),
+                RenderingLimits.createDevelopmentDefaults());
+        long batchIdentifier = builder.beginSubmissionBatch(1L, 0, List.of());
+        builder.appendUploadTask(batchIdentifier, 0L, List.of(1L), List.of(), List.of());
+        ExecutionDependency dependency = new ExecutionDependency(predecessorTicket, 4L,
+                batchIdentifier);
+        builder.addExecutionDependency(dependency);
+
+        RenderTaskBatch taskBatch = builder.finish();
+        assertEquals(1, taskBatch.getExecutionDependencies().size());
+        assertEquals(4L, taskBatch.getExecutionDependencies().get(0)
+                .getPredecessorSubmissionBatchIdentifier());
+        assertEquals(21L, taskBatch.getFrameTableIdentifier());
+        assertTrue(taskBatch.getResourceUses().isEmpty());
+        taskBatch.close();
+        assertThrows(IllegalStateException.class, taskBatch::getCommandStreams);
+
+        predecessorTicket.close();
+        RenderTaskBuilder rejectingBuilder = new RenderTaskBuilder(createPlan(),
+                new FrameResourceView(m_execution_identity, 22L),
+                RenderingLimits.createDevelopmentDefaults());
+        long rejectingBatch = rejectingBuilder.beginSubmissionBatch(1L, 0, List.of());
+        RenderingOperationException releasedTicketFailure = assertThrows(
+                RenderingOperationException.class,
+                () -> rejectingBuilder.addExecutionDependency(
+                        new ExecutionDependency(predecessorTicket, 4L, rejectingBatch)));
+        assertEquals(RenderingErrorCode.STALE_HANDLE,
+                releasedTicketFailure.getFailure().getErrorCode());
+        assertThrows(RenderingOperationException.class,
+                () -> rejectingBuilder.addExecutionDependency(new ExecutionDependency(
+                        runtime.issueTicket(m_execution_identity, 52L), 4L, 99L)));
+        rejectingBuilder.close();
+        runtime.close();
     }
 }
