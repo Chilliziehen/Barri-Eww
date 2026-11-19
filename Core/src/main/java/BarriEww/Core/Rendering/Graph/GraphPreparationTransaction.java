@@ -222,7 +222,10 @@ public final class GraphPreparationTransaction implements AutoCloseable {
         return m_transaction_identifier;
     }
 
-    ExecutionIdentity getExecutionIdentity() {
+    /**
+     * @return ExecutionIdentity Execution this preparation belongs to
+     */
+    public ExecutionIdentity getExecutionIdentity() {
         return m_execution_identity;
     }
 
