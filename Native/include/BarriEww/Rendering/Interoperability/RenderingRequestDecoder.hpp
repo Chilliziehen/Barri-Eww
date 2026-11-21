@@ -1,0 +1,116 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace BarriEww::Rendering::Interoperability {
+
+/** One directory entry of the 0.2 request envelope. */
+struct RenderingSectionEntry {
+    std::uint32_t m_type = 0u;
+    std::uint32_t m_stride = 0u;
+    std::uint64_t m_byte_offset = 0u;
+    std::uint64_t m_element_count = 0u;
+    std::uint64_t m_byte_size = 0u;
+};
+
+/**
+ * @note ThreadSafety: Immutable view over borrowed request bytes; the caller keeps them alive.
+ * Decoded header and directory of one 0.2 rendering request envelope. Section payloads are returned
+ * as borrowed spans that must not outlive the request buffer.
+ */
+class RenderingRequestView {
+public:
+    static constexpr std::uint32_t m_magic = 0x54524542u; // "BERT" little-endian
+    static constexpr std::uint16_t m_major_version = 1u;
+    static constexpr std::uint16_t m_minor_version = 0u;
+    static constexpr std::uint32_t m_header_byte_size = 96u;
+
+    RenderingRequestView(std::span<const std::byte> request_bytes,
+                         std::uint32_t operation_code, std::uint64_t request_sequence,
+                         std::uint64_t graph_identifier, std::uint64_t definition_revision,
+                         std::uint64_t execution_sequence, std::uint64_t view_identifier,
+                         std::uint64_t frame_table_token,
+                         std::vector<RenderingSectionEntry> sections)
+        : m_request_bytes(request_bytes),
+          m_operation_code(operation_code),
+          m_request_sequence(request_sequence),
+          m_graph_identifier(graph_identifier),
+          m_definition_revision(definition_revision),
+          m_execution_sequence(execution_sequence),
+          m_view_identifier(view_identifier),
+          m_frame_table_token(frame_table_token),
+          m_sections(std::move(sections)) {}
+
+    [[nodiscard]] std::uint32_t getOperationCode() const noexcept { return m_operation_code; }
+    [[nodiscard]] std::uint64_t getRequestSequence() const noexcept { return m_request_sequence; }
+    [[nodiscard]] std::uint64_t getGraphIdentifier() const noexcept { return m_graph_identifier; }
+    [[nodiscard]] std::uint64_t getDefinitionRevision() const noexcept {
+        return m_definition_revision;
+    }
+    [[nodiscard]] std::uint64_t getExecutionSequence() const noexcept {
+        return m_execution_sequence;
+    }
+    [[nodiscard]] std::uint64_t getViewIdentifier() const noexcept { return m_view_identifier; }
+    [[nodiscard]] std::uint64_t getFrameTableToken() const noexcept { return m_frame_table_token; }
+    [[nodiscard]] const std::vector<RenderingSectionEntry>& getSections() const noexcept {
+        return m_sections;
+    }
+
+    /**
+     * @param std::uint32_t section_type Registered section code to find
+     * @return std::optional<RenderingSectionEntry> Entry, or nullopt when the section is absent
+     */
+    [[nodiscard]] std::optional<RenderingSectionEntry> findSection(
+        std::uint32_t section_type) const noexcept {
+        for (const RenderingSectionEntry& section : m_sections) {
+            if (section.m_type == section_type) {
+                return section;
+            }
+        }
+        return std::nullopt;
+    }
+
+    /**
+     * @param RenderingSectionEntry section Entry to address
+     * @return std::span<const std::byte> Borrowed payload bytes of that entry
+     */
+    [[nodiscard]] std::span<const std::byte> payloadOf(
+        const RenderingSectionEntry& section) const noexcept {
+        return m_request_bytes.subspan(static_cast<std::size_t>(section.m_byte_offset),
+                                       static_cast<std::size_t>(section.m_byte_size));
+    }
+
+private:
+    std::span<const std::byte> m_request_bytes;
+    std::uint32_t m_operation_code;
+    std::uint64_t m_request_sequence;
+    std::uint64_t m_graph_identifier;
+    std::uint64_t m_definition_revision;
+    std::uint64_t m_execution_sequence;
+    std::uint64_t m_view_identifier;
+    std::uint64_t m_frame_table_token;
+    std::vector<RenderingSectionEntry> m_sections;
+};
+
+/**
+ * @note ThreadSafety: Stateless; parses borrowed bytes on the calling thread.
+ * Decodes and validates the 0.2 request envelope. Every structural rule of the protocol is checked
+ * before any section payload is exposed.
+ */
+class RenderingRequestDecoder {
+public:
+    /**
+     * @param std::span<const std::byte> request_bytes Borrowed request bytes
+     * @return std::expected<RenderingRequestView, std::string_view> Decoded view or a stable reason
+     */
+    [[nodiscard]] static std::expected<RenderingRequestView, std::string_view> decode(
+        std::span<const std::byte> request_bytes) noexcept;
+};
+
+} // namespace BarriEww::Rendering::Interoperability
