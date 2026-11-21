@@ -1,5 +1,14 @@
 #pragma once
 
+#include "BarriEww/Rendering/Interoperability/GraphOutputDeclaration.hpp"
+#include "BarriEww/Rendering/Interoperability/PassAttachmentDescription.hpp"
+#include "BarriEww/Rendering/Interoperability/PlannedPassDescription.hpp"
+#include "BarriEww/Rendering/Interoperability/PlannedResourceUse.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingProtocol.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingScopeDescription.hpp"
+#include "BarriEww/Rendering/Interoperability/ResourceLifetime.hpp"
+#include "BarriEww/Rendering/Interoperability/SynchronizationRequirement.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -26,10 +35,10 @@ struct RenderingSectionEntry {
  */
 class RenderingRequestView {
 public:
-    static constexpr std::uint32_t m_magic = 0x54524542u; // "BERT" little-endian
-    static constexpr std::uint16_t m_major_version = 1u;
-    static constexpr std::uint16_t m_minor_version = 0u;
-    static constexpr std::uint32_t m_header_byte_size = 96u;
+    static constexpr std::uint32_t m_magic = RenderingProtocol::m_request_magic;
+    static constexpr std::uint16_t m_major_version = RenderingProtocol::m_major_version;
+    static constexpr std::uint16_t m_minor_version = RenderingProtocol::m_minor_version;
+    static constexpr std::uint32_t m_header_byte_size = RenderingProtocol::m_header_byte_size;
 
     RenderingRequestView(std::span<const std::byte> request_bytes,
                          std::uint32_t operation_code, std::uint64_t request_sequence,
@@ -99,9 +108,26 @@ private:
 };
 
 /**
+ * @note ThreadSafety: Immutable value over borrowed request bytes; the caller keeps them alive.
+ * Validated plan records of one realize request. Every window, identifier and name has already been
+ * checked against the section it references, so consumers never re-derive indices.
+ */
+struct RenderingPlanSections {
+    std::vector<std::uint64_t> m_identifiers;
+    std::vector<PlannedPassDescription> m_planned_passes;
+    std::vector<RenderingScopeDescription> m_rendering_scopes;
+    std::vector<PassAttachmentDescription> m_pass_attachments;
+    std::vector<PlannedResourceUse> m_planned_resource_uses;
+    std::vector<SynchronizationRequirement> m_synchronization_requirements;
+    std::vector<GraphOutputDeclaration> m_graph_outputs;
+    std::vector<ResourceLifetime> m_resource_lifetimes;
+    std::span<const std::byte> m_data_bytes;
+};
+
+/**
  * @note ThreadSafety: Stateless; parses borrowed bytes on the calling thread.
- * Decodes and validates the 0.2 request envelope. Every structural rule of the protocol is checked
- * before any section payload is exposed.
+ * Decodes and validates the 0.2 request envelope and its plan records. Every structural rule of the
+ * protocol is checked before any section payload is exposed.
  */
 class RenderingRequestDecoder {
 public:
@@ -111,6 +137,14 @@ public:
      */
     [[nodiscard]] static std::expected<RenderingRequestView, std::string_view> decode(
         std::span<const std::byte> request_bytes) noexcept;
+
+    /**
+     * @param RenderingRequestView request Decoded envelope
+     * @return std::expected<RenderingPlanSections, std::string_view> Validated plan records, or a
+     *         stable reason when a section, a window or a cross reference is invalid
+     */
+    [[nodiscard]] static std::expected<RenderingPlanSections, std::string_view> decodeRenderingPlan(
+        const RenderingRequestView& request) noexcept;
 };
 
 } // namespace BarriEww::Rendering::Interoperability
