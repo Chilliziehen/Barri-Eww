@@ -1,5 +1,12 @@
 package BarriEww.Core.Rendering.Interoperability;
 
+import BarriEww.Core.Rendering.Bindings.BindingFrequency;
+import BarriEww.Core.Rendering.Bindings.DescriptorKind;
+import BarriEww.Core.Rendering.Bindings.PipelineBlendPreset;
+import BarriEww.Core.Rendering.Bindings.SamplerAddressMode;
+import BarriEww.Core.Rendering.Bindings.SamplerBorderColor;
+import BarriEww.Core.Rendering.Bindings.SamplerFilter;
+import BarriEww.Core.Rendering.Bindings.ShaderStage;
 import BarriEww.Core.Rendering.Foundation.ResourceKind;
 import BarriEww.Core.Rendering.Foundation.ResourceRangeKind;
 import BarriEww.Core.Rendering.Graph.AttachmentLoadPolicy;
@@ -150,6 +157,98 @@ public final class RenderingProtocolCode {
     public static final int m_image_dimension_two_dimensional = 2;
     /** Image dimension of a three-dimensional image. */
     public static final int m_image_dimension_three_dimensional = 3;
+
+    /** Descriptor kind of a standalone sampler. */
+    public static final int m_descriptor_kind_sampler = 1;
+    /** Descriptor kind of a combined image sampler. */
+    public static final int m_descriptor_kind_combined_image_sampler = 2;
+    /** Descriptor kind of a sampled image. */
+    public static final int m_descriptor_kind_sampled_image = 3;
+    /** Descriptor kind of a storage image. */
+    public static final int m_descriptor_kind_storage_image = 4;
+    /** Descriptor kind of a uniform buffer. */
+    public static final int m_descriptor_kind_uniform_buffer = 5;
+    /** Descriptor kind of a storage buffer. */
+    public static final int m_descriptor_kind_storage_buffer = 6;
+
+    /** Frequency domain refreshed once per device resubscription. */
+    public static final int m_frequency_device = 1;
+    /** Frequency domain refreshed once per frame. */
+    public static final int m_frequency_frame = 2;
+    /** Frequency domain refreshed once per pass. */
+    public static final int m_frequency_pass = 3;
+    /** Frequency domain refreshed once per material. */
+    public static final int m_frequency_material = 4;
+    /** Frequency domain refreshed once per object. */
+    public static final int m_frequency_object = 5;
+
+    /** Stage bit of the vertex shader. */
+    public static final int m_stage_vertex = 1;
+    /** Stage bit of the fragment shader. */
+    public static final int m_stage_fragment = 2;
+    /** Stage bit of the compute shader. */
+    public static final int m_stage_compute = 4;
+
+    /** Filter or address mode that keeps the nearest value. */
+    public static final int m_sampler_filter_nearest = 1;
+    /** Filter that interpolates linearly. */
+    public static final int m_sampler_filter_linear = 2;
+
+    /** Address mode that repeats the coordinate. */
+    public static final int m_sampler_address_repeat = 1;
+    /** Address mode that mirrors and repeats the coordinate. */
+    public static final int m_sampler_address_mirrored_repeat = 2;
+    /** Address mode that clamps to the edge texel. */
+    public static final int m_sampler_address_clamp_to_edge = 3;
+    /** Address mode that clamps to the border colour. */
+    public static final int m_sampler_address_clamp_to_border = 4;
+
+    /** Border colour that is transparent black. */
+    public static final int m_sampler_border_transparent_black = 1;
+    /** Border colour that is opaque black. */
+    public static final int m_sampler_border_opaque_black = 2;
+    /** Border colour that is opaque white. */
+    public static final int m_sampler_border_opaque_white = 3;
+
+    /** Blend preset that disables blending. */
+    public static final int m_blend_disabled = 0;
+    /** Blend preset of straight alpha blending. */
+    public static final int m_blend_straight_alpha = 1;
+    /** Blend preset of premultiplied alpha blending. */
+    public static final int m_blend_premultiplied_alpha = 2;
+    /** Blend preset of additive blending. */
+    public static final int m_blend_additive = 3;
+
+    /** Pipeline kind of a graphics pipeline. */
+    public static final int m_pipeline_kind_graphics = 1;
+    /** Pipeline kind of a compute pipeline. */
+    public static final int m_pipeline_kind_compute = 2;
+
+    /** Dynamic state bit of the viewport. */
+    public static final int m_dynamic_state_viewport = 1;
+    /** Dynamic state bit of the scissor rectangle. */
+    public static final int m_dynamic_state_scissor = 2;
+
+    /** Vertex interface that reads vertices through stored addresses. */
+    public static final int m_vertex_interface_vertex_pulling = 1;
+
+    /** View kind of a buffer view. */
+    public static final int m_view_kind_buffer = 1;
+    /** View kind of a one-dimensional image view. */
+    public static final int m_view_kind_image_one_dimensional = 2;
+    /** View kind of a two-dimensional image view. */
+    public static final int m_view_kind_image_two_dimensional = 3;
+    /** View kind of a three-dimensional image view. */
+    public static final int m_view_kind_image_three_dimensional = 4;
+    /** View kind of a two-dimensional array view. */
+    public static final int m_view_kind_image_two_dimensional_array = 5;
+    /** View kind of a cube view. */
+    public static final int m_view_kind_cube = 6;
+    /** View kind of a cube array view. */
+    public static final int m_view_kind_cube_array = 7;
+
+    /** Flag bit of an optional layout binding. */
+    public static final int m_layout_binding_flag_optional = 1;
 
     private RenderingProtocolCode() {
     }
@@ -318,6 +417,109 @@ public final class RenderingProtocolCode {
             case HOST_WRITE -> m_upload_kind_host_write;
             case BUFFER_COPY -> m_upload_kind_buffer_copy;
             case BUFFER_IMAGE_COPY -> m_upload_kind_buffer_image_copy;
+        };
+    }
+
+
+    /**
+     * @param DescriptorKind descriptorKind Descriptor kind to encode
+     * @return int Explicit protocol value of that kind
+     */
+    public static int descriptorKindCode(DescriptorKind descriptorKind) {
+        return switch (Objects.requireNonNull(descriptorKind, "descriptorKind")) {
+            case SAMPLER -> m_descriptor_kind_sampler;
+            case COMBINED_IMAGE_SAMPLER -> m_descriptor_kind_combined_image_sampler;
+            case SAMPLED_IMAGE -> m_descriptor_kind_sampled_image;
+            case STORAGE_IMAGE -> m_descriptor_kind_storage_image;
+            case UNIFORM_BUFFER -> m_descriptor_kind_uniform_buffer;
+            case STORAGE_BUFFER -> m_descriptor_kind_storage_buffer;
+        };
+    }
+
+    /**
+     * @param BindingFrequency bindingFrequency Frequency domain to encode
+     * @return int Explicit protocol value of that domain
+     */
+    public static int bindingFrequencyCode(BindingFrequency bindingFrequency) {
+        return switch (Objects.requireNonNull(bindingFrequency, "bindingFrequency")) {
+            case DEVICE -> m_frequency_device;
+            case FRAME -> m_frequency_frame;
+            case PASS -> m_frequency_pass;
+            case MATERIAL -> m_frequency_material;
+            case OBJECT -> m_frequency_object;
+        };
+    }
+
+    /**
+     * @param ShaderStage shaderStage Stage to encode as one bit
+     * @return int Single stage bit of that stage
+     */
+    public static int shaderStageBit(ShaderStage shaderStage) {
+        return switch (Objects.requireNonNull(shaderStage, "shaderStage")) {
+            case VERTEX -> m_stage_vertex;
+            case FRAGMENT -> m_stage_fragment;
+            case COMPUTE -> m_stage_compute;
+        };
+    }
+
+    /**
+     * @param Set<ShaderStage> shaderStages Stages to encode
+     * @return int Union of their stage bits
+     */
+    public static int shaderStageMask(Set<ShaderStage> shaderStages) {
+        int combinedMask = 0;
+        for (ShaderStage shaderStage : Objects.requireNonNull(shaderStages, "shaderStages")) {
+            combinedMask |= shaderStageBit(shaderStage);
+        }
+        return combinedMask;
+    }
+
+    /**
+     * @param SamplerFilter samplerFilter Filter or mipmap mode to encode
+     * @return int Explicit protocol value of that filter
+     */
+    public static int samplerFilterCode(SamplerFilter samplerFilter) {
+        return switch (Objects.requireNonNull(samplerFilter, "samplerFilter")) {
+            case NEAREST -> m_sampler_filter_nearest;
+            case LINEAR -> m_sampler_filter_linear;
+        };
+    }
+
+    /**
+     * @param SamplerAddressMode addressMode Address mode to encode
+     * @return int Explicit protocol value of that address mode
+     */
+    public static int samplerAddressModeCode(SamplerAddressMode addressMode) {
+        return switch (Objects.requireNonNull(addressMode, "addressMode")) {
+            case REPEAT -> m_sampler_address_repeat;
+            case MIRRORED_REPEAT -> m_sampler_address_mirrored_repeat;
+            case CLAMP_TO_EDGE -> m_sampler_address_clamp_to_edge;
+            case CLAMP_TO_BORDER -> m_sampler_address_clamp_to_border;
+        };
+    }
+
+    /**
+     * @param SamplerBorderColor borderColor Border colour to encode
+     * @return int Explicit protocol value of that border colour
+     */
+    public static int samplerBorderColorCode(SamplerBorderColor borderColor) {
+        return switch (Objects.requireNonNull(borderColor, "borderColor")) {
+            case TRANSPARENT_BLACK -> m_sampler_border_transparent_black;
+            case OPAQUE_BLACK -> m_sampler_border_opaque_black;
+            case OPAQUE_WHITE -> m_sampler_border_opaque_white;
+        };
+    }
+
+    /**
+     * @param PipelineBlendPreset blendPreset Blend preset to encode
+     * @return int Explicit protocol value of that preset
+     */
+    public static int blendPresetCode(PipelineBlendPreset blendPreset) {
+        return switch (Objects.requireNonNull(blendPreset, "blendPreset")) {
+            case DISABLED -> m_blend_disabled;
+            case STRAIGHT_ALPHA -> m_blend_straight_alpha;
+            case PREMULTIPLIED_ALPHA -> m_blend_premultiplied_alpha;
+            case ADDITIVE -> m_blend_additive;
         };
     }
 

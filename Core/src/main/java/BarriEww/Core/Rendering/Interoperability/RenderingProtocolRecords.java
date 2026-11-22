@@ -6,6 +6,7 @@ import BarriEww.Core.Rendering.Foundation.RenderingFailure;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import BarriEww.Core.Rendering.Foundation.ResourceHandle;
 import BarriEww.Core.Rendering.Foundation.ResourceRange;
+import BarriEww.Core.Rendering.Foundation.ResourceKind;
 import BarriEww.Core.Rendering.Foundation.ResourceRangeKind;
 import BarriEww.Core.Rendering.Graph.AttachmentConfiguration;
 import BarriEww.Core.Rendering.Graph.GraphOutputDeclaration;
@@ -14,6 +15,12 @@ import BarriEww.Core.Rendering.Graph.PlannedResourceUse;
 import BarriEww.Core.Rendering.Graph.RenderArea;
 import BarriEww.Core.Rendering.Graph.ResourceLifetime;
 import BarriEww.Core.Rendering.Graph.SynchronizationRequirement;
+import BarriEww.Core.Rendering.Bindings.BindingLayoutDescription;
+import BarriEww.Core.Rendering.Bindings.BindingSlotDescription;
+import BarriEww.Core.Rendering.Bindings.PipelineDescription;
+import BarriEww.Core.Rendering.Bindings.SamplerDescription;
+import BarriEww.Core.Rendering.Bindings.ShaderStage;
+import BarriEww.Core.Rendering.Materials.ShaderStageProgram;
 import BarriEww.Core.Rendering.Resources.BufferResourceDescription;
 import BarriEww.Core.Rendering.Resources.ImageResourceDescription;
 import BarriEww.Core.Rendering.Resources.ResourceRequestEntry;
@@ -21,6 +28,7 @@ import BarriEww.Core.Rendering.Resources.ResourceUpload;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -738,6 +746,434 @@ public final class RenderingProtocolRecords {
         target.set(m_long_layout, byteOffset
                         + RenderingProtocolRecordLayout.m_resource_upload_identifier_offset,
                 upload.getUploadIdentifier());
+    }
+
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long selectionIdentifier Material selection identity; positive
+     * @param ResourceHandle parameterHandle Parameter buffer leaf
+     * @param ResourceRange parameterRange Parameter bytes the material owns
+     * @param long shaderVersion Shader content version; positive
+     * @param long interfaceVersion Material interface version; positive
+     * @param IndexWindow textureWindow Slice of material textures owned by this request
+     * @param int bindingLayoutIndex Index of its layout in the BINDING_LAYOUTS section
+     * @param int pipelineIndex Index of its pipeline in the PIPELINES section
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeMaterialRequest(MemorySegment target, long byteOffset,
+                                            long selectionIdentifier,
+                                            ResourceHandle parameterHandle,
+                                            ResourceRange parameterRange, long shaderVersion,
+                                            long interfaceVersion, IndexWindow textureWindow,
+                                            int bindingLayoutIndex, int pipelineIndex)
+            throws RenderingOperationException {
+        Objects.requireNonNull(textureWindow, "textureWindow");
+        if (selectionIdentifier <= 0L || shaderVersion <= 0L || interfaceVersion <= 0L
+                || bindingLayoutIndex < 0 || pipelineIndex < 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeMaterialRequest",
+                    "selection and versions must be positive and indices non-negative");
+        }
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_material_request_stride, "writeMaterialRequest");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_selection_offset,
+                selectionIdentifier);
+        writeResourceHandle(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_parameter_handle_offset,
+                parameterHandle);
+        writeResourceRange(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_parameter_range_offset,
+                parameterRange);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_shader_version_offset,
+                shaderVersion);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_interface_version_offset,
+                interfaceVersion);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_first_texture_offset,
+                textureWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_texture_count_offset,
+                textureWindow.getItemCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_binding_layout_index_offset,
+                bindingLayoutIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_request_pipeline_index_offset,
+                pipelineIndex);
+        writeZeroLongs(target, byteOffset
+                + RenderingProtocolRecordLayout.m_material_request_reserved_offset, 2);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long channelIdentifier Texture channel identity; positive
+     * @param ResourceHandle textureHandle Image leaf bound to that channel
+     * @param ResourceRange textureRange Subresource range of that image
+     * @param int samplerIndex Index of its sampler in the SAMPLERS section
+     * @param int layoutBindingNumber Binding number inside the material set
+     * @param int viewKind Explicit view kind of the image
+     * @param int elementIndex Element inside the binding's descriptor array
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeMaterialTexture(MemorySegment target, long byteOffset,
+                                            long channelIdentifier,
+                                            ResourceHandle textureHandle,
+                                            ResourceRange textureRange, int samplerIndex,
+                                            int layoutBindingNumber, int viewKind,
+                                            int elementIndex)
+            throws RenderingOperationException {
+        if (channelIdentifier <= 0L || samplerIndex < 0 || layoutBindingNumber < 0
+                || elementIndex < 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeMaterialTexture",
+                    "channel must be positive and indices non-negative");
+        }
+        if (viewKind < RenderingProtocolCode.m_view_kind_buffer
+                || viewKind > RenderingProtocolCode.m_view_kind_cube_array) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeMaterialTexture",
+                    "unknown view kind " + viewKind);
+        }
+        boolean isBufferView = viewKind == RenderingProtocolCode.m_view_kind_buffer;
+        boolean isBufferHandle = textureHandle.getResourceKind() == ResourceKind.BUFFER;
+        if (isBufferView != isBufferHandle) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeMaterialTexture",
+                    "view kind differs from the texture handle kind");
+        }
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_material_texture_stride, "writeMaterialTexture");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_texture_channel_offset,
+                channelIdentifier);
+        writeResourceHandle(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_texture_handle_offset,
+                textureHandle);
+        writeResourceRange(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_texture_range_offset,
+                textureRange);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_texture_sampler_index_offset,
+                samplerIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_texture_layout_binding_offset,
+                layoutBindingNumber);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_texture_view_kind_offset,
+                viewKind);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_material_texture_element_index_offset,
+                elementIndex);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param SamplerDescription description Immutable sampler description to encode
+     * @throws RenderingOperationException When the record leaves the slice or a level is not finite
+     */
+    public static void writeSampler(MemorySegment target, long byteOffset,
+                                    SamplerDescription description)
+            throws RenderingOperationException {
+        Objects.requireNonNull(description, "description");
+        float minimumLevel = description.getMinimumLevelOfDetail();
+        float maximumLevel = description.getMaximumLevelOfDetail();
+        float levelBias = description.getLevelOfDetailBias();
+        float maximumAnisotropy = description.getMaximumAnisotropy();
+        if (!Float.isFinite(minimumLevel) || !Float.isFinite(maximumLevel)
+                || !Float.isFinite(levelBias) || !Float.isFinite(maximumAnisotropy)
+                || minimumLevel > maximumLevel || maximumAnisotropy < 0.0f) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeSampler",
+                    "sampler levels must be finite, ordered and non-negative");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_sampler_stride,
+                "writeSampler");
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_min_filter_offset,
+                RenderingProtocolCode.samplerFilterCode(
+                        description.getMinificationFilter()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_mag_filter_offset,
+                RenderingProtocolCode.samplerFilterCode(
+                        description.getMagnificationFilter()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_mipmap_mode_offset,
+                RenderingProtocolCode.samplerFilterCode(description.getMipmapFilter()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_address_u_offset,
+                RenderingProtocolCode.samplerAddressModeCode(
+                        description.getHorizontalAddress()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_address_v_offset,
+                RenderingProtocolCode.samplerAddressModeCode(description.getVerticalAddress()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_address_w_offset,
+                RenderingProtocolCode.samplerAddressModeCode(description.getDepthAddress()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_compare_enabled_offset,
+                description.isComparisonEnabled() ? 1 : 0);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_compare_operation_offset,
+                description.getComparisonOperation().rawCompareOperationValue());
+        target.set(m_float_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_minimum_level_offset,
+                minimumLevel);
+        target.set(m_float_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_maximum_level_offset,
+                maximumLevel);
+        target.set(m_float_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_level_bias_offset, levelBias);
+        target.set(m_float_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_maximum_anisotropy_offset,
+                maximumAnisotropy);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_anisotropy_enabled_offset,
+                description.isAnisotropyEnabled() ? 1 : 0);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_sampler_border_color_offset,
+                RenderingProtocolCode.samplerBorderColorCode(description.getBorderColor()));
+        target.set(m_long_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_sampler_reserved_offset, 0L);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long layoutIdentifier Layout identity; positive
+     * @param BindingLayoutDescription description Layout description to encode
+     * @param IndexWindow bindingWindow Slice of its slots in the LAYOUT_BINDINGS section
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeBindingLayout(MemorySegment target, long byteOffset,
+                                          long layoutIdentifier,
+                                          BindingLayoutDescription description,
+                                          IndexWindow bindingWindow)
+            throws RenderingOperationException {
+        Objects.requireNonNull(description, "description");
+        Objects.requireNonNull(bindingWindow, "bindingWindow");
+        if (layoutIdentifier <= 0L || description.getInterfaceVersion() <= 0L
+                || description.getPushConstantByteSize() < 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeBindingLayout",
+                    "layout identity and interface version must be positive");
+        }
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_binding_layout_stride, "writeBindingLayout");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_binding_layout_identifier_offset,
+                layoutIdentifier);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_binding_layout_interface_version_offset,
+                description.getInterfaceVersion());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_binding_layout_first_binding_offset,
+                bindingWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_binding_layout_binding_count_offset,
+                bindingWindow.getItemCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_binding_layout_push_constant_size_offset,
+                description.getPushConstantByteSize());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_binding_layout_push_constant_stage_mask_offset,
+                RenderingProtocolCode.shaderStageMask(description.getPushConstantStages()));
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param BindingSlotDescription slot Slot description to encode
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeLayoutBinding(MemorySegment target, long byteOffset,
+                                         BindingSlotDescription slot)
+            throws RenderingOperationException {
+        Objects.requireNonNull(slot, "slot");
+        if (slot.getSetIndex() < 0 || slot.getBindingIndex() < 0 || slot.getElementCount() <= 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeLayoutBinding",
+                    "set and binding must be non-negative and the element count positive");
+        }
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_layout_binding_stride, "writeLayoutBinding");
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_layout_binding_set_offset,
+                slot.getSetIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_layout_binding_binding_offset,
+                slot.getBindingIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_layout_binding_descriptor_kind_offset,
+                RenderingProtocolCode.descriptorKindCode(slot.getDescriptorKind()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_layout_binding_descriptor_count_offset,
+                slot.getElementCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_layout_binding_stage_mask_offset,
+                RenderingProtocolCode.shaderStageMask(slot.getVisibleStages()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_layout_binding_frequency_offset,
+                RenderingProtocolCode.bindingFrequencyCode(slot.getFrequency()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_layout_binding_flags_offset,
+                slot.isOptional() ? RenderingProtocolCode.m_layout_binding_flag_optional : 0);
+        target.set(m_integer_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_layout_binding_reserved_offset, 0);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long pipelineIdentifier Pipeline identity; positive
+     * @param int layoutIndex Index of its layout in the BINDING_LAYOUTS section
+     * @param PipelineDescription description Frozen pipeline description to encode
+     * @param int vertexShaderBlobIndex Blob index of the vertex program, or -1 when unused
+     * @param int fragmentShaderBlobIndex Blob index of the fragment program, or -1 when unused
+     * @param int computeShaderBlobIndex Blob index of the compute program, or -1 when unused
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writePipeline(MemorySegment target, long byteOffset,
+                                     long pipelineIdentifier, int layoutIndex,
+                                     PipelineDescription description,
+                                     int vertexShaderBlobIndex, int fragmentShaderBlobIndex,
+                                     int computeShaderBlobIndex)
+            throws RenderingOperationException {
+        Objects.requireNonNull(description, "description");
+        if (pipelineIdentifier <= 0L || layoutIndex < 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writePipeline",
+                    "pipeline identity must be positive and the layout index non-negative");
+        }
+        boolean hasVertexProgram = false;
+        for (ShaderStageProgram stageProgram : description.getStagePrograms()) {
+            if (stageProgram.getStage() == ShaderStage.VERTEX) {
+                hasVertexProgram = true;
+            }
+        }
+        // PipelineDescription always carries attachments, so only graphics pipelines are
+        // encodable today; compute pipelines need their own description type and blob set.
+        if (!hasVertexProgram || computeShaderBlobIndex >= 0 || vertexShaderBlobIndex < 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writePipeline",
+                    "graphics pipelines need a vertex program and no compute program");
+        }
+        List<BarriEww.Core.CommandStream.CommandStreamImageFormat> colorFormats =
+                description.getAttachments().getColorFormats();
+        if (colorFormats.size() > 8) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writePipeline",
+                    "a pipeline carries at most eight color formats");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_pipeline_stride,
+                "writePipeline");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_identifier_offset,
+                pipelineIdentifier);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_shader_version_offset,
+                description.getShaderContentVersion());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_layout_index_offset,
+                layoutIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_kind_offset,
+                RenderingProtocolCode.m_pipeline_kind_graphics);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_vertex_blob_offset,
+                vertexShaderBlobIndex < 0 ? -1 : vertexShaderBlobIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_fragment_blob_offset,
+                fragmentShaderBlobIndex < 0 ? -1 : fragmentShaderBlobIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_compute_blob_offset,
+                computeShaderBlobIndex < 0 ? -1 : computeShaderBlobIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_topology_offset,
+                description.getPrimitiveTopology().rawTopologyValue());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_cull_mode_offset,
+                description.getRenderState().getCullMode().rawCullModeValue());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_front_face_offset,
+                description.getRenderState().getFrontFace().rawFrontFaceValue());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_depth_test_offset,
+                description.getRenderState().isDepthTestEnabled() ? 1 : 0);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_depth_write_offset,
+                description.getRenderState().isDepthWriteEnabled() ? 1 : 0);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_depth_compare_offset,
+                description.getRenderState().getDepthComparison()
+                        .rawCompareOperationValue());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_sample_count_offset,
+                description.getAttachments().getSampleCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_color_count_offset,
+                colorFormats.size());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_depth_format_offset,
+                description.getAttachments().getDepthFormat() == null ? 0
+                        : description.getAttachments().getDepthFormat().rawImageFormatValue());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_stencil_format_offset, 0);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_dynamic_state_mask_offset,
+                RenderingProtocolCode.m_dynamic_state_viewport
+                        | RenderingProtocolCode.m_dynamic_state_scissor);
+        int blendModeCode = RenderingProtocolCode.blendPresetCode(
+                description.getBlendPreset());
+        for (int slotIndex = 0; slotIndex < 8; slotIndex++) {
+            boolean isUsed = slotIndex < colorFormats.size();
+            target.set(m_integer_layout, byteOffset
+                            + RenderingProtocolRecordLayout.m_pipeline_color_formats_offset
+                            + 4L * slotIndex,
+                    isUsed ? colorFormats.get(slotIndex).rawImageFormatValue() : 0);
+            target.set(m_integer_layout, byteOffset
+                            + RenderingProtocolRecordLayout.m_pipeline_blend_modes_offset
+                            + 4L * slotIndex, isUsed ? blendModeCode : 0);
+        }
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_vertex_interface_offset,
+                RenderingProtocolCode.m_vertex_interface_vertex_pulling);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_pipeline_reserved_offset, 0);
+        writeZeroLongs(target, byteOffset
+                + RenderingProtocolRecordLayout.m_pipeline_reserved_offset + 4L, 1);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long blobRelativeOffset Word-aligned offset inside the DATA_BYTES section
+     * @param long byteCount Byte count of the SPIR-V module; positive and word-aligned
+     * @param long contentVersion Shader content version; positive
+     * @param ShaderStage shaderStage Stage this blob implements
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeShaderBlob(MemorySegment target, long byteOffset,
+                                       long blobRelativeOffset, long byteCount,
+                                       long contentVersion, ShaderStage shaderStage)
+            throws RenderingOperationException {
+        if (blobRelativeOffset < 0L || (blobRelativeOffset & 3L) != 0L
+                || byteCount <= 0L || (byteCount & 3L) != 0L || contentVersion <= 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeShaderBlob",
+                    "shader blob offsets and sizes must be word aligned and positive");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_shader_blob_stride,
+                "writeShaderBlob");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_shader_blob_blob_offset_offset,
+                blobRelativeOffset);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_shader_blob_byte_count_offset,
+                byteCount);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_shader_blob_content_version_offset,
+                contentVersion);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_shader_blob_stage_offset,
+                RenderingProtocolCode.shaderStageBit(shaderStage));
+        target.set(m_integer_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_shader_blob_reserved_offset, 0);
     }
 
     private static void writeClearValues(MemorySegment target, long byteOffset,

@@ -30,6 +30,13 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_section_resource_ranges = 23u;
     static constexpr std::uint32_t m_section_completion_tokens = 24u;
     static constexpr std::uint32_t m_section_resource_uploads = 25u;
+    static constexpr std::uint32_t m_section_material_requests = 26u;
+    static constexpr std::uint32_t m_section_material_textures = 27u;
+    static constexpr std::uint32_t m_section_samplers = 28u;
+    static constexpr std::uint32_t m_section_binding_layouts = 29u;
+    static constexpr std::uint32_t m_section_layout_bindings = 30u;
+    static constexpr std::uint32_t m_section_pipelines = 31u;
+    static constexpr std::uint32_t m_section_shader_blobs = 32u;
     static constexpr std::uint32_t m_section_data_bytes = 33u;
 
     static constexpr std::uint32_t m_planned_pass_stride = 64u;
@@ -46,6 +53,13 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_resource_range_stride = 40u;
     static constexpr std::uint32_t m_completion_token_stride = 24u;
     static constexpr std::uint32_t m_resource_upload_stride = 128u;
+    static constexpr std::uint32_t m_material_request_stride = 128u;
+    static constexpr std::uint32_t m_material_texture_stride = 96u;
+    static constexpr std::uint32_t m_sampler_stride = 64u;
+    static constexpr std::uint32_t m_binding_layout_stride = 32u;
+    static constexpr std::uint32_t m_layout_binding_stride = 32u;
+    static constexpr std::uint32_t m_pipeline_stride = 160u;
+    static constexpr std::uint32_t m_shader_blob_stride = 32u;
 
     static constexpr std::uint32_t m_resource_handle_byte_size = 32u;
     static constexpr std::uint32_t m_resource_range_byte_size = 40u;
@@ -183,6 +197,87 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_resource_upload_image_pitch_offset = 104u;
     static constexpr std::uint32_t m_resource_upload_declared_pass_offset = 112u;
     static constexpr std::uint32_t m_resource_upload_identifier_offset = 120u;
+
+
+    static constexpr std::uint32_t m_material_request_selection_offset = 0u;
+    static constexpr std::uint32_t m_material_request_parameter_handle_offset = 8u;
+    static constexpr std::uint32_t m_material_request_parameter_range_offset = 40u;
+    static constexpr std::uint32_t m_material_request_shader_version_offset = 80u;
+    static constexpr std::uint32_t m_material_request_interface_version_offset = 88u;
+    static constexpr std::uint32_t m_material_request_first_texture_offset = 96u;
+    static constexpr std::uint32_t m_material_request_texture_count_offset = 100u;
+    static constexpr std::uint32_t m_material_request_binding_layout_index_offset = 104u;
+    static constexpr std::uint32_t m_material_request_pipeline_index_offset = 108u;
+    static constexpr std::uint32_t m_material_request_reserved_offset = 112u;
+
+    static constexpr std::uint32_t m_material_texture_channel_offset = 0u;
+    static constexpr std::uint32_t m_material_texture_handle_offset = 8u;
+    static constexpr std::uint32_t m_material_texture_range_offset = 40u;
+    static constexpr std::uint32_t m_material_texture_sampler_index_offset = 80u;
+    static constexpr std::uint32_t m_material_texture_layout_binding_offset = 84u;
+    static constexpr std::uint32_t m_material_texture_view_kind_offset = 88u;
+    static constexpr std::uint32_t m_material_texture_element_index_offset = 92u;
+
+    static constexpr std::uint32_t m_sampler_min_filter_offset = 0u;
+    static constexpr std::uint32_t m_sampler_mag_filter_offset = 4u;
+    static constexpr std::uint32_t m_sampler_mipmap_mode_offset = 8u;
+    static constexpr std::uint32_t m_sampler_address_u_offset = 12u;
+    static constexpr std::uint32_t m_sampler_address_v_offset = 16u;
+    static constexpr std::uint32_t m_sampler_address_w_offset = 20u;
+    static constexpr std::uint32_t m_sampler_compare_enabled_offset = 24u;
+    static constexpr std::uint32_t m_sampler_compare_operation_offset = 28u;
+    static constexpr std::uint32_t m_sampler_minimum_level_offset = 32u;
+    static constexpr std::uint32_t m_sampler_maximum_level_offset = 36u;
+    static constexpr std::uint32_t m_sampler_level_bias_offset = 40u;
+    static constexpr std::uint32_t m_sampler_maximum_anisotropy_offset = 44u;
+    static constexpr std::uint32_t m_sampler_anisotropy_enabled_offset = 48u;
+    static constexpr std::uint32_t m_sampler_border_color_offset = 52u;
+    static constexpr std::uint32_t m_sampler_reserved_offset = 56u;
+
+    static constexpr std::uint32_t m_binding_layout_identifier_offset = 0u;
+    static constexpr std::uint32_t m_binding_layout_interface_version_offset = 8u;
+    static constexpr std::uint32_t m_binding_layout_first_binding_offset = 16u;
+    static constexpr std::uint32_t m_binding_layout_binding_count_offset = 20u;
+    static constexpr std::uint32_t m_binding_layout_push_constant_size_offset = 24u;
+    static constexpr std::uint32_t m_binding_layout_push_constant_stage_mask_offset = 28u;
+
+    static constexpr std::uint32_t m_layout_binding_set_offset = 0u;
+    static constexpr std::uint32_t m_layout_binding_binding_offset = 4u;
+    static constexpr std::uint32_t m_layout_binding_descriptor_kind_offset = 8u;
+    static constexpr std::uint32_t m_layout_binding_descriptor_count_offset = 12u;
+    static constexpr std::uint32_t m_layout_binding_stage_mask_offset = 16u;
+    static constexpr std::uint32_t m_layout_binding_frequency_offset = 20u;
+    static constexpr std::uint32_t m_layout_binding_flags_offset = 24u;
+    static constexpr std::uint32_t m_layout_binding_reserved_offset = 28u;
+
+    static constexpr std::uint32_t m_pipeline_identifier_offset = 0u;
+    static constexpr std::uint32_t m_pipeline_shader_version_offset = 8u;
+    static constexpr std::uint32_t m_pipeline_layout_index_offset = 16u;
+    static constexpr std::uint32_t m_pipeline_kind_offset = 20u;
+    static constexpr std::uint32_t m_pipeline_vertex_blob_offset = 24u;
+    static constexpr std::uint32_t m_pipeline_fragment_blob_offset = 28u;
+    static constexpr std::uint32_t m_pipeline_compute_blob_offset = 32u;
+    static constexpr std::uint32_t m_pipeline_topology_offset = 36u;
+    static constexpr std::uint32_t m_pipeline_cull_mode_offset = 40u;
+    static constexpr std::uint32_t m_pipeline_front_face_offset = 44u;
+    static constexpr std::uint32_t m_pipeline_depth_test_offset = 48u;
+    static constexpr std::uint32_t m_pipeline_depth_write_offset = 52u;
+    static constexpr std::uint32_t m_pipeline_depth_compare_offset = 56u;
+    static constexpr std::uint32_t m_pipeline_sample_count_offset = 60u;
+    static constexpr std::uint32_t m_pipeline_color_count_offset = 64u;
+    static constexpr std::uint32_t m_pipeline_depth_format_offset = 68u;
+    static constexpr std::uint32_t m_pipeline_stencil_format_offset = 72u;
+    static constexpr std::uint32_t m_pipeline_dynamic_state_mask_offset = 76u;
+    static constexpr std::uint32_t m_pipeline_color_formats_offset = 80u;
+    static constexpr std::uint32_t m_pipeline_blend_modes_offset = 112u;
+    static constexpr std::uint32_t m_pipeline_vertex_interface_offset = 144u;
+    static constexpr std::uint32_t m_pipeline_reserved_offset = 148u;
+
+    static constexpr std::uint32_t m_shader_blob_blob_offset_offset = 0u;
+    static constexpr std::uint32_t m_shader_blob_byte_count_offset = 8u;
+    static constexpr std::uint32_t m_shader_blob_content_version_offset = 16u;
+    static constexpr std::uint32_t m_shader_blob_stage_offset = 24u;
+    static constexpr std::uint32_t m_shader_blob_reserved_offset = 28u;
 
     static constexpr std::uint32_t m_output_name_maximum_byte_count = 256u;
 };

@@ -296,6 +296,174 @@ public final class RenderingProtocolRecordLayout {
     /** Offset of the upload identity inside a resource upload row. */
     public static final int m_resource_upload_identifier_offset = 120;
 
+    /** Stride of the MATERIAL_REQUESTS section. */
+    public static final int m_material_request_stride = 128;
+    /** Stride of the MATERIAL_TEXTURES section. */
+    public static final int m_material_texture_stride = 96;
+    /** Stride of the SAMPLERS section. */
+    public static final int m_sampler_stride = 64;
+    /** Stride of the BINDING_LAYOUTS section. */
+    public static final int m_binding_layout_stride = 32;
+    /** Stride of the LAYOUT_BINDINGS section. */
+    public static final int m_layout_binding_stride = 32;
+    /** Stride of the PIPELINES section. */
+    public static final int m_pipeline_stride = 160;
+    /** Stride of the SHADER_BLOBS section. */
+    public static final int m_shader_blob_stride = 32;
+
+    /** Offset of the selection identity inside a material request row. */
+    public static final int m_material_request_selection_offset = 0;
+    /** Offset of the parameter handle inside a material request row. */
+    public static final int m_material_request_parameter_handle_offset = 8;
+    /** Offset of the parameter range inside a material request row. */
+    public static final int m_material_request_parameter_range_offset = 40;
+    /** Offset of the shader version inside a material request row. */
+    public static final int m_material_request_shader_version_offset = 80;
+    /** Offset of the interface version inside a material request row. */
+    public static final int m_material_request_interface_version_offset = 88;
+    /** Offset of the first texture index inside a material request row. */
+    public static final int m_material_request_first_texture_offset = 96;
+    /** Offset of the texture count inside a material request row. */
+    public static final int m_material_request_texture_count_offset = 100;
+    /** Offset of the binding layout index inside a material request row. */
+    public static final int m_material_request_binding_layout_index_offset = 104;
+    /** Offset of the pipeline index inside a material request row. */
+    public static final int m_material_request_pipeline_index_offset = 108;
+    /** Offset of the reserved words inside a material request row. */
+    public static final int m_material_request_reserved_offset = 112;
+
+    /** Offset of the channel identity inside a material texture row. */
+    public static final int m_material_texture_channel_offset = 0;
+    /** Offset of the texture handle inside a material texture row. */
+    public static final int m_material_texture_handle_offset = 8;
+    /** Offset of the texture range inside a material texture row. */
+    public static final int m_material_texture_range_offset = 40;
+    /** Offset of the sampler index inside a material texture row. */
+    public static final int m_material_texture_sampler_index_offset = 80;
+    /** Offset of the layout binding number inside a material texture row. */
+    public static final int m_material_texture_layout_binding_offset = 84;
+    /** Offset of the view kind inside a material texture row. */
+    public static final int m_material_texture_view_kind_offset = 88;
+    /** Offset of the element index inside a material texture row. */
+    public static final int m_material_texture_element_index_offset = 92;
+
+    /** Offset of the minification filter inside a sampler row. */
+    public static final int m_sampler_min_filter_offset = 0;
+    /** Offset of the magnification filter inside a sampler row. */
+    public static final int m_sampler_mag_filter_offset = 4;
+    /** Offset of the mipmap mode inside a sampler row. */
+    public static final int m_sampler_mipmap_mode_offset = 8;
+    /** Offset of the horizontal address mode inside a sampler row. */
+    public static final int m_sampler_address_u_offset = 12;
+    /** Offset of the vertical address mode inside a sampler row. */
+    public static final int m_sampler_address_v_offset = 16;
+    /** Offset of the depth address mode inside a sampler row. */
+    public static final int m_sampler_address_w_offset = 20;
+    /** Offset of the comparison switch inside a sampler row. */
+    public static final int m_sampler_compare_enabled_offset = 24;
+    /** Offset of the comparison operation inside a sampler row. */
+    public static final int m_sampler_compare_operation_offset = 28;
+    /** Offset of the minimum level of detail inside a sampler row. */
+    public static final int m_sampler_minimum_level_offset = 32;
+    /** Offset of the maximum level of detail inside a sampler row. */
+    public static final int m_sampler_maximum_level_offset = 36;
+    /** Offset of the level of detail bias inside a sampler row. */
+    public static final int m_sampler_level_bias_offset = 40;
+    /** Offset of the maximum anisotropy inside a sampler row. */
+    public static final int m_sampler_maximum_anisotropy_offset = 44;
+    /** Offset of the anisotropy switch inside a sampler row. */
+    public static final int m_sampler_anisotropy_enabled_offset = 48;
+    /** Offset of the border colour inside a sampler row. */
+    public static final int m_sampler_border_color_offset = 52;
+    /** Offset of the reserved words inside a sampler row. */
+    public static final int m_sampler_reserved_offset = 56;
+
+    /** Offset of the layout identity inside a binding layout row. */
+    public static final int m_binding_layout_identifier_offset = 0;
+    /** Offset of the interface version inside a binding layout row. */
+    public static final int m_binding_layout_interface_version_offset = 8;
+    /** Offset of the first binding index inside a binding layout row. */
+    public static final int m_binding_layout_first_binding_offset = 16;
+    /** Offset of the binding count inside a binding layout row. */
+    public static final int m_binding_layout_binding_count_offset = 20;
+    /** Offset of the push constant byte count inside a binding layout row. */
+    public static final int m_binding_layout_push_constant_size_offset = 24;
+    /** Offset of the push constant stage mask inside a binding layout row. */
+    public static final int m_binding_layout_push_constant_stage_mask_offset = 28;
+
+    /** Offset of the set number inside a layout binding row. */
+    public static final int m_layout_binding_set_offset = 0;
+    /** Offset of the binding number inside a layout binding row. */
+    public static final int m_layout_binding_binding_offset = 4;
+    /** Offset of the descriptor kind inside a layout binding row. */
+    public static final int m_layout_binding_descriptor_kind_offset = 8;
+    /** Offset of the descriptor count inside a layout binding row. */
+    public static final int m_layout_binding_descriptor_count_offset = 12;
+    /** Offset of the stage mask inside a layout binding row. */
+    public static final int m_layout_binding_stage_mask_offset = 16;
+    /** Offset of the frequency domain inside a layout binding row. */
+    public static final int m_layout_binding_frequency_offset = 20;
+    /** Offset of the flag word inside a layout binding row. */
+    public static final int m_layout_binding_flags_offset = 24;
+    /** Offset of the reserved words inside a layout binding row. */
+    public static final int m_layout_binding_reserved_offset = 28;
+
+    /** Offset of the pipeline identity inside a pipeline row. */
+    public static final int m_pipeline_identifier_offset = 0;
+    /** Offset of the shader version inside a pipeline row. */
+    public static final int m_pipeline_shader_version_offset = 8;
+    /** Offset of the layout index inside a pipeline row. */
+    public static final int m_pipeline_layout_index_offset = 16;
+    /** Offset of the pipeline kind inside a pipeline row. */
+    public static final int m_pipeline_kind_offset = 20;
+    /** Offset of the vertex shader blob index inside a pipeline row. */
+    public static final int m_pipeline_vertex_blob_offset = 24;
+    /** Offset of the fragment shader blob index inside a pipeline row. */
+    public static final int m_pipeline_fragment_blob_offset = 28;
+    /** Offset of the compute shader blob index inside a pipeline row. */
+    public static final int m_pipeline_compute_blob_offset = 32;
+    /** Offset of the primitive topology inside a pipeline row. */
+    public static final int m_pipeline_topology_offset = 36;
+    /** Offset of the cull mode inside a pipeline row. */
+    public static final int m_pipeline_cull_mode_offset = 40;
+    /** Offset of the front face inside a pipeline row. */
+    public static final int m_pipeline_front_face_offset = 44;
+    /** Offset of the depth test switch inside a pipeline row. */
+    public static final int m_pipeline_depth_test_offset = 48;
+    /** Offset of the depth write switch inside a pipeline row. */
+    public static final int m_pipeline_depth_write_offset = 52;
+    /** Offset of the depth comparison inside a pipeline row. */
+    public static final int m_pipeline_depth_compare_offset = 56;
+    /** Offset of the sample count inside a pipeline row. */
+    public static final int m_pipeline_sample_count_offset = 60;
+    /** Offset of the color attachment count inside a pipeline row. */
+    public static final int m_pipeline_color_count_offset = 64;
+    /** Offset of the depth format inside a pipeline row. */
+    public static final int m_pipeline_depth_format_offset = 68;
+    /** Offset of the stencil format inside a pipeline row. */
+    public static final int m_pipeline_stencil_format_offset = 72;
+    /** Offset of the dynamic state mask inside a pipeline row. */
+    public static final int m_pipeline_dynamic_state_mask_offset = 76;
+    /** Offset of the color format array inside a pipeline row. */
+    public static final int m_pipeline_color_formats_offset = 80;
+    /** Offset of the blend mode array inside a pipeline row. */
+    public static final int m_pipeline_blend_modes_offset = 112;
+    /** Offset of the vertex interface inside a pipeline row. */
+    public static final int m_pipeline_vertex_interface_offset = 144;
+    /** Offset of the reserved words inside a pipeline row. */
+    public static final int m_pipeline_reserved_offset = 148;
+
+    /** Offset of the blob offset inside a shader blob row. */
+    public static final int m_shader_blob_blob_offset_offset = 0;
+    /** Offset of the byte count inside a shader blob row. */
+    public static final int m_shader_blob_byte_count_offset = 8;
+    /** Offset of the content version inside a shader blob row. */
+    public static final int m_shader_blob_content_version_offset = 16;
+    /** Offset of the stage inside a shader blob row. */
+    public static final int m_shader_blob_stage_offset = 24;
+    /** Offset of the reserved words inside a shader blob row. */
+    public static final int m_shader_blob_reserved_offset = 28;
+
     private RenderingProtocolRecordLayout() {
     }
 }

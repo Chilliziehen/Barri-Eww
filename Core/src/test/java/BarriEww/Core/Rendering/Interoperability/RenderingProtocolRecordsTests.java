@@ -32,7 +32,27 @@ import BarriEww.Core.Rendering.Resources.ResourceOwnership;
 import BarriEww.Core.Rendering.Resources.ResourceRequestEntry;
 import BarriEww.Core.Rendering.Resources.ResourceUpload;
 import BarriEww.Core.Rendering.Resources.ResourceUploadKind;
+import BarriEww.Core.CommandStream.CommandStreamCompareOperation;
+import BarriEww.Core.CommandStream.CommandStreamCullMode;
+import BarriEww.Core.CommandStream.CommandStreamFrontFace;
+import BarriEww.Core.CommandStream.CommandStreamPrimitiveTopology;
+import BarriEww.Core.Rendering.Bindings.BindingFrequency;
+import BarriEww.Core.Rendering.Bindings.BindingLayoutDescription;
+import BarriEww.Core.Rendering.Bindings.BindingSlotDescription;
+import BarriEww.Core.Rendering.Bindings.DescriptorKind;
+import BarriEww.Core.Rendering.Bindings.PipelineAttachmentDescription;
+import BarriEww.Core.Rendering.Bindings.PipelineBlendPreset;
+import BarriEww.Core.Rendering.Bindings.PipelineDescription;
+import BarriEww.Core.Rendering.Bindings.SamplerAddressMode;
+import BarriEww.Core.Rendering.Bindings.SamplerBorderColor;
+import BarriEww.Core.Rendering.Bindings.SamplerDescription;
+import BarriEww.Core.Rendering.Bindings.SamplerFilter;
+import BarriEww.Core.Rendering.Bindings.ShaderStage;
+import BarriEww.Core.Rendering.Materials.MaterialClassification;
+import BarriEww.Core.Rendering.Materials.MaterialRenderState;
+import BarriEww.Core.Rendering.Materials.ShaderStageProgram;
 import BarriEww.Core.Rendering.Resources.ResourceUsage;
+
 import BarriEww.Core.CommandStream.CommandStreamBufferMemoryKind;
 import BarriEww.Core.CommandStream.CommandStreamImageFormat;
 import java.lang.foreign.Arena;
@@ -395,6 +415,177 @@ class RenderingProtocolRecordsTests {
             assertThrows(RenderingOperationException.class,
                     () -> RenderingProtocolRecords.writeResourceUpload(target, 208L, upload, 8L,
                             15L));
+        }
+    }
+
+    @Test
+    void materialBindingAndPipelineRecordsEncodeTheirNeutralCodes() throws Exception {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(1024L, 8L);
+            ResourceHandle parameterBuffer = new ResourceHandle(6L, 1, 4L, ResourceKind.BUFFER);
+            RenderingProtocolRecords.writeMaterialRequest(target, 0L, 21L, parameterBuffer,
+                    ResourceRange.createBufferRange(0L, 256L), 3L, 4L,
+                    new RenderingProtocolRecords.IndexWindow(0, 1), 1, 2);
+            assertEquals(21L, target.get(m_long_layout, 0L));
+            assertEquals(6L, target.get(m_long_layout, 8L));
+            assertEquals(RenderingProtocolCode.m_range_kind_buffer_bytes,
+                    target.get(m_integer_layout, 40L));
+            assertEquals(256L, target.get(m_long_layout, 72L));
+            assertEquals(3L, target.get(m_long_layout, 80L));
+            assertEquals(4L, target.get(m_long_layout, 88L));
+            assertEquals(0, target.get(m_integer_layout, 96L));
+            assertEquals(1, target.get(m_integer_layout, 100L));
+            assertEquals(1, target.get(m_integer_layout, 104L));
+            assertEquals(2, target.get(m_integer_layout, 108L));
+            assertEquals(0L, target.get(m_long_layout, 120L));
+
+            RenderingProtocolRecords.writeMaterialTexture(target, 128L, 5L, m_image_handle,
+                    ResourceRange.createImageRange(1, 0, 1, 0, 1), 0, 7, 3, 0);
+            assertEquals(5L, target.get(m_long_layout, 128L));
+            assertEquals(5L, target.get(m_long_layout, 136L));
+            assertEquals(RenderingProtocolCode.m_range_kind_image_subresources,
+                    target.get(m_integer_layout, 168L));
+            assertEquals(0, target.get(m_integer_layout, 208L));
+            assertEquals(7, target.get(m_integer_layout, 212L));
+            assertEquals(RenderingProtocolCode.m_view_kind_image_two_dimensional,
+                    target.get(m_integer_layout, 216L));
+            assertEquals(0, target.get(m_integer_layout, 220L));
+
+            SamplerDescription sampler = new SamplerDescription(SamplerFilter.LINEAR,
+                    SamplerFilter.LINEAR, SamplerFilter.NEAREST, SamplerAddressMode.REPEAT,
+                    SamplerAddressMode.MIRRORED_REPEAT, SamplerAddressMode.CLAMP_TO_EDGE,
+                    0.0f, 4.0f, 0.5f, 8.0f, true, true,
+                    CommandStreamCompareOperation.LESS_OR_EQUAL, SamplerBorderColor.OPAQUE_WHITE);
+            RenderingProtocolRecords.writeSampler(target, 224L, sampler);
+            assertEquals(RenderingProtocolCode.m_sampler_filter_linear,
+                    target.get(m_integer_layout, 224L));
+            assertEquals(RenderingProtocolCode.m_sampler_filter_nearest,
+                    target.get(m_integer_layout, 232L));
+            assertEquals(RenderingProtocolCode.m_sampler_address_repeat,
+                    target.get(m_integer_layout, 236L));
+            assertEquals(RenderingProtocolCode.m_sampler_address_mirrored_repeat,
+                    target.get(m_integer_layout, 240L));
+            assertEquals(RenderingProtocolCode.m_sampler_address_clamp_to_edge,
+                    target.get(m_integer_layout, 244L));
+            assertEquals(1, target.get(m_integer_layout, 248L));
+            assertEquals(CommandStreamCompareOperation.LESS_OR_EQUAL.rawCompareOperationValue(),
+                    target.get(m_integer_layout, 252L));
+            assertEquals(0.0f, target.get(m_float_layout, 256L));
+            assertEquals(4.0f, target.get(m_float_layout, 260L));
+            assertEquals(0.5f, target.get(m_float_layout, 264L));
+            assertEquals(8.0f, target.get(m_float_layout, 268L));
+            assertEquals(1, target.get(m_integer_layout, 272L));
+            assertEquals(RenderingProtocolCode.m_sampler_border_opaque_white,
+                    target.get(m_integer_layout, 276L));
+            assertEquals(0L, target.get(m_long_layout, 280L));
+
+            BindingSlotDescription slot = new BindingSlotDescription("albedo", 0, 7, 1,
+                    DescriptorKind.COMBINED_IMAGE_SAMPLER, Set.of(ShaderStage.FRAGMENT),
+                    BindingFrequency.MATERIAL, true);
+            BindingLayoutDescription layout = new BindingLayoutDescription(2L, List.of(slot), 64,
+                    Set.of(ShaderStage.VERTEX, ShaderStage.FRAGMENT));
+            RenderingProtocolRecords.writeBindingLayout(target, 288L, 9L, layout,
+                    new RenderingProtocolRecords.IndexWindow(0, 1));
+            assertEquals(9L, target.get(m_long_layout, 288L));
+            assertEquals(2L, target.get(m_long_layout, 296L));
+            assertEquals(0, target.get(m_integer_layout, 304L));
+            assertEquals(1, target.get(m_integer_layout, 308L));
+            assertEquals(64, target.get(m_integer_layout, 312L));
+            assertEquals(RenderingProtocolCode.m_stage_vertex
+                            | RenderingProtocolCode.m_stage_fragment,
+                    target.get(m_integer_layout, 316L));
+
+            RenderingProtocolRecords.writeLayoutBinding(target, 320L, slot);
+            assertEquals(0, target.get(m_integer_layout, 320L));
+            assertEquals(7, target.get(m_integer_layout, 324L));
+            assertEquals(RenderingProtocolCode.m_descriptor_kind_combined_image_sampler,
+                    target.get(m_integer_layout, 328L));
+            assertEquals(1, target.get(m_integer_layout, 332L));
+            assertEquals(RenderingProtocolCode.m_stage_fragment,
+                    target.get(m_integer_layout, 336L));
+            assertEquals(RenderingProtocolCode.m_frequency_material,
+                    target.get(m_integer_layout, 340L));
+            assertEquals(RenderingProtocolCode.m_layout_binding_flag_optional,
+                    target.get(m_integer_layout, 344L));
+            assertEquals(0, target.get(m_integer_layout, 348L));
+
+            ShaderStageProgram vertexProgram = new ShaderStageProgram(ShaderStage.VERTEX, "main",
+                    new byte[16]);
+            ShaderStageProgram fragmentProgram = new ShaderStageProgram(ShaderStage.FRAGMENT,
+                    "main", new byte[16]);
+            PipelineAttachmentDescription attachments = new PipelineAttachmentDescription(
+                    List.of(CommandStreamImageFormat.R8G8B8A8_UNORM,
+                            CommandStreamImageFormat.R32_FLOAT),
+                    CommandStreamImageFormat.D32_FLOAT, 1);
+            MaterialRenderState renderState = new MaterialRenderState(
+                    MaterialClassification.OPAQUE, true, true,
+                    CommandStreamCompareOperation.LESS_OR_EQUAL, CommandStreamCullMode.BACK,
+                    CommandStreamFrontFace.COUNTER_CLOCKWISE);
+            PipelineDescription pipeline = new PipelineDescription(
+                    List.of(vertexProgram, fragmentProgram), 3L, layout, 5L, attachments,
+                    renderState, PipelineBlendPreset.STRAIGHT_ALPHA,
+                    CommandStreamPrimitiveTopology.TRIANGLE_LIST);
+            RenderingProtocolRecords.writePipeline(target, 352L, 31L, 1, pipeline, 0, 1, -1);
+            assertEquals(31L, target.get(m_long_layout, 352L));
+            assertEquals(3L, target.get(m_long_layout, 360L));
+            assertEquals(1, target.get(m_integer_layout, 368L));
+            assertEquals(RenderingProtocolCode.m_pipeline_kind_graphics,
+                    target.get(m_integer_layout, 372L));
+            assertEquals(0, target.get(m_integer_layout, 376L));
+            assertEquals(1, target.get(m_integer_layout, 380L));
+            assertEquals(-1, target.get(m_integer_layout, 384L));
+            assertEquals(CommandStreamPrimitiveTopology.TRIANGLE_LIST.rawTopologyValue(),
+                    target.get(m_integer_layout, 388L));
+            assertEquals(CommandStreamCullMode.BACK.rawCullModeValue(),
+                    target.get(m_integer_layout, 392L));
+            assertEquals(CommandStreamFrontFace.COUNTER_CLOCKWISE.rawFrontFaceValue(),
+                    target.get(m_integer_layout, 396L));
+            assertEquals(1, target.get(m_integer_layout, 400L));
+            assertEquals(1, target.get(m_integer_layout, 404L));
+            assertEquals(CommandStreamCompareOperation.LESS_OR_EQUAL.rawCompareOperationValue(),
+                    target.get(m_integer_layout, 408L));
+            assertEquals(1, target.get(m_integer_layout, 412L));
+            assertEquals(2, target.get(m_integer_layout, 416L));
+            assertEquals(CommandStreamImageFormat.D32_FLOAT.rawImageFormatValue(),
+                    target.get(m_integer_layout, 420L));
+            assertEquals(0, target.get(m_integer_layout, 424L));
+            assertEquals(RenderingProtocolCode.m_dynamic_state_viewport
+                            | RenderingProtocolCode.m_dynamic_state_scissor,
+                    target.get(m_integer_layout, 428L));
+            assertEquals(CommandStreamImageFormat.R8G8B8A8_UNORM.rawImageFormatValue(),
+                    target.get(m_integer_layout, 432L));
+            assertEquals(CommandStreamImageFormat.R32_FLOAT.rawImageFormatValue(),
+                    target.get(m_integer_layout, 436L));
+            assertEquals(0, target.get(m_integer_layout, 440L));
+            assertEquals(RenderingProtocolCode.m_blend_straight_alpha,
+                    target.get(m_integer_layout, 464L));
+            assertEquals(RenderingProtocolCode.m_blend_straight_alpha,
+                    target.get(m_integer_layout, 468L));
+            assertEquals(0, target.get(m_integer_layout, 472L));
+            assertEquals(RenderingProtocolCode.m_vertex_interface_vertex_pulling,
+                    target.get(m_integer_layout, 496L));
+            assertEquals(0, target.get(m_integer_layout, 500L));
+            assertEquals(0L, target.get(m_long_layout, 504L));
+
+            RenderingProtocolRecords.writeShaderBlob(target, 512L, 64L, 128L, 2L,
+                    ShaderStage.COMPUTE);
+            assertEquals(64L, target.get(m_long_layout, 512L));
+            assertEquals(128L, target.get(m_long_layout, 520L));
+            assertEquals(2L, target.get(m_long_layout, 528L));
+            assertEquals(RenderingProtocolCode.m_stage_compute,
+                    target.get(m_integer_layout, 536L));
+            assertEquals(0, target.get(m_integer_layout, 540L));
+
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writeShaderBlob(target, 512L, 64L, 127L, 2L,
+                            ShaderStage.COMPUTE));
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writePipeline(target, 352L, 31L, 1,
+                            pipeline, -1, 1, -1));
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writeMaterialTexture(target, 128L, 5L,
+                            m_image_handle, ResourceRange.createImageRange(1, 0, 1, 0, 1), 0, 7,
+                            9, 0));
         }
     }
 

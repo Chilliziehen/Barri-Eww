@@ -27,6 +27,25 @@ import BarriEww.Core.Rendering.Resources.ResourceUpload;
 import BarriEww.Core.Rendering.Resources.ResourceUploadKind;
 import BarriEww.Core.Rendering.Resources.ResourceUsage;
 import BarriEww.Core.CommandStream.CommandStreamBufferMemoryKind;
+import BarriEww.Core.CommandStream.CommandStreamCompareOperation;
+import BarriEww.Core.CommandStream.CommandStreamCullMode;
+import BarriEww.Core.CommandStream.CommandStreamFrontFace;
+import BarriEww.Core.CommandStream.CommandStreamPrimitiveTopology;
+import BarriEww.Core.Rendering.Bindings.BindingFrequency;
+import BarriEww.Core.Rendering.Bindings.BindingLayoutDescription;
+import BarriEww.Core.Rendering.Bindings.BindingSlotDescription;
+import BarriEww.Core.Rendering.Bindings.DescriptorKind;
+import BarriEww.Core.Rendering.Bindings.PipelineAttachmentDescription;
+import BarriEww.Core.Rendering.Bindings.PipelineBlendPreset;
+import BarriEww.Core.Rendering.Bindings.PipelineDescription;
+import BarriEww.Core.Rendering.Bindings.SamplerAddressMode;
+import BarriEww.Core.Rendering.Bindings.SamplerBorderColor;
+import BarriEww.Core.Rendering.Bindings.SamplerDescription;
+import BarriEww.Core.Rendering.Bindings.SamplerFilter;
+import BarriEww.Core.Rendering.Bindings.ShaderStage;
+import BarriEww.Core.Rendering.Materials.MaterialClassification;
+import BarriEww.Core.Rendering.Materials.MaterialRenderState;
+import BarriEww.Core.Rendering.Materials.ShaderStageProgram;
 import BarriEww.Core.CommandStream.CommandStreamImageFormat;
 import java.io.IOException;
 import java.lang.foreign.Arena;
@@ -45,10 +64,15 @@ import java.util.Set;
 public final class RenderingProtocolGoldenGenerator {
     /** Byte capacity reserved for the realization fixture; unused tail bytes are not written. */
     private static final long m_target_byte_capacity = 4096L;
-    private static final int m_maximum_section_count = 16;
+    private static final int m_maximum_section_count = 24;
     private static final int m_upload_byte_count = 16;
     private static final long m_upload_blob_offset = 8L;
     private static final byte m_upload_fill_byte = 0x5A;
+    private static final long m_vertex_shader_blob_offset = 24L;
+    private static final long m_fragment_shader_blob_offset = 56L;
+    private static final long m_shader_blob_byte_count = 32L;
+    private static final byte m_vertex_shader_fill_byte = (byte) 0xC0;
+    private static final byte m_fragment_shader_fill_byte = (byte) 0xD0;
 
     private RenderingProtocolGoldenGenerator() {
     }
@@ -112,6 +136,28 @@ public final class RenderingProtocolGoldenGenerator {
         ResourceUpload upload = new ResourceUpload(1L, uploadBuffer,
                 ResourceRange.createBufferRange(0L, 16L), ResourceUploadKind.HOST_WRITE,
                 new byte[m_upload_byte_count], 0L, 0L, 7L);
+        BindingSlotDescription bindingSlot = new BindingSlotDescription("albedo", 0, 7, 1,
+                DescriptorKind.COMBINED_IMAGE_SAMPLER, Set.of(ShaderStage.FRAGMENT),
+                BindingFrequency.MATERIAL, true);
+        BindingLayoutDescription bindingLayout = new BindingLayoutDescription(2L,
+                List.of(bindingSlot), 64, Set.of(ShaderStage.VERTEX, ShaderStage.FRAGMENT));
+        SamplerDescription sampler = new SamplerDescription(SamplerFilter.LINEAR,
+                SamplerFilter.LINEAR, SamplerFilter.NEAREST, SamplerAddressMode.REPEAT,
+                SamplerAddressMode.REPEAT, SamplerAddressMode.REPEAT, 0.0f, 4.0f, 0.0f, 1.0f,
+                false, false, CommandStreamCompareOperation.NEVER,
+                SamplerBorderColor.TRANSPARENT_BLACK);
+        MaterialRenderState renderState = new MaterialRenderState(MaterialClassification.OPAQUE,
+                true, true, CommandStreamCompareOperation.LESS_OR_EQUAL, CommandStreamCullMode.BACK,
+                CommandStreamFrontFace.COUNTER_CLOCKWISE);
+        PipelineDescription pipeline = new PipelineDescription(List.of(
+                new ShaderStageProgram(ShaderStage.VERTEX, "main", new byte[16]),
+                new ShaderStageProgram(ShaderStage.FRAGMENT, "main", new byte[16])),
+                3L, bindingLayout, 5L,
+                new PipelineAttachmentDescription(
+                        List.of(CommandStreamImageFormat.R8G8B8A8_UNORM),
+                        CommandStreamImageFormat.D32_FLOAT, 1),
+                renderState, PipelineBlendPreset.STRAIGHT_ALPHA,
+                CommandStreamPrimitiveTopology.TRIANGLE_LIST);
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment target = arena.allocate(m_target_byte_capacity, 8L);
             RenderingRequestWriter writer =
@@ -199,13 +245,69 @@ public final class RenderingProtocolGoldenGenerator {
             RenderingProtocolRecords.writeResourceUpload(uploads, 0L, upload,
                     m_upload_blob_offset, m_upload_byte_count);
 
+            MemorySegment materials = writer.beginSection(
+                    RenderingProtocolSection.m_material_requests,
+                    RenderingProtocolRecordLayout.m_material_request_stride, 1L);
+            RenderingProtocolRecords.writeMaterialRequest(materials, 0L, 21L, uploadBuffer,
+                    ResourceRange.createBufferRange(0L, 256L), 3L, 4L,
+                    new RenderingProtocolRecords.IndexWindow(0, 1), 0, 0);
+
+            MemorySegment materialsTextures = writer.beginSection(
+                    RenderingProtocolSection.m_material_textures,
+                    RenderingProtocolRecordLayout.m_material_texture_stride, 1L);
+            RenderingProtocolRecords.writeMaterialTexture(materialsTextures, 0L, 5L, colorImage,
+                    colorRange, 0, 7, RenderingProtocolCode.m_view_kind_image_two_dimensional,
+                    0);
+
+            MemorySegment samplers = writer.beginSection(
+                    RenderingProtocolSection.m_samplers,
+                    RenderingProtocolRecordLayout.m_sampler_stride, 1L);
+            RenderingProtocolRecords.writeSampler(samplers, 0L, sampler);
+
+            MemorySegment bindingLayouts = writer.beginSection(
+                    RenderingProtocolSection.m_binding_layouts,
+                    RenderingProtocolRecordLayout.m_binding_layout_stride, 1L);
+            RenderingProtocolRecords.writeBindingLayout(bindingLayouts, 0L, 9L, bindingLayout,
+                    new RenderingProtocolRecords.IndexWindow(0, 1));
+
+            MemorySegment layoutBindings = writer.beginSection(
+                    RenderingProtocolSection.m_layout_bindings,
+                    RenderingProtocolRecordLayout.m_layout_binding_stride, 1L);
+            RenderingProtocolRecords.writeLayoutBinding(layoutBindings, 0L, bindingSlot);
+
+            MemorySegment pipelines = writer.beginSection(
+                    RenderingProtocolSection.m_pipelines,
+                    RenderingProtocolRecordLayout.m_pipeline_stride, 1L);
+            RenderingProtocolRecords.writePipeline(pipelines, 0L, 31L, 0, pipeline, 0, 1, -1);
+
+            MemorySegment shaderBlobs = writer.beginSection(
+                    RenderingProtocolSection.m_shader_blobs,
+                    RenderingProtocolRecordLayout.m_shader_blob_stride, 2L);
+            RenderingProtocolRecords.writeShaderBlob(shaderBlobs, 0L,
+                    m_vertex_shader_blob_offset, m_shader_blob_byte_count, 2L,
+                    ShaderStage.VERTEX);
+            RenderingProtocolRecords.writeShaderBlob(shaderBlobs,
+                    RenderingProtocolRecordLayout.m_shader_blob_stride,
+                    m_fragment_shader_blob_offset, m_shader_blob_byte_count, 2L,
+                    ShaderStage.FRAGMENT);
+
             MemorySegment dataBytes = writer.beginSection(
                     RenderingProtocolSection.m_data_bytes, 1,
-                    m_upload_blob_offset + m_upload_byte_count);
+                    m_fragment_shader_blob_offset + m_shader_blob_byte_count);
             RenderingProtocolRecords.writeGraphOutputName(dataBytes, 0L, output);
             for (long byteOffset = m_upload_blob_offset;
                  byteOffset < m_upload_blob_offset + m_upload_byte_count; byteOffset++) {
                 dataBytes.set(ValueLayout.JAVA_BYTE, byteOffset, m_upload_fill_byte);
+            }
+            for (long byteOffset = m_vertex_shader_blob_offset;
+                 byteOffset < m_vertex_shader_blob_offset + m_shader_blob_byte_count;
+                 byteOffset++) {
+                dataBytes.set(ValueLayout.JAVA_BYTE, byteOffset, m_vertex_shader_fill_byte);
+            }
+            for (long byteOffset = m_fragment_shader_blob_offset;
+                 byteOffset < m_fragment_shader_blob_offset + m_shader_blob_byte_count;
+                 byteOffset++) {
+                dataBytes.set(ValueLayout.JAVA_BYTE, byteOffset, m_fragment_shader_fill_byte);
             }
 
             MemorySegment envelope = writer.finish();

@@ -65,11 +65,13 @@ TEST_CASE("Committed realization fixture decodes with every plan section present
     REQUIRE(request.getFrameTableToken() == 0u);
 
     const std::vector<RenderingSectionEntry>& sections = request.getSections();
-    REQUIRE(sections.size() == 13u);
-    const std::array<std::uint32_t, 13> expectedTypes{10u, 11u, 13u, 14u, 16u, 17u, 20u, 21u,
-                                                     22u, 23u, 24u, 25u, 33u};
-    const std::array<std::uint32_t, 13> expectedStrides{64u, 128u, 96u, 64u, 128u, 48u, 96u, 64u,
-                                                       32u, 40u, 24u, 128u, 1u};
+    REQUIRE(sections.size() == 20u);
+    const std::array<std::uint32_t, 20> expectedTypes{
+        10u, 11u, 13u, 14u, 16u, 17u, 20u, 21u, 22u, 23u,
+        24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u};
+    const std::array<std::uint32_t, 20> expectedStrides{
+        64u, 128u, 96u, 64u, 128u, 48u, 96u, 64u, 32u, 40u,
+        24u, 128u, 128u, 96u, 64u, 32u, 32u, 160u, 32u, 1u};
     for (std::size_t sectionIndex = 0u; sectionIndex < expectedTypes.size(); ++sectionIndex) {
         REQUIRE(sections[sectionIndex].m_type == expectedTypes[sectionIndex]);
         REQUIRE(sections[sectionIndex].m_stride == expectedStrides[sectionIndex]);
@@ -98,7 +100,7 @@ TEST_CASE("Committed realization fixture decodes with every plan section present
     REQUIRE(plan.m_graph_outputs.front().m_output_kind
             == Graph::GraphOutputKind::READBACK);
     REQUIRE(plan.m_graph_outputs.front().m_required_final_usage == 8192u);
-    REQUIRE(plan.m_data_bytes.size() == 24u);
+    REQUIRE(plan.m_data_bytes.size() == 88u);
     REQUIRE(plan.m_resource_lifetimes.size() == 1u);
     REQUIRE(plan.m_resource_lifetimes.front().m_last_execution_order_index == 3);
 
@@ -121,7 +123,28 @@ TEST_CASE("Committed realization fixture decodes with every plan section present
     REQUIRE(resources.m_uploads[0].m_upload_kind
             == Resources::ResourceUploadKind::HOST_WRITE);
     REQUIRE(resources.m_uploads[0].m_blob_relative_offset == 8u);
-    REQUIRE(resources.m_data_bytes.size() == 24u);
+    REQUIRE(resources.m_data_bytes.size() == 88u);
+
+    const auto decodedMaterials = RenderingRequestDecoder::decodeMaterialSections(request);
+    REQUIRE(decodedMaterials.has_value());
+    const RenderingMaterialSections& materials = decodedMaterials.value();
+    REQUIRE(materials.m_material_requests.size() == 1u);
+    REQUIRE(materials.m_material_requests[0].m_selection_identifier == 21u);
+    REQUIRE(materials.m_material_textures.size() == 1u);
+    REQUIRE(materials.m_material_textures[0].m_layout_binding_number == 7u);
+    REQUIRE(materials.m_samplers.size() == 1u);
+    REQUIRE(materials.m_samplers[0].m_maximum_level == 4.0f);
+    REQUIRE(materials.m_binding_layouts.size() == 1u);
+    REQUIRE(materials.m_binding_layouts[0].m_layout_identifier == 9u);
+    REQUIRE(materials.m_layout_bindings.size() == 1u);
+    REQUIRE(materials.m_layout_bindings[0].m_frequency
+            == Bindings::BindingFrequency::MATERIAL);
+    REQUIRE(materials.m_pipelines.size() == 1u);
+    REQUIRE(materials.m_pipelines[0].m_pipeline_identifier == 31u);
+    REQUIRE(materials.m_shader_blobs.size() == 2u);
+    REQUIRE(materials.m_shader_blobs[0].m_stage_mask == Bindings::m_stage_vertex);
+    REQUIRE(materials.m_shader_blobs[1].m_stage_mask == Bindings::m_stage_fragment);
+    REQUIRE(materials.m_data_bytes.size() == 88u);
 }
 
 TEST_CASE("Committed realization fixture pins raw record offsets") {

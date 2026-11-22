@@ -1223,4 +1223,465 @@ std::expected<RenderingResourceSections, std::string_view> RenderingRequestDecod
     return resourceSections;
 }
 
+
+std::expected<RenderingMaterialSections, std::string_view> RenderingRequestDecoder::
+    decodeMaterialSections(const RenderingRequestView& request) noexcept {
+    RenderingMaterialSections materialSections;
+    const auto materialPayload = findPayload(
+        request, RenderingProtocol::m_section_material_requests,
+        RenderingProtocol::m_material_request_stride);
+    if (!materialPayload.has_value()) {
+        return std::unexpected(materialPayload.error());
+    }
+    const auto texturePayload = findPayload(
+        request, RenderingProtocol::m_section_material_textures,
+        RenderingProtocol::m_material_texture_stride);
+    if (!texturePayload.has_value()) {
+        return std::unexpected(texturePayload.error());
+    }
+    const auto samplerPayload = findPayload(
+        request, RenderingProtocol::m_section_samplers, RenderingProtocol::m_sampler_stride);
+    if (!samplerPayload.has_value()) {
+        return std::unexpected(samplerPayload.error());
+    }
+    const auto bindingLayoutPayload = findPayload(
+        request, RenderingProtocol::m_section_binding_layouts,
+        RenderingProtocol::m_binding_layout_stride);
+    if (!bindingLayoutPayload.has_value()) {
+        return std::unexpected(bindingLayoutPayload.error());
+    }
+    const auto layoutBindingPayload = findPayload(
+        request, RenderingProtocol::m_section_layout_bindings,
+        RenderingProtocol::m_layout_binding_stride);
+    if (!layoutBindingPayload.has_value()) {
+        return std::unexpected(layoutBindingPayload.error());
+    }
+    const auto pipelinePayload = findPayload(
+        request, RenderingProtocol::m_section_pipelines, RenderingProtocol::m_pipeline_stride);
+    if (!pipelinePayload.has_value()) {
+        return std::unexpected(pipelinePayload.error());
+    }
+    const auto shaderBlobPayload = findPayload(
+        request, RenderingProtocol::m_section_shader_blobs,
+        RenderingProtocol::m_shader_blob_stride);
+    if (!shaderBlobPayload.has_value()) {
+        return std::unexpected(shaderBlobPayload.error());
+    }
+    const auto dataBytesPayload = findPayload(
+        request, RenderingProtocol::m_section_data_bytes, 1u);
+    if (!dataBytesPayload.has_value()) {
+        return std::unexpected(dataBytesPayload.error());
+    }
+    materialSections.m_data_bytes = dataBytesPayload.value();
+
+    const std::span<const std::byte> materials = materialPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < materials.size();
+         rowBase += RenderingProtocol::m_material_request_stride) {
+        if (!isZeroRange(materials,
+                rowBase + RenderingProtocol::m_material_request_reserved_offset, 16u)) {
+            return std::unexpected("material request reserved words must be zero");
+        }
+        MaterialRequest material;
+        material.m_selection_identifier = readUint64At(materials, rowBase,
+            RenderingProtocol::m_material_request_selection_offset);
+        material.m_shader_version = readUint64At(materials, rowBase,
+            RenderingProtocol::m_material_request_shader_version_offset);
+        material.m_interface_version = readUint64At(materials, rowBase,
+            RenderingProtocol::m_material_request_interface_version_offset);
+        material.m_binding_layout_index = readUint32At(materials, rowBase,
+            RenderingProtocol::m_material_request_binding_layout_index_offset);
+        material.m_pipeline_index = readUint32At(materials, rowBase,
+            RenderingProtocol::m_material_request_pipeline_index_offset);
+        const auto parameterHandle = decodeResourceHandle(
+            materials, rowBase + RenderingProtocol::m_material_request_parameter_handle_offset);
+        if (!parameterHandle.has_value()) {
+            return std::unexpected(parameterHandle.error());
+        }
+        material.m_parameter_handle = parameterHandle.value();
+        const auto parameterRange = decodeResourceRange(
+            materials, rowBase + RenderingProtocol::m_material_request_parameter_range_offset);
+        if (!parameterRange.has_value()) {
+            return std::unexpected(parameterRange.error());
+        }
+        material.m_parameter_range = parameterRange.value();
+        const std::optional<PlanWindow> textureWindow = readPlanWindow(materials, rowBase,
+            RenderingProtocol::m_material_request_first_texture_offset,
+            RenderingProtocol::m_material_request_texture_count_offset);
+        if (!textureWindow.has_value()) {
+            return std::unexpected("material texture window leaves the int domain");
+        }
+        material.m_texture_window = textureWindow.value();
+        if (material.m_selection_identifier > m_maximum_positive_long
+            || material.m_shader_version > m_maximum_positive_long
+            || material.m_interface_version > m_maximum_positive_long
+            || !isNonNegativeInt(material.m_binding_layout_index)
+            || !isNonNegativeInt(material.m_pipeline_index) || !material.isValid()) {
+            return std::unexpected("material request carries an invalid identity or parameter");
+        }
+        materialSections.m_material_requests.push_back(material);
+    }
+
+    const std::span<const std::byte> textures = texturePayload.value();
+    for (std::size_t rowBase = 0u; rowBase < textures.size();
+         rowBase += RenderingProtocol::m_material_texture_stride) {
+        MaterialTexture texture;
+        texture.m_channel_identifier = readUint64At(textures, rowBase,
+            RenderingProtocol::m_material_texture_channel_offset);
+        texture.m_sampler_index = readUint32At(textures, rowBase,
+            RenderingProtocol::m_material_texture_sampler_index_offset);
+        texture.m_layout_binding_number = readUint32At(textures, rowBase,
+            RenderingProtocol::m_material_texture_layout_binding_offset);
+        texture.m_view_kind = readUint32At(textures, rowBase,
+            RenderingProtocol::m_material_texture_view_kind_offset);
+        texture.m_element_index = readUint32At(textures, rowBase,
+            RenderingProtocol::m_material_texture_element_index_offset);
+        const auto textureHandle = decodeResourceHandle(
+            textures, rowBase + RenderingProtocol::m_material_texture_handle_offset);
+        if (!textureHandle.has_value()) {
+            return std::unexpected(textureHandle.error());
+        }
+        texture.m_texture_handle = textureHandle.value();
+        const auto textureRange = decodeResourceRange(
+            textures, rowBase + RenderingProtocol::m_material_texture_range_offset);
+        if (!textureRange.has_value()) {
+            return std::unexpected(textureRange.error());
+        }
+        texture.m_texture_range = textureRange.value();
+        if (texture.m_channel_identifier > m_maximum_positive_long
+            || !isNonNegativeInt(texture.m_sampler_index)
+            || !isNonNegativeInt(texture.m_layout_binding_number)
+            || !isNonNegativeInt(texture.m_element_index) || !texture.isValid()) {
+            return std::unexpected("material texture carries an invalid channel or view");
+        }
+        materialSections.m_material_textures.push_back(texture);
+    }
+
+    const std::span<const std::byte> samplers = samplerPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < samplers.size();
+         rowBase += RenderingProtocol::m_sampler_stride) {
+        if (!isZeroRange(samplers, rowBase + RenderingProtocol::m_sampler_reserved_offset, 8u)) {
+            return std::unexpected("sampler reserved words must be zero");
+        }
+        Sampler sampler;
+        const std::uint32_t minFilterCode = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_min_filter_offset);
+        const std::uint32_t magFilterCode = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_mag_filter_offset);
+        const std::uint32_t mipmapCode = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_mipmap_mode_offset);
+        const std::uint32_t addressUCode = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_address_u_offset);
+        const std::uint32_t addressVCode = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_address_v_offset);
+        const std::uint32_t addressWCode = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_address_w_offset);
+        const std::uint32_t compareOperationCode = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_compare_operation_offset);
+        const std::uint32_t borderColorCode = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_border_color_offset);
+        const auto minFilter = Bindings::samplerFilterFromProtocolCode(minFilterCode);
+        const auto magFilter = Bindings::samplerFilterFromProtocolCode(magFilterCode);
+        const auto mipmapMode = Bindings::samplerFilterFromProtocolCode(mipmapCode);
+        const auto addressU = Bindings::samplerAddressModeFromProtocolCode(addressUCode);
+        const auto addressV = Bindings::samplerAddressModeFromProtocolCode(addressVCode);
+        const auto addressW = Bindings::samplerAddressModeFromProtocolCode(addressWCode);
+        const auto borderColor =
+            Bindings::samplerBorderColorFromProtocolCode(borderColorCode);
+        if (!minFilter.has_value() || !magFilter.has_value() || !mipmapMode.has_value()
+            || !addressU.has_value() || !addressV.has_value() || !addressW.has_value()
+            || !borderColor.has_value()
+            || compareOperationCode < 1u || compareOperationCode > 8u) {
+            return std::unexpected("sampler uses an unknown code");
+        }
+        sampler.m_min_filter = minFilter.value();
+        sampler.m_mag_filter = magFilter.value();
+        sampler.m_mipmap_mode = mipmapMode.value();
+        sampler.m_address_u = addressU.value();
+        sampler.m_address_v = addressV.value();
+        sampler.m_address_w = addressW.value();
+        sampler.m_border_color = borderColor.value();
+        sampler.m_comparison_operation =
+            static_cast<CommandStreamCompareOperation>(compareOperationCode);
+        sampler.m_comparison_enabled = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_compare_enabled_offset) != 0u;
+        sampler.m_anisotropy_enabled = readUint32At(samplers, rowBase,
+            RenderingProtocol::m_sampler_anisotropy_enabled_offset) != 0u;
+        sampler.m_minimum_level = readFloatAt(samplers, rowBase,
+            RenderingProtocol::m_sampler_minimum_level_offset);
+        sampler.m_maximum_level = readFloatAt(samplers, rowBase,
+            RenderingProtocol::m_sampler_maximum_level_offset);
+        sampler.m_level_bias = readFloatAt(samplers, rowBase,
+            RenderingProtocol::m_sampler_level_bias_offset);
+        sampler.m_maximum_anisotropy = readFloatAt(samplers, rowBase,
+            RenderingProtocol::m_sampler_maximum_anisotropy_offset);
+        if (!sampler.isValid()) {
+            return std::unexpected("sampler levels are not finite or not ordered");
+        }
+        materialSections.m_samplers.push_back(sampler);
+    }
+
+    const std::span<const std::byte> bindingLayouts = bindingLayoutPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < bindingLayouts.size();
+         rowBase += RenderingProtocol::m_binding_layout_stride) {
+        BindingLayout layout;
+        layout.m_layout_identifier = readUint64At(bindingLayouts, rowBase,
+            RenderingProtocol::m_binding_layout_identifier_offset);
+        layout.m_interface_version = readUint64At(bindingLayouts, rowBase,
+            RenderingProtocol::m_binding_layout_interface_version_offset);
+        layout.m_push_constant_byte_count = readUint32At(bindingLayouts, rowBase,
+            RenderingProtocol::m_binding_layout_push_constant_size_offset);
+        layout.m_push_constant_stage_mask = readUint32At(bindingLayouts, rowBase,
+            RenderingProtocol::m_binding_layout_push_constant_stage_mask_offset);
+        const std::optional<PlanWindow> bindingWindow = readPlanWindow(bindingLayouts, rowBase,
+            RenderingProtocol::m_binding_layout_first_binding_offset,
+            RenderingProtocol::m_binding_layout_binding_count_offset);
+        if (!bindingWindow.has_value()) {
+            return std::unexpected("binding layout window leaves the int domain");
+        }
+        layout.m_binding_window = bindingWindow.value();
+        if (layout.m_layout_identifier > m_maximum_positive_long
+            || layout.m_interface_version > m_maximum_positive_long
+            || !layout.isValid()) {
+            return std::unexpected("binding layout carries an invalid identity or stage mask");
+        }
+        materialSections.m_binding_layouts.push_back(layout);
+    }
+
+    const std::span<const std::byte> layoutBindings = layoutBindingPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < layoutBindings.size();
+         rowBase += RenderingProtocol::m_layout_binding_stride) {
+        if (readUint32At(layoutBindings, rowBase,
+                RenderingProtocol::m_layout_binding_reserved_offset) != 0u) {
+            return std::unexpected("layout binding reserved words must be zero");
+        }
+        LayoutBinding binding;
+        binding.m_set_number = readUint32At(layoutBindings, rowBase,
+            RenderingProtocol::m_layout_binding_set_offset);
+        binding.m_binding_number = readUint32At(layoutBindings, rowBase,
+            RenderingProtocol::m_layout_binding_binding_offset);
+        binding.m_descriptor_count = readUint32At(layoutBindings, rowBase,
+            RenderingProtocol::m_layout_binding_descriptor_count_offset);
+        binding.m_stage_mask = readUint32At(layoutBindings, rowBase,
+            RenderingProtocol::m_layout_binding_stage_mask_offset);
+        const std::uint32_t descriptorKindCode = readUint32At(layoutBindings, rowBase,
+            RenderingProtocol::m_layout_binding_descriptor_kind_offset);
+        const std::uint32_t frequencyCode = readUint32At(layoutBindings, rowBase,
+            RenderingProtocol::m_layout_binding_frequency_offset);
+        const std::uint32_t flags = readUint32At(layoutBindings, rowBase,
+            RenderingProtocol::m_layout_binding_flags_offset);
+        const auto descriptorKind =
+            Bindings::descriptorKindFromProtocolCode(descriptorKindCode);
+        const auto frequency = Bindings::bindingFrequencyFromProtocolCode(frequencyCode);
+        if (!descriptorKind.has_value() || !frequency.has_value()
+            || (flags & ~Bindings::m_layout_binding_flag_optional) != 0u) {
+            return std::unexpected("layout binding uses an unknown code or flag");
+        }
+        binding.m_descriptor_kind = descriptorKind.value();
+        binding.m_frequency = frequency.value();
+        binding.m_is_optional = (flags & Bindings::m_layout_binding_flag_optional) != 0u;
+        if (!binding.isValid()) {
+            return std::unexpected("layout binding carries an empty array or stage mask");
+        }
+        materialSections.m_layout_bindings.push_back(binding);
+    }
+
+    const std::span<const std::byte> pipelines = pipelinePayload.value();
+    for (std::size_t rowBase = 0u; rowBase < pipelines.size();
+         rowBase += RenderingProtocol::m_pipeline_stride) {
+        if (!isZeroRange(pipelines,
+                rowBase + RenderingProtocol::m_pipeline_reserved_offset, 12u)) {
+            return std::unexpected("pipeline reserved words must be zero");
+        }
+        Pipeline pipeline;
+        pipeline.m_pipeline_identifier = readUint64At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_identifier_offset);
+        pipeline.m_shader_version = readUint64At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_shader_version_offset);
+        pipeline.m_layout_index = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_layout_index_offset);
+        pipeline.m_kind = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_kind_offset);
+        pipeline.m_vertex_shader_blob_index = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_vertex_blob_offset);
+        pipeline.m_fragment_shader_blob_index = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_fragment_blob_offset);
+        pipeline.m_compute_shader_blob_index = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_compute_blob_offset);
+        const std::uint32_t topologyCode = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_topology_offset);
+        const std::uint32_t cullModeCode = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_cull_mode_offset);
+        const std::uint32_t frontFaceCode = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_front_face_offset);
+        const std::uint32_t depthCompareCode = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_depth_compare_offset);
+        if (topologyCode < 1u || topologyCode > 5u || cullModeCode < 1u || cullModeCode > 4u
+            || frontFaceCode < 1u || frontFaceCode > 2u
+            || depthCompareCode < 1u || depthCompareCode > 8u) {
+            return std::unexpected("pipeline uses an unknown state code");
+        }
+        pipeline.m_topology = static_cast<CommandStreamPrimitiveTopology>(topologyCode);
+        pipeline.m_cull_mode = static_cast<CommandStreamCullMode>(cullModeCode);
+        pipeline.m_front_face = static_cast<CommandStreamFrontFace>(frontFaceCode);
+        pipeline.m_depth_compare =
+            static_cast<CommandStreamCompareOperation>(depthCompareCode);
+        pipeline.m_depth_test_enabled = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_depth_test_offset) != 0u;
+        pipeline.m_depth_write_enabled = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_depth_write_offset) != 0u;
+        pipeline.m_sample_count = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_sample_count_offset);
+        pipeline.m_color_attachment_count = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_color_count_offset);
+        pipeline.m_depth_format = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_depth_format_offset);
+        pipeline.m_stencil_format = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_stencil_format_offset);
+        pipeline.m_dynamic_state_mask = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_dynamic_state_mask_offset);
+        pipeline.m_vertex_interface = readUint32At(pipelines, rowBase,
+            RenderingProtocol::m_pipeline_vertex_interface_offset);
+        for (std::uint32_t slotIndex = 0u; slotIndex < 8u; ++slotIndex) {
+            pipeline.m_color_formats[slotIndex] = readUint32At(pipelines, rowBase,
+                RenderingProtocol::m_pipeline_color_formats_offset + 4u * slotIndex);
+            pipeline.m_blend_modes[slotIndex] = readUint32At(pipelines, rowBase,
+                RenderingProtocol::m_pipeline_blend_modes_offset + 4u * slotIndex);
+        }
+        if (pipeline.m_pipeline_identifier > m_maximum_positive_long
+            || pipeline.m_shader_version > m_maximum_positive_long
+            || !isNonNegativeInt(pipeline.m_layout_index) || !pipeline.isValid()) {
+            return std::unexpected("pipeline carries an invalid identity or attachment table");
+        }
+        materialSections.m_pipelines.push_back(pipeline);
+    }
+
+    const std::span<const std::byte> shaderBlobs = shaderBlobPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < shaderBlobs.size();
+         rowBase += RenderingProtocol::m_shader_blob_stride) {
+        if (readUint32At(shaderBlobs, rowBase,
+                RenderingProtocol::m_shader_blob_reserved_offset) != 0u) {
+            return std::unexpected("shader blob reserved words must be zero");
+        }
+        ShaderBlob shaderBlob;
+        shaderBlob.m_blob_relative_offset = readUint64At(shaderBlobs, rowBase,
+            RenderingProtocol::m_shader_blob_blob_offset_offset);
+        shaderBlob.m_byte_count = readUint64At(shaderBlobs, rowBase,
+            RenderingProtocol::m_shader_blob_byte_count_offset);
+        shaderBlob.m_content_version = readUint64At(shaderBlobs, rowBase,
+            RenderingProtocol::m_shader_blob_content_version_offset);
+        shaderBlob.m_stage_mask = readUint32At(shaderBlobs, rowBase,
+            RenderingProtocol::m_shader_blob_stage_offset);
+        if (shaderBlob.m_blob_relative_offset > m_maximum_positive_long
+            || shaderBlob.m_byte_count > m_maximum_positive_long
+            || shaderBlob.m_content_version > m_maximum_positive_long
+            || !shaderBlob.isValid()) {
+            return std::unexpected("shader blob carries an invalid offset, size or stage");
+        }
+        materialSections.m_shader_blobs.push_back(shaderBlob);
+    }
+
+    // Cross-table validation of material, layout, pipeline and blob indices.
+    for (std::size_t materialIndex = 0u;
+         materialIndex < materialSections.m_material_requests.size(); ++materialIndex) {
+        const MaterialRequest& material = materialSections.m_material_requests[materialIndex];
+        for (std::size_t earlierIndex = 0u; earlierIndex < materialIndex; ++earlierIndex) {
+            if (materialSections.m_material_requests[earlierIndex].m_selection_identifier
+                == material.m_selection_identifier) {
+                return std::unexpected("material selection identities must be unique");
+            }
+        }
+        if (!windowFits(material.m_texture_window,
+                materialSections.m_material_textures.size())) {
+            return std::unexpected("material texture window leaves its section");
+        }
+        if (material.m_binding_layout_index >= materialSections.m_binding_layouts.size()
+            || material.m_pipeline_index >= materialSections.m_pipelines.size()) {
+            return std::unexpected("material layout or pipeline index leaves its table");
+        }
+        const BindingLayout& layout =
+            materialSections.m_binding_layouts[material.m_binding_layout_index];
+        for (std::uint32_t textureOffset = 0u;
+             textureOffset < material.m_texture_window.m_item_count; ++textureOffset) {
+            const MaterialTexture& texture = materialSections.m_material_textures[
+                material.m_texture_window.m_first_index + textureOffset];
+            if (texture.m_sampler_index >= materialSections.m_samplers.size()) {
+                return std::unexpected("material texture sampler index leaves its table");
+            }
+            bool hasBinding = false;
+            for (std::uint32_t bindingOffset = 0u;
+                 bindingOffset < layout.m_binding_window.m_item_count; ++bindingOffset) {
+                if (materialSections.m_layout_bindings[layout.m_binding_window.m_first_index
+                        + bindingOffset].m_binding_number
+                    == texture.m_layout_binding_number) {
+                    hasBinding = true;
+                    break;
+                }
+            }
+            if (!hasBinding) {
+                return std::unexpected("material texture names a binding outside its layout");
+            }
+            for (std::uint32_t earlierOffset = 0u; earlierOffset < textureOffset;
+                 ++earlierOffset) {
+                const MaterialTexture& earlierTexture =
+                    materialSections.m_material_textures[
+                        material.m_texture_window.m_first_index + earlierOffset];
+                if (earlierTexture.m_layout_binding_number
+                            == texture.m_layout_binding_number
+                    && earlierTexture.m_element_index == texture.m_element_index) {
+                    return std::unexpected(
+                        "material textures must not repeat a binding element");
+                }
+            }
+        }
+    }
+
+    for (std::size_t layoutIndex = 0u;
+         layoutIndex < materialSections.m_binding_layouts.size(); ++layoutIndex) {
+        const BindingLayout& layout = materialSections.m_binding_layouts[layoutIndex];
+        if (!windowFits(layout.m_binding_window,
+                materialSections.m_layout_bindings.size())) {
+            return std::unexpected("binding layout window leaves its section");
+        }
+        for (std::size_t earlierIndex = 0u; earlierIndex < layoutIndex; ++earlierIndex) {
+            if (materialSections.m_binding_layouts[earlierIndex].m_layout_identifier
+                == layout.m_layout_identifier) {
+                return std::unexpected("binding layout identities must be unique");
+            }
+        }
+    }
+
+    for (std::size_t pipelineIndex = 0u;
+         pipelineIndex < materialSections.m_pipelines.size(); ++pipelineIndex) {
+        const Pipeline& pipeline = materialSections.m_pipelines[pipelineIndex];
+        if (pipeline.m_layout_index >= materialSections.m_binding_layouts.size()) {
+            return std::unexpected("pipeline layout index leaves its table");
+        }
+        for (std::size_t earlierIndex = 0u; earlierIndex < pipelineIndex; ++earlierIndex) {
+            if (materialSections.m_pipelines[earlierIndex].m_pipeline_identifier
+                == pipeline.m_pipeline_identifier) {
+                return std::unexpected("pipeline identities must be unique");
+            }
+        }
+        const std::array<std::uint32_t, 3> blobIndices{
+            pipeline.m_vertex_shader_blob_index, pipeline.m_fragment_shader_blob_index,
+            pipeline.m_compute_shader_blob_index};
+        for (std::uint32_t blobIndex : blobIndices) {
+            if (blobIndex != Pipeline::m_unused_shader_blob_index
+                && blobIndex >= materialSections.m_shader_blobs.size()) {
+                return std::unexpected("pipeline shader blob index leaves its table");
+            }
+        }
+    }
+
+    for (const ShaderBlob& shaderBlob : materialSections.m_shader_blobs) {
+        if (shaderBlob.m_blob_relative_offset > materialSections.m_data_bytes.size()
+            || shaderBlob.m_byte_count
+                > materialSections.m_data_bytes.size() - shaderBlob.m_blob_relative_offset) {
+            return std::unexpected("shader blob bytes leave the data section");
+        }
+    }
+
+    return materialSections;
+}
+
 } // namespace BarriEww::Rendering::Interoperability

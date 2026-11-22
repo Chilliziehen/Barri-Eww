@@ -5,6 +5,13 @@
 #include "BarriEww/Rendering/Interoperability/BufferDescription.hpp"
 #include "BarriEww/Rendering/Interoperability/GraphOutputDeclaration.hpp"
 #include "BarriEww/Rendering/Interoperability/ImageDescription.hpp"
+#include "BarriEww/Rendering/Interoperability/BindingLayout.hpp"
+#include "BarriEww/Rendering/Interoperability/LayoutBinding.hpp"
+#include "BarriEww/Rendering/Interoperability/MaterialRequest.hpp"
+#include "BarriEww/Rendering/Interoperability/MaterialTexture.hpp"
+#include "BarriEww/Rendering/Interoperability/Pipeline.hpp"
+#include "BarriEww/Rendering/Interoperability/Sampler.hpp"
+#include "BarriEww/Rendering/Interoperability/ShaderBlob.hpp"
 #include "BarriEww/Rendering/Interoperability/PassAttachmentDescription.hpp"
 #include "BarriEww/Rendering/Interoperability/PlannedPassDescription.hpp"
 #include "BarriEww/Rendering/Interoperability/PlannedResourceUse.hpp"
@@ -146,6 +153,22 @@ struct RenderingResourceSections {
 };
 
 /**
+ * @note ThreadSafety: Immutable value over borrowed request bytes; the caller keeps them alive.
+ * Validated material, binding and pipeline records of one realize request, with their cross-table
+ * indices and shader blob bounds already checked.
+ */
+struct RenderingMaterialSections {
+    std::vector<MaterialRequest> m_material_requests;
+    std::vector<MaterialTexture> m_material_textures;
+    std::vector<Sampler> m_samplers;
+    std::vector<BindingLayout> m_binding_layouts;
+    std::vector<LayoutBinding> m_layout_bindings;
+    std::vector<Pipeline> m_pipelines;
+    std::vector<ShaderBlob> m_shader_blobs;
+    std::span<const std::byte> m_data_bytes;
+};
+
+/**
  * @note ThreadSafety: Stateless; parses borrowed bytes on the calling thread.
  * Decodes and validates the 0.2 request envelope and its plan records. Every structural rule of the
  * protocol is checked before any section payload is exposed.
@@ -174,6 +197,14 @@ public:
      */
     [[nodiscard]] static std::expected<RenderingResourceSections, std::string_view>
     decodeResourceSections(const RenderingRequestView& request) noexcept;
+
+    /**
+     * @param RenderingRequestView request Decoded envelope
+     * @return std::expected<RenderingMaterialSections, std::string_view> Validated material
+     *         records, or a stable reason when an index, a code or a blob is invalid
+     */
+    [[nodiscard]] static std::expected<RenderingMaterialSections, std::string_view>
+    decodeMaterialSections(const RenderingRequestView& request) noexcept;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

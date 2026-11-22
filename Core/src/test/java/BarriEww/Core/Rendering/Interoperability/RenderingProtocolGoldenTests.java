@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import BarriEww.Core.CommandStream.CommandStreamCompareOperation;
+import BarriEww.Core.CommandStream.CommandStreamCullMode;
+import BarriEww.Core.CommandStream.CommandStreamImageFormat;
+import BarriEww.Core.CommandStream.CommandStreamPrimitiveTopology;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
@@ -42,7 +46,7 @@ class RenderingProtocolGoldenTests {
         assertEquals(13L, envelope.get(m_long_layout, 48L));
         assertEquals(14L, envelope.get(m_long_layout, 56L));
         assertEquals(96L, envelope.get(m_long_layout, 64L));
-        assertEquals(13, envelope.get(m_integer_layout, 72L));
+        assertEquals(20, envelope.get(m_integer_layout, 72L));
         assertEquals(0, envelope.get(m_integer_layout, 76L));
         assertEquals(0L, envelope.get(m_long_layout, 80L));
         assertEquals(0L, envelope.get(m_long_layout, 88L));
@@ -63,7 +67,14 @@ class RenderingProtocolGoldenTests {
         assertEquals(23, envelope.get(m_integer_layout, 384L));
         assertEquals(24, envelope.get(m_integer_layout, 416L));
         assertEquals(25, envelope.get(m_integer_layout, 448L));
-        assertEquals(33, envelope.get(m_integer_layout, 480L));
+        assertEquals(26, envelope.get(m_integer_layout, 480L));
+        assertEquals(27, envelope.get(m_integer_layout, 512L));
+        assertEquals(28, envelope.get(m_integer_layout, 544L));
+        assertEquals(29, envelope.get(m_integer_layout, 576L));
+        assertEquals(30, envelope.get(m_integer_layout, 608L));
+        assertEquals(31, envelope.get(m_integer_layout, 640L));
+        assertEquals(32, envelope.get(m_integer_layout, 672L));
+        assertEquals(33, envelope.get(m_integer_layout, 704L));
 
         long passOffset = sectionOffset(envelope, 10);
         assertEquals(64, envelope.get(m_integer_layout, 100L));
@@ -120,8 +131,8 @@ class RenderingProtocolGoldenTests {
         assertEquals(1, envelope.get(m_integer_layout, scopeOffset + 36L));
 
         long dataOffset = sectionOffset(envelope, 33);
-        assertEquals(1, envelope.get(m_integer_layout, 484L));
-        assertEquals(24L, envelope.get(m_long_layout, 504L));
+        assertEquals(1, envelope.get(m_integer_layout, 708L));
+        assertEquals(88L, envelope.get(m_long_layout, 728L));
         byte[] expectedName = {'c', 'o', 'l', 'o', 'r'};
         for (int byteIndex = 0; byteIndex < expectedName.length; byteIndex++) {
             assertEquals(expectedName[byteIndex],
@@ -200,6 +211,110 @@ class RenderingProtocolGoldenTests {
         for (long byteOffset = 8L; byteOffset < 24L; byteOffset++) {
             assertEquals(0x5A, envelope.get(ValueLayout.JAVA_BYTE, dataOffset + byteOffset));
         }
+        for (long byteOffset = 24L; byteOffset < 56L; byteOffset++) {
+            assertEquals((byte) 0xC0,
+                    envelope.get(ValueLayout.JAVA_BYTE, dataOffset + byteOffset));
+        }
+        for (long byteOffset = 56L; byteOffset < 88L; byteOffset++) {
+            assertEquals((byte) 0xD0,
+                    envelope.get(ValueLayout.JAVA_BYTE, dataOffset + byteOffset));
+        }
+    }
+
+    @Test
+    void committedRealizationFixtureCarriesEveryMaterialFieldAtItsOffset() throws Exception {
+        MemorySegment envelope = MemorySegment.ofArray(readFixture());
+        long materialOffset = sectionOffset(envelope, 26);
+        assertEquals(21L, envelope.get(m_long_layout, materialOffset));
+        assertEquals(3L, envelope.get(m_long_layout, materialOffset + 80L));
+        assertEquals(4L, envelope.get(m_long_layout, materialOffset + 88L));
+        assertEquals(0, envelope.get(m_integer_layout, materialOffset + 96L));
+        assertEquals(1, envelope.get(m_integer_layout, materialOffset + 100L));
+        assertEquals(0, envelope.get(m_integer_layout, materialOffset + 104L));
+        assertEquals(0, envelope.get(m_integer_layout, materialOffset + 108L));
+
+        long textureOffset = sectionOffset(envelope, 27);
+        assertEquals(5L, envelope.get(m_long_layout, textureOffset));
+        assertEquals(0, envelope.get(m_integer_layout, textureOffset + 80L));
+        assertEquals(7, envelope.get(m_integer_layout, textureOffset + 84L));
+        assertEquals(RenderingProtocolCode.m_view_kind_image_two_dimensional,
+                envelope.get(m_integer_layout, textureOffset + 88L));
+        assertEquals(0, envelope.get(m_integer_layout, textureOffset + 92L));
+
+        long samplerOffset = sectionOffset(envelope, 28);
+        assertEquals(RenderingProtocolCode.m_sampler_filter_linear,
+                envelope.get(m_integer_layout, samplerOffset));
+        assertEquals(RenderingProtocolCode.m_sampler_filter_nearest,
+                envelope.get(m_integer_layout, samplerOffset + 8L));
+        assertEquals(RenderingProtocolCode.m_sampler_address_repeat,
+                envelope.get(m_integer_layout, samplerOffset + 12L));
+        assertEquals(0, envelope.get(m_integer_layout, samplerOffset + 24L));
+        assertEquals(CommandStreamCompareOperation.NEVER.rawCompareOperationValue(),
+                envelope.get(m_integer_layout, samplerOffset + 28L));
+        assertEquals(4.0f, envelope.get(m_float_layout, samplerOffset + 36L));
+        assertEquals(1.0f, envelope.get(m_float_layout, samplerOffset + 44L));
+        assertEquals(RenderingProtocolCode.m_sampler_border_transparent_black,
+                envelope.get(m_integer_layout, samplerOffset + 52L));
+
+        long bindingLayoutOffset = sectionOffset(envelope, 29);
+        assertEquals(9L, envelope.get(m_long_layout, bindingLayoutOffset));
+        assertEquals(2L, envelope.get(m_long_layout, bindingLayoutOffset + 8L));
+        assertEquals(0, envelope.get(m_integer_layout, bindingLayoutOffset + 16L));
+        assertEquals(1, envelope.get(m_integer_layout, bindingLayoutOffset + 20L));
+        assertEquals(64, envelope.get(m_integer_layout, bindingLayoutOffset + 24L));
+        assertEquals(RenderingProtocolCode.m_stage_vertex
+                        | RenderingProtocolCode.m_stage_fragment,
+                envelope.get(m_integer_layout, bindingLayoutOffset + 28L));
+
+        long layoutBindingOffset = sectionOffset(envelope, 30);
+        assertEquals(0, envelope.get(m_integer_layout, layoutBindingOffset));
+        assertEquals(7, envelope.get(m_integer_layout, layoutBindingOffset + 4L));
+        assertEquals(RenderingProtocolCode.m_descriptor_kind_combined_image_sampler,
+                envelope.get(m_integer_layout, layoutBindingOffset + 8L));
+        assertEquals(1, envelope.get(m_integer_layout, layoutBindingOffset + 12L));
+        assertEquals(RenderingProtocolCode.m_stage_fragment,
+                envelope.get(m_integer_layout, layoutBindingOffset + 16L));
+        assertEquals(RenderingProtocolCode.m_frequency_material,
+                envelope.get(m_integer_layout, layoutBindingOffset + 20L));
+        assertEquals(RenderingProtocolCode.m_layout_binding_flag_optional,
+                envelope.get(m_integer_layout, layoutBindingOffset + 24L));
+
+        long pipelineOffset = sectionOffset(envelope, 31);
+        assertEquals(31L, envelope.get(m_long_layout, pipelineOffset));
+        assertEquals(3L, envelope.get(m_long_layout, pipelineOffset + 8L));
+        assertEquals(0, envelope.get(m_integer_layout, pipelineOffset + 16L));
+        assertEquals(RenderingProtocolCode.m_pipeline_kind_graphics,
+                envelope.get(m_integer_layout, pipelineOffset + 20L));
+        assertEquals(0, envelope.get(m_integer_layout, pipelineOffset + 24L));
+        assertEquals(1, envelope.get(m_integer_layout, pipelineOffset + 28L));
+        assertEquals(-1, envelope.get(m_integer_layout, pipelineOffset + 32L));
+        assertEquals(CommandStreamPrimitiveTopology.TRIANGLE_LIST.rawTopologyValue(),
+                envelope.get(m_integer_layout, pipelineOffset + 36L));
+        assertEquals(CommandStreamCullMode.BACK.rawCullModeValue(),
+                envelope.get(m_integer_layout, pipelineOffset + 40L));
+        assertEquals(1, envelope.get(m_integer_layout, pipelineOffset + 48L));
+        assertEquals(CommandStreamCompareOperation.LESS_OR_EQUAL.rawCompareOperationValue(),
+                envelope.get(m_integer_layout, pipelineOffset + 56L));
+        assertEquals(1, envelope.get(m_integer_layout, pipelineOffset + 60L));
+        assertEquals(1, envelope.get(m_integer_layout, pipelineOffset + 64L));
+        assertEquals(CommandStreamImageFormat.D32_FLOAT.rawImageFormatValue(),
+                envelope.get(m_integer_layout, pipelineOffset + 68L));
+        assertEquals(CommandStreamImageFormat.R8G8B8A8_UNORM.rawImageFormatValue(),
+                envelope.get(m_integer_layout, pipelineOffset + 80L));
+        assertEquals(RenderingProtocolCode.m_blend_straight_alpha,
+                envelope.get(m_integer_layout, pipelineOffset + 112L));
+        assertEquals(RenderingProtocolCode.m_vertex_interface_vertex_pulling,
+                envelope.get(m_integer_layout, pipelineOffset + 144L));
+
+        long shaderBlobOffset = sectionOffset(envelope, 32);
+        assertEquals(24L, envelope.get(m_long_layout, shaderBlobOffset));
+        assertEquals(32L, envelope.get(m_long_layout, shaderBlobOffset + 8L));
+        assertEquals(2L, envelope.get(m_long_layout, shaderBlobOffset + 16L));
+        assertEquals(RenderingProtocolCode.m_stage_vertex,
+                envelope.get(m_integer_layout, shaderBlobOffset + 24L));
+        assertEquals(56L, envelope.get(m_long_layout, shaderBlobOffset + 32L));
+        assertEquals(RenderingProtocolCode.m_stage_fragment,
+                envelope.get(m_integer_layout, shaderBlobOffset + 56L));
     }
 
     private static long sectionOffset(MemorySegment envelope, int sectionType) {
