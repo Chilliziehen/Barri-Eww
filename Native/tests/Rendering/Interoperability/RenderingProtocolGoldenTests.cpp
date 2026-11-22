@@ -1,0 +1,147 @@
+#include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <span>
+#include <string>
+#include <vector>
+
+using namespace BarriEww::Rendering;
+using namespace BarriEww::Rendering::Interoperability;
+
+namespace {
+
+std::vector<std::byte> readFixture() {
+    const std::string absoluteFilePath = std::string(BARRIEWW_TEST_DATA_DIRECTORY)
+        + "/RenderingProtocol/FrameRealizationRequestVersionOne.bin";
+    std::ifstream fileStream(absoluteFilePath, std::ios::binary | std::ios::ate);
+    REQUIRE(fileStream.is_open());
+    const std::streamsize fileByteCount = fileStream.tellg();
+    fileStream.seekg(0);
+    std::vector<std::byte> fileBytes(static_cast<std::size_t>(fileByteCount));
+    fileStream.read(reinterpret_cast<char*>(fileBytes.data()), fileByteCount);
+    return fileBytes;
+}
+
+std::span<const std::byte> asSpan(const std::vector<std::byte>& bytes) {
+    return std::span<const std::byte>(bytes.data(), bytes.size());
+}
+
+std::uint32_t readUint32At(std::span<const std::byte> payload, std::size_t offset) {
+    std::uint32_t value = 0u;
+    for (std::size_t byteIndex = 0u; byteIndex < 4u; ++byteIndex) {
+        value |= std::to_integer<std::uint32_t>(payload[offset + byteIndex]) << (8u * byteIndex);
+    }
+    return value;
+}
+
+std::uint64_t readUint64At(std::span<const std::byte> payload, std::size_t offset) {
+    std::uint64_t value = 0u;
+    for (std::size_t byteIndex = 0u; byteIndex < 8u; ++byteIndex) {
+        value |= std::to_integer<std::uint64_t>(payload[offset + byteIndex]) << (8u * byteIndex);
+    }
+    return value;
+}
+
+} // namespace
+
+TEST_CASE("Committed realization fixture decodes with every plan section present") {
+    const std::vector<std::byte> fixtureBytes = readFixture();
+
+    const auto decodedView = RenderingRequestDecoder::decode(asSpan(fixtureBytes));
+    REQUIRE(decodedView.has_value());
+    const RenderingRequestView& request = decodedView.value();
+    REQUIRE(request.getOperationCode() == 2u);
+    REQUIRE(request.getRequestSequence() == 1u);
+    REQUIRE(request.getGraphIdentifier() == 11u);
+    REQUIRE(request.getDefinitionRevision() == 12u);
+    REQUIRE(request.getExecutionSequence() == 13u);
+    REQUIRE(request.getViewIdentifier() == 14u);
+    REQUIRE(request.getFrameTableToken() == 0u);
+
+    const std::vector<RenderingSectionEntry>& sections = request.getSections();
+    REQUIRE(sections.size() == 7u);
+    const std::array<std::uint32_t, 7> expectedTypes{10u, 11u, 13u, 14u, 16u, 17u, 33u};
+    const std::array<std::uint32_t, 7> expectedStrides{64u, 128u, 96u, 64u, 128u, 48u, 1u};
+    for (std::size_t sectionIndex = 0u; sectionIndex < expectedTypes.size(); ++sectionIndex) {
+        REQUIRE(sections[sectionIndex].m_type == expectedTypes[sectionIndex]);
+        REQUIRE(sections[sectionIndex].m_stride == expectedStrides[sectionIndex]);
+        REQUIRE(sections[sectionIndex].m_byte_offset % 8u == 0u);
+    }
+
+    const auto decodedPlan = RenderingRequestDecoder::decodeRenderingPlan(request);
+    REQUIRE(decodedPlan.has_value());
+    const RenderingPlanSections& plan = decodedPlan.value();
+    REQUIRE(plan.m_planned_passes.size() == 1u);
+    REQUIRE(plan.m_planned_passes.front().m_pass_identifier == 7u);
+    REQUIRE(plan.m_planned_passes.front().m_execution_domain
+            == Graph::PassExecutionDomain::COMPUTE);
+    REQUIRE(plan.m_planned_passes.front().m_execution_order_index == 3u);
+    REQUIRE(plan.m_rendering_scopes.size() == 1u);
+    REQUIRE(plan.m_rendering_scopes.front().m_area_width == 320u);
+    REQUIRE(plan.m_rendering_scopes.front().m_area_height == 240u);
+    REQUIRE(plan.m_pass_attachments.size() == 1u);
+    REQUIRE(plan.m_pass_attachments.front().m_attachment_slot == 0);
+    REQUIRE(plan.m_pass_attachments.front().m_load_policy
+            == Graph::AttachmentLoadPolicy::CLEAR);
+    REQUIRE(plan.m_pass_attachments.front().m_clear_values[3] == 1.0f);
+    REQUIRE(plan.m_planned_resource_uses.size() == 1u);
+    REQUIRE(plan.m_planned_resource_uses.front().m_read_usage_mask == (1u | 512u));
+    REQUIRE(plan.m_graph_outputs.size() == 1u);
+    REQUIRE(plan.m_graph_outputs.front().m_output_kind
+            == Graph::GraphOutputKind::READBACK);
+    REQUIRE(plan.m_graph_outputs.front().m_required_final_usage == 8192u);
+    REQUIRE(plan.m_data_bytes.size() == 5u);
+    REQUIRE(plan.m_resource_lifetimes.size() == 1u);
+    REQUIRE(plan.m_resource_lifetimes.front().m_last_execution_order_index == 3);
+}
+
+TEST_CASE("Committed realization fixture pins raw record offsets") {
+    const std::vector<std::byte> fixtureBytes = readFixture();
+    const auto decodedView = RenderingRequestDecoder::decode(asSpan(fixtureBytes));
+    REQUIRE(decodedView.has_value());
+    const RenderingRequestView& request = decodedView.value();
+
+    const auto passSection = request.findSection(10u);
+    const auto scopeSection = request.findSection(17u);
+    const auto attachmentSection = request.findSection(16u);
+    REQUIRE(passSection.has_value());
+    REQUIRE(scopeSection.has_value());
+    REQUIRE(attachmentSection.has_value());
+    const std::span<const std::byte> passPayload = request.payloadOf(passSection.value());
+    const std::span<const std::byte> scopePayload = request.payloadOf(scopeSection.value());
+    const std::span<const std::byte> attachmentPayload =
+        request.payloadOf(attachmentSection.value());
+
+    REQUIRE(readUint32At(passPayload, 12u) == 2u);
+    REQUIRE(readUint32At(passPayload, 48u) == 3u);
+    REQUIRE(readUint64At(passPayload, 56u) == 0u);
+    REQUIRE(readUint32At(scopePayload, 24u) == 320u);
+    REQUIRE(readUint32At(scopePayload, 28u) == 240u);
+    REQUIRE(readUint32At(attachmentPayload, 84u) == 2u);
+    REQUIRE(readUint32At(attachmentPayload, 92u) == 1u);
+    const float alphaValue = std::bit_cast<float>(readUint32At(attachmentPayload, 108u));
+    REQUIRE(alphaValue == 1.0f);
+    REQUIRE(readUint64At(attachmentPayload, 112u) == 8u);
+}
+
+TEST_CASE("Committed realization fixture rejects a mutated domain code") {
+    std::vector<std::byte> mutatedBytes = readFixture();
+    const auto decodedView = RenderingRequestDecoder::decode(asSpan(mutatedBytes));
+    REQUIRE(decodedView.has_value());
+    const auto passSection = decodedView.value().findSection(10u);
+    REQUIRE(passSection.has_value());
+    const std::size_t passPayloadOffset =
+        static_cast<std::size_t>(passSection->m_byte_offset);
+    mutatedBytes[passPayloadOffset + 12u] = static_cast<std::byte>(9);
+
+    const auto mutatedView = RenderingRequestDecoder::decode(asSpan(mutatedBytes));
+    REQUIRE(mutatedView.has_value());
+    REQUIRE_FALSE(
+        RenderingRequestDecoder::decodeRenderingPlan(mutatedView.value()).has_value());
+}
