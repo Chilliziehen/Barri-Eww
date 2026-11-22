@@ -35,14 +35,15 @@ TEST_CASE("Image format helpers cover the complete assigned catalog",
         FormatExpectation{CommandStreamImageFormat::D32Float, 4u, depthAspect},
         FormatExpectation{CommandStreamImageFormat::D24UnormS8Uint, 4u,
                           depthAspect | stencilAspect},
+        FormatExpectation{CommandStreamImageFormat::R32Float, 4u, colorAspect},
     };
 
     REQUIRE_FALSE(isAssignedCommandStreamImageFormat(0u));
-    for (std::uint32_t rawImageFormatValue = 1u; rawImageFormatValue <= 6u;
+    for (std::uint32_t rawImageFormatValue = 1u; rawImageFormatValue <= 7u;
          ++rawImageFormatValue) {
         REQUIRE(isAssignedCommandStreamImageFormat(rawImageFormatValue));
     }
-    REQUIRE_FALSE(isAssignedCommandStreamImageFormat(7u));
+    REQUIRE_FALSE(isAssignedCommandStreamImageFormat(8u));
     REQUIRE_FALSE(isAssignedCommandStreamImageFormat(UINT32_MAX));
 
     for (const FormatExpectation& expectation : formatExpectations) {

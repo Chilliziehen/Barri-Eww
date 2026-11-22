@@ -21,6 +21,7 @@ enum class CommandStreamImageFormat : std::uint32_t {
     R32Uint = 4,
     D32Float = 5,
     D24UnormS8Uint = 6,
+    R32Float = 7,
 };
 
 /**
@@ -31,7 +32,7 @@ enum class CommandStreamImageFormat : std::uint32_t {
  */
 [[nodiscard]] constexpr bool
 isAssignedCommandStreamImageFormat(std::uint32_t rawImageFormatValue) noexcept {
-    return rawImageFormatValue >= 1u && rawImageFormatValue <= 6u;
+    return rawImageFormatValue >= 1u && rawImageFormatValue <= 7u;
 }
 
 /**
@@ -50,6 +51,7 @@ commandStreamImageFormatTexelByteSize(CommandStreamImageFormat imageFormat) noex
         case CommandStreamImageFormat::R32Uint: return 4u;
         case CommandStreamImageFormat::D32Float: return 4u;
         case CommandStreamImageFormat::D24UnormS8Uint: return 4u;
+        case CommandStreamImageFormat::R32Float: return 4u;
     }
     return 0u;
 }
@@ -67,6 +69,7 @@ commandStreamImageFormatAspectMask(CommandStreamImageFormat imageFormat) noexcep
         case CommandStreamImageFormat::B8G8R8A8Unorm:
         case CommandStreamImageFormat::R16G16B16A16Float:
         case CommandStreamImageFormat::R32Uint:
+        case CommandStreamImageFormat::R32Float:
             return static_cast<std::uint32_t>(CommandStreamImageAspect::Color);
         case CommandStreamImageFormat::D32Float:
             return static_cast<std::uint32_t>(CommandStreamImageAspect::Depth);

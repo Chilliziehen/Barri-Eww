@@ -33,6 +33,7 @@ mapCommandStreamImageFormat(CommandStreamImageFormat imageFormat) noexcept {
         case CommandStreamImageFormat::R32Uint: return VK_FORMAT_R32_UINT;
         case CommandStreamImageFormat::D32Float: return VK_FORMAT_D32_SFLOAT;
         case CommandStreamImageFormat::D24UnormS8Uint: return VK_FORMAT_D24_UNORM_S8_UINT;
+        case CommandStreamImageFormat::R32Float: return VK_FORMAT_R32_SFLOAT;
     }
     return VK_FORMAT_UNDEFINED;
 }

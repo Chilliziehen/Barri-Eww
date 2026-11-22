@@ -28,6 +28,7 @@ TEST_CASE("Vulkan image mappings cover every neutral catalog value",
         std::pair{CommandStreamImageFormat::D32Float, VK_FORMAT_D32_SFLOAT},
         std::pair{CommandStreamImageFormat::D24UnormS8Uint,
                   VK_FORMAT_D24_UNORM_S8_UINT},
+        std::pair{CommandStreamImageFormat::R32Float, VK_FORMAT_R32_SFLOAT},
     };
     for (const auto& [imageFormat, vulkanFormat] : formatExpectations) {
         REQUIRE(mapCommandStreamImageFormat(imageFormat) == vulkanFormat);

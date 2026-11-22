@@ -13,7 +13,8 @@ public enum CommandStreamImageFormat {
     R16G16B16A16_FLOAT(3),
     R32_UINT(4),
     D32_FLOAT(5),
-    D24_UNORM_S8_UINT(6);
+    D24_UNORM_S8_UINT(6),
+    R32_FLOAT(7);
 
     private final int m_raw_image_format_value;
 
