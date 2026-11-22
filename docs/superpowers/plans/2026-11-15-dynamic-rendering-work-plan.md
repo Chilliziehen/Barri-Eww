@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、d68ba10 信封写入器、b213a83 Native解码器、b1a606b 图计划record双侧编解码） | Core 侧链路闭合；0.2 信封与图计划 record（passes/scopes/attachments/uses/sync/outputs/lifetimes + 嵌套 handle/range/token）已双侧实现：Java 逐字段偏移断言，Native 解码做窗口/归属/usage位/slot连续性/只读契约/UTF-8名称校验；Native 93 用例 3802 断言、Core 全量通过、两侧命名 0 违规 | 剩余：资源/材质/Pipeline/blob record 编解码 + 双侧 golden → owned 输入与 Worker/提交协调 → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、d68ba10 信封写入器、b213a83 Native解码器、b1a606b 图计划record双侧编解码、ba2138c 双侧golden） | Core 侧链路闭合；0.2 信封、图计划 record （passes/scopes/attachments/uses/sync/outputs/lifetimes + 嵌套 handle/range/token）与共享 golden （TestData/RenderingProtocol/FrameRealizationRequestVersionOne.bin，7 section/1144 字节）已落地：Java 逐字节比对+偏移断言、Native 解码同一文件+原始偏移断言+改写拒绝；Native 96 用例 3872 断言、Core 全量通过、两侧命名 0 违规 | 剩余：资源/材质/Pipeline/blob record（20–33）编解码并扩展该夹具 → owned 输入与 Worker/提交协调 → G10/G12 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
