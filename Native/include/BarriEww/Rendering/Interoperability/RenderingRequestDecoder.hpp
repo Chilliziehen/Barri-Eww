@@ -1,12 +1,18 @@
 #pragma once
 
+#include "BarriEww/Rendering/Foundation/CompletionToken.hpp"
+#include "BarriEww/Rendering/Foundation/ResourceRange.hpp"
+#include "BarriEww/Rendering/Interoperability/BufferDescription.hpp"
 #include "BarriEww/Rendering/Interoperability/GraphOutputDeclaration.hpp"
+#include "BarriEww/Rendering/Interoperability/ImageDescription.hpp"
 #include "BarriEww/Rendering/Interoperability/PassAttachmentDescription.hpp"
 #include "BarriEww/Rendering/Interoperability/PlannedPassDescription.hpp"
 #include "BarriEww/Rendering/Interoperability/PlannedResourceUse.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingProtocol.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingScopeDescription.hpp"
 #include "BarriEww/Rendering/Interoperability/ResourceLifetime.hpp"
+#include "BarriEww/Rendering/Interoperability/ResourceRequest.hpp"
+#include "BarriEww/Rendering/Interoperability/ResourceUpload.hpp"
 #include "BarriEww/Rendering/Interoperability/SynchronizationRequirement.hpp"
 
 #include <cstddef>
@@ -125,6 +131,21 @@ struct RenderingPlanSections {
 };
 
 /**
+ * @note ThreadSafety: Immutable value over borrowed request bytes; the caller keeps them alive.
+ * Validated resource records of one realize request: requests, their descriptions, the initial
+ * ranges, producer tokens and uploads, with every window and index already cross-checked.
+ */
+struct RenderingResourceSections {
+    std::vector<ResourceRequestDescription> m_requests;
+    std::vector<ImageDescription> m_image_descriptions;
+    std::vector<BufferDescription> m_buffer_descriptions;
+    std::vector<Foundation::ResourceRange> m_ranges;
+    std::vector<Foundation::CompletionToken> m_completion_tokens;
+    std::vector<ResourceUpload> m_uploads;
+    std::span<const std::byte> m_data_bytes;
+};
+
+/**
  * @note ThreadSafety: Stateless; parses borrowed bytes on the calling thread.
  * Decodes and validates the 0.2 request envelope and its plan records. Every structural rule of the
  * protocol is checked before any section payload is exposed.
@@ -145,6 +166,14 @@ public:
      */
     [[nodiscard]] static std::expected<RenderingPlanSections, std::string_view> decodeRenderingPlan(
         const RenderingRequestView& request) noexcept;
+
+    /**
+     * @param RenderingRequestView request Decoded envelope
+     * @return std::expected<RenderingResourceSections, std::string_view> Validated resource
+     *         records, or a stable reason when an index, a range or an upload is invalid
+     */
+    [[nodiscard]] static std::expected<RenderingResourceSections, std::string_view>
+    decodeResourceSections(const RenderingRequestView& request) noexcept;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

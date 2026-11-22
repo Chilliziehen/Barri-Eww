@@ -209,6 +209,93 @@ public final class RenderingProtocolRecordLayout {
     /** Offset of the submission sequence inside a completion token record. */
     public static final int m_completion_token_submission_sequence_offset = 16;
 
+    /** Stride of the RESOURCE_REQUESTS section. */
+    public static final int m_resource_request_stride = 96;
+    /** Stride of the IMAGE_DESCRIPTIONS section. */
+    public static final int m_image_description_stride = 64;
+    /** Stride of the BUFFER_DESCRIPTIONS section. */
+    public static final int m_buffer_description_stride = 32;
+    /** Stride of the RESOURCE_UPLOADS section. */
+    public static final int m_resource_upload_stride = 128;
+
+    /** Offset of the resource handle inside a resource request row. */
+    public static final int m_resource_request_handle_offset = 0;
+    /** Offset of the description revision inside a resource request row. */
+    public static final int m_resource_request_description_revision_offset = 32;
+    /** Offset of the content version inside a resource request row. */
+    public static final int m_resource_request_content_version_offset = 40;
+    /** Offset of the description kind inside a resource request row. */
+    public static final int m_resource_request_description_kind_offset = 48;
+    /** Offset of the ownership inside a resource request row. */
+    public static final int m_resource_request_ownership_offset = 52;
+    /** Offset of the description index inside a resource request row. */
+    public static final int m_resource_request_description_index_offset = 56;
+    /** Offset of the first initial range index inside a resource request row. */
+    public static final int m_resource_request_first_range_offset = 64;
+    /** Offset of the initial range count inside a resource request row. */
+    public static final int m_resource_request_range_count_offset = 68;
+    /** Offset of the first producer completion index inside a resource request row. */
+    public static final int m_resource_request_first_completion_offset = 72;
+    /** Offset of the producer completion count inside a resource request row. */
+    public static final int m_resource_request_completion_count_offset = 76;
+    /** Offset of the external registration token inside a resource request row. */
+    public static final int m_resource_request_external_token_offset = 80;
+    /** Offset of the reserved words inside a resource request row. */
+    public static final int m_resource_request_reserved_offset = 88;
+
+    /** Offset of the image format inside an image description row. */
+    public static final int m_image_description_format_offset = 0;
+    /** Offset of the image width inside an image description row. */
+    public static final int m_image_description_width_offset = 4;
+    /** Offset of the image height inside an image description row. */
+    public static final int m_image_description_height_offset = 8;
+    /** Offset of the image depth inside an image description row. */
+    public static final int m_image_description_depth_offset = 12;
+    /** Offset of the mipmap level count inside an image description row. */
+    public static final int m_image_description_mip_count_offset = 16;
+    /** Offset of the array layer count inside an image description row. */
+    public static final int m_image_description_layer_count_offset = 20;
+    /** Offset of the sample count inside an image description row. */
+    public static final int m_image_description_sample_count_offset = 24;
+    /** Offset of the image dimension inside an image description row. */
+    public static final int m_image_description_dimension_offset = 28;
+    /** Offset of the usage mask inside an image description row. */
+    public static final int m_image_description_usage_mask_offset = 32;
+    /** Offset of the reserved words inside an image description row. */
+    public static final int m_image_description_reserved_offset = 40;
+
+    /** Offset of the buffer byte size inside a buffer description row. */
+    public static final int m_buffer_description_byte_size_offset = 0;
+    /** Offset of the buffer alignment inside a buffer description row. */
+    public static final int m_buffer_description_alignment_offset = 8;
+    /** Offset of the usage mask inside a buffer description row. */
+    public static final int m_buffer_description_usage_mask_offset = 16;
+    /** Offset of the memory kind inside a buffer description row. */
+    public static final int m_buffer_description_memory_kind_offset = 24;
+    /** Offset of the reserved words inside a buffer description row. */
+    public static final int m_buffer_description_reserved_offset = 28;
+
+    /** Offset of the target handle inside a resource upload row. */
+    public static final int m_resource_upload_target_handle_offset = 0;
+    /** Offset of the target range inside a resource upload row. */
+    public static final int m_resource_upload_target_range_offset = 32;
+    /** Offset of the upload kind inside a resource upload row. */
+    public static final int m_resource_upload_kind_offset = 72;
+    /** Offset of the reserved words inside a resource upload row. */
+    public static final int m_resource_upload_reserved_offset = 76;
+    /** Offset of the blob offset inside a resource upload row. */
+    public static final int m_resource_upload_blob_offset_offset = 80;
+    /** Offset of the byte count inside a resource upload row. */
+    public static final int m_resource_upload_byte_count_offset = 88;
+    /** Offset of the row pitch inside a resource upload row. */
+    public static final int m_resource_upload_row_pitch_offset = 96;
+    /** Offset of the image pitch inside a resource upload row. */
+    public static final int m_resource_upload_image_pitch_offset = 104;
+    /** Offset of the declared pass identity inside a resource upload row. */
+    public static final int m_resource_upload_declared_pass_offset = 112;
+    /** Offset of the upload identity inside a resource upload row. */
+    public static final int m_resource_upload_identifier_offset = 120;
+
     private RenderingProtocolRecordLayout() {
     }
 }

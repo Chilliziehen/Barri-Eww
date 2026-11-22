@@ -24,6 +24,12 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_section_identifiers = 15u;
     static constexpr std::uint32_t m_section_pass_attachments = 16u;
     static constexpr std::uint32_t m_section_rendering_scopes = 17u;
+    static constexpr std::uint32_t m_section_resource_requests = 20u;
+    static constexpr std::uint32_t m_section_image_descriptions = 21u;
+    static constexpr std::uint32_t m_section_buffer_descriptions = 22u;
+    static constexpr std::uint32_t m_section_resource_ranges = 23u;
+    static constexpr std::uint32_t m_section_completion_tokens = 24u;
+    static constexpr std::uint32_t m_section_resource_uploads = 25u;
     static constexpr std::uint32_t m_section_data_bytes = 33u;
 
     static constexpr std::uint32_t m_planned_pass_stride = 64u;
@@ -34,6 +40,12 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_graph_output_stride = 96u;
     static constexpr std::uint32_t m_resource_lifetime_stride = 64u;
     static constexpr std::uint32_t m_identifier_stride = 8u;
+    static constexpr std::uint32_t m_resource_request_stride = 96u;
+    static constexpr std::uint32_t m_image_description_stride = 64u;
+    static constexpr std::uint32_t m_buffer_description_stride = 32u;
+    static constexpr std::uint32_t m_resource_range_stride = 40u;
+    static constexpr std::uint32_t m_completion_token_stride = 24u;
+    static constexpr std::uint32_t m_resource_upload_stride = 128u;
 
     static constexpr std::uint32_t m_resource_handle_byte_size = 32u;
     static constexpr std::uint32_t m_resource_range_byte_size = 40u;
@@ -125,6 +137,52 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_resource_lifetime_required_usage_mask_offset = 40u;
     static constexpr std::uint32_t m_resource_lifetime_flags_offset = 48u;
     static constexpr std::uint32_t m_resource_lifetime_reserved_offset = 52u;
+
+    static constexpr std::uint32_t m_resource_request_handle_offset = 0u;
+    static constexpr std::uint32_t m_resource_request_description_revision_offset = 32u;
+    static constexpr std::uint32_t m_resource_request_content_version_offset = 40u;
+    static constexpr std::uint32_t m_resource_request_description_kind_offset = 48u;
+    static constexpr std::uint32_t m_resource_request_ownership_offset = 52u;
+    static constexpr std::uint32_t m_resource_request_description_index_offset = 56u;
+    static constexpr std::uint32_t m_resource_request_first_range_offset = 64u;
+    static constexpr std::uint32_t m_resource_request_range_count_offset = 68u;
+    static constexpr std::uint32_t m_resource_request_first_completion_offset = 72u;
+    static constexpr std::uint32_t m_resource_request_completion_count_offset = 76u;
+    static constexpr std::uint32_t m_resource_request_external_token_offset = 80u;
+    static constexpr std::uint32_t m_resource_request_reserved_offset = 88u;
+
+    static constexpr std::uint32_t m_image_description_format_offset = 0u;
+    static constexpr std::uint32_t m_image_description_width_offset = 4u;
+    static constexpr std::uint32_t m_image_description_height_offset = 8u;
+    static constexpr std::uint32_t m_image_description_depth_offset = 12u;
+    static constexpr std::uint32_t m_image_description_mip_count_offset = 16u;
+    static constexpr std::uint32_t m_image_description_layer_count_offset = 20u;
+    static constexpr std::uint32_t m_image_description_sample_count_offset = 24u;
+    static constexpr std::uint32_t m_image_description_dimension_offset = 28u;
+    static constexpr std::uint32_t m_image_description_usage_mask_offset = 32u;
+    static constexpr std::uint32_t m_image_description_reserved_offset = 40u;
+
+    static constexpr std::uint32_t m_buffer_description_byte_size_offset = 0u;
+    static constexpr std::uint32_t m_buffer_description_alignment_offset = 8u;
+    static constexpr std::uint32_t m_buffer_description_usage_mask_offset = 16u;
+    static constexpr std::uint32_t m_buffer_description_memory_kind_offset = 24u;
+    static constexpr std::uint32_t m_buffer_description_reserved_offset = 28u;
+
+    static constexpr std::uint32_t m_completion_token_device_generation_offset = 0u;
+    static constexpr std::uint32_t m_completion_token_queue_identifier_offset = 8u;
+    static constexpr std::uint32_t m_completion_token_reserved_offset = 12u;
+    static constexpr std::uint32_t m_completion_token_submission_sequence_offset = 16u;
+
+    static constexpr std::uint32_t m_resource_upload_target_handle_offset = 0u;
+    static constexpr std::uint32_t m_resource_upload_target_range_offset = 32u;
+    static constexpr std::uint32_t m_resource_upload_kind_offset = 72u;
+    static constexpr std::uint32_t m_resource_upload_reserved_offset = 76u;
+    static constexpr std::uint32_t m_resource_upload_blob_offset_offset = 80u;
+    static constexpr std::uint32_t m_resource_upload_byte_count_offset = 88u;
+    static constexpr std::uint32_t m_resource_upload_row_pitch_offset = 96u;
+    static constexpr std::uint32_t m_resource_upload_image_pitch_offset = 104u;
+    static constexpr std::uint32_t m_resource_upload_declared_pass_offset = 112u;
+    static constexpr std::uint32_t m_resource_upload_identifier_offset = 120u;
 
     static constexpr std::uint32_t m_output_name_maximum_byte_count = 256u;
 };

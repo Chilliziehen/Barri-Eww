@@ -24,7 +24,17 @@ import BarriEww.Core.Rendering.Graph.ResourceReference;
 import BarriEww.Core.Rendering.Graph.ResourceStorePolicy;
 import BarriEww.Core.Rendering.Graph.SynchronizationRequirement;
 import BarriEww.Core.Rendering.Graph.WriteCoverage;
+import BarriEww.Core.Rendering.Resources.BufferResourceDescription;
+import BarriEww.Core.Rendering.Resources.CompositeResourceDescription;
+import BarriEww.Core.Rendering.Resources.ImageDimension;
+import BarriEww.Core.Rendering.Resources.ImageResourceDescription;
+import BarriEww.Core.Rendering.Resources.ResourceOwnership;
+import BarriEww.Core.Rendering.Resources.ResourceRequestEntry;
+import BarriEww.Core.Rendering.Resources.ResourceUpload;
+import BarriEww.Core.Rendering.Resources.ResourceUploadKind;
 import BarriEww.Core.Rendering.Resources.ResourceUsage;
+import BarriEww.Core.CommandStream.CommandStreamBufferMemoryKind;
+import BarriEww.Core.CommandStream.CommandStreamImageFormat;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -290,6 +300,101 @@ class RenderingProtocolRecordsTests {
                 assertEquals(expectedName[byteIndex],
                         nameTarget.get(ValueLayout.JAVA_BYTE, 4L + byteIndex));
             }
+        }
+    }
+
+    @Test
+    void resourceRecordsCarryDescriptionsRangesTokensAndUploads() throws Exception {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(512L, 8L);
+            ImageResourceDescription imageDescription = new ImageResourceDescription(
+                    ResourceOwnership.ASSET, ImageDimension.TWO_DIMENSIONAL,
+                    CommandStreamImageFormat.R8G8B8A8_UNORM, 320, 240, 1, 1, 1, 1,
+                    Set.of(ResourceUsage.SAMPLED, ResourceUsage.COLOR_ATTACHMENT));
+            CompletionToken producerToken = new CompletionToken(2L, 7, 11L);
+            ResourceRequestEntry imageEntry = new ResourceRequestEntry(m_image_handle, 2L, 3L,
+                    imageDescription,
+                    List.of(ResourceRange.createImageRange(1, 0, 1, 0, 1)),
+                    List.of(producerToken), 0L);
+            RenderingProtocolRecords.writeResourceRequest(target, 0L, imageEntry, 4L,
+                    new RenderingProtocolRecords.IndexWindow(0, 1),
+                    new RenderingProtocolRecords.IndexWindow(0, 1));
+            assertEquals(5L, target.get(m_long_layout, 0L));
+            assertEquals(2L, target.get(m_long_layout, 32L));
+            assertEquals(3L, target.get(m_long_layout, 40L));
+            assertEquals(RenderingProtocolCode.m_description_kind_image,
+                    target.get(m_integer_layout, 48L));
+            assertEquals(ResourceOwnership.ASSET.getProtocolCode(),
+                    target.get(m_integer_layout, 52L));
+            assertEquals(4L, target.get(m_long_layout, 56L));
+            assertEquals(0, target.get(m_integer_layout, 64L));
+            assertEquals(1, target.get(m_integer_layout, 68L));
+            assertEquals(0, target.get(m_integer_layout, 72L));
+            assertEquals(1, target.get(m_integer_layout, 76L));
+            assertEquals(0L, target.get(m_long_layout, 80L));
+            assertEquals(0L, target.get(m_long_layout, 88L));
+
+            RenderingProtocolRecords.writeImageDescription(target, 96L, imageDescription);
+            assertEquals(CommandStreamImageFormat.R8G8B8A8_UNORM.rawImageFormatValue(),
+                    target.get(m_integer_layout, 96L));
+            assertEquals(320, target.get(m_integer_layout, 100L));
+            assertEquals(240, target.get(m_integer_layout, 104L));
+            assertEquals(1, target.get(m_integer_layout, 108L));
+            assertEquals(1, target.get(m_integer_layout, 112L));
+            assertEquals(1, target.get(m_integer_layout, 116L));
+            assertEquals(1, target.get(m_integer_layout, 120L));
+            assertEquals(RenderingProtocolCode.m_image_dimension_two_dimensional,
+                    target.get(m_integer_layout, 124L));
+            assertEquals(RenderingProtocolCode.m_usage_sampled
+                            | RenderingProtocolCode.m_usage_color_attachment,
+                    target.get(m_long_layout, 128L));
+            assertEquals(0L, target.get(m_long_layout, 136L));
+            assertEquals(0L, target.get(m_long_layout, 152L));
+
+            BufferResourceDescription bufferDescription = new BufferResourceDescription(
+                    ResourceOwnership.PERSISTENT, 4096L, 256L,
+                    CommandStreamBufferMemoryKind.HOST_VISIBLE_PERSISTENT_MAPPED,
+                    Set.of(ResourceUsage.TRANSFER_DESTINATION));
+            RenderingProtocolRecords.writeBufferDescription(target, 176L, bufferDescription);
+            assertEquals(4096L, target.get(m_long_layout, 176L));
+            assertEquals(256L, target.get(m_long_layout, 184L));
+            assertEquals(RenderingProtocolCode.m_usage_transfer_destination,
+                    target.get(m_long_layout, 192L));
+            assertEquals(CommandStreamBufferMemoryKind.HOST_VISIBLE_PERSISTENT_MAPPED
+                            .rawMemoryKindValue(),
+                    target.get(m_integer_layout, 200L));
+            assertEquals(0, target.get(m_integer_layout, 204L));
+
+            ResourceUpload upload = new ResourceUpload(1L, m_buffer_handle,
+                    ResourceRange.createBufferRange(0L, 16L), ResourceUploadKind.HOST_WRITE,
+                    new byte[16], 0L, 0L, 31L);
+            RenderingProtocolRecords.writeResourceUpload(target, 208L, upload, 8L, 16L);
+            assertEquals(6L, target.get(m_long_layout, 208L));
+            assertEquals(RenderingProtocolCode.m_range_kind_buffer_bytes,
+                    target.get(m_integer_layout, 240L));
+            assertEquals(16L, target.get(m_long_layout, 272L));
+            assertEquals(RenderingProtocolCode.m_upload_kind_host_write,
+                    target.get(m_integer_layout, 280L));
+            assertEquals(0, target.get(m_integer_layout, 284L));
+            assertEquals(8L, target.get(m_long_layout, 288L));
+            assertEquals(16L, target.get(m_long_layout, 296L));
+            assertEquals(0L, target.get(m_long_layout, 304L));
+            assertEquals(0L, target.get(m_long_layout, 312L));
+            assertEquals(31L, target.get(m_long_layout, 320L));
+            assertEquals(1L, target.get(m_long_layout, 328L));
+
+            CompositeResourceDescription compositeDescription =
+                    new CompositeResourceDescription(ResourceKind.MATERIAL, ResourceOwnership.ASSET);
+            ResourceRequestEntry compositeEntry = new ResourceRequestEntry(
+                    new ResourceHandle(5L, 3, 9L, ResourceKind.MATERIAL), 1L, 1L,
+                    compositeDescription, List.of(), List.of(), 0L);
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writeResourceRequest(target, 0L, compositeEntry,
+                            0L, new RenderingProtocolRecords.IndexWindow(0, 0),
+                            new RenderingProtocolRecords.IndexWindow(0, 0)));
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writeResourceUpload(target, 208L, upload, 8L,
+                            15L));
         }
     }
 

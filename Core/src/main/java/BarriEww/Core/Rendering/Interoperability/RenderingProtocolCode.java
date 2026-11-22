@@ -9,6 +9,9 @@ import BarriEww.Core.Rendering.Graph.InitializationAction;
 import BarriEww.Core.Rendering.Graph.PassExecutionDomain;
 import BarriEww.Core.Rendering.Graph.ResourceStorePolicy;
 import BarriEww.Core.Rendering.Graph.WriteCoverage;
+import BarriEww.Core.Rendering.Resources.ImageDimension;
+import BarriEww.Core.Rendering.Resources.ResourceDescription;
+import BarriEww.Core.Rendering.Resources.ResourceUploadKind;
 import BarriEww.Core.Rendering.Resources.ResourceUsage;
 import java.util.Objects;
 import java.util.Set;
@@ -128,6 +131,25 @@ public final class RenderingProtocolCode {
     public static final int m_lifetime_flag_externally_owned = 1;
     /** Flag bit of a lifetime exported as a graph output. */
     public static final int m_lifetime_flag_exported = 2;
+
+    /** Description kind of an image request; it equals the IMAGE resource kind code. */
+    public static final int m_description_kind_image = 1;
+    /** Description kind of a buffer request; it equals the BUFFER resource kind code. */
+    public static final int m_description_kind_buffer = 2;
+
+    /** Upload kind of a direct host write into a mapped range. */
+    public static final int m_upload_kind_host_write = 1;
+    /** Upload kind of a staged buffer copy. */
+    public static final int m_upload_kind_buffer_copy = 2;
+    /** Upload kind of a staged buffer-to-image copy. */
+    public static final int m_upload_kind_buffer_image_copy = 3;
+
+    /** Image dimension of a one-dimensional image. */
+    public static final int m_image_dimension_one_dimensional = 1;
+    /** Image dimension of a two-dimensional image. */
+    public static final int m_image_dimension_two_dimensional = 2;
+    /** Image dimension of a three-dimensional image. */
+    public static final int m_image_dimension_three_dimensional = 3;
 
     private RenderingProtocolCode() {
     }
@@ -256,6 +278,47 @@ public final class RenderingProtocolCode {
             combinedMask |= usageMask(usage);
         }
         return combinedMask;
+    }
+
+
+    /**
+     * @param ResourceDescription description Published resource description to classify
+     * @return int Explicit description kind of that description
+     * @throws IllegalArgumentException When a composite description has no wire encoding
+     */
+    public static int descriptionKindCode(ResourceDescription description) {
+        Objects.requireNonNull(description, "description");
+        return switch (description.getResourceKind()) {
+            case IMAGE -> m_description_kind_image;
+            case BUFFER -> m_description_kind_buffer;
+            default -> throw new IllegalArgumentException(
+                    "No description encoding for resource kind "
+                            + description.getResourceKind());
+        };
+    }
+
+    /**
+     * @param ImageDimension imageDimension Dimension to encode
+     * @return int Explicit protocol value of that dimension
+     */
+    public static int imageDimensionCode(ImageDimension imageDimension) {
+        return switch (Objects.requireNonNull(imageDimension, "imageDimension")) {
+            case ONE_DIMENSIONAL -> m_image_dimension_one_dimensional;
+            case TWO_DIMENSIONAL -> m_image_dimension_two_dimensional;
+            case THREE_DIMENSIONAL -> m_image_dimension_three_dimensional;
+        };
+    }
+
+    /**
+     * @param ResourceUploadKind uploadKind Upload kind to encode
+     * @return int Explicit protocol value of that upload kind
+     */
+    public static int uploadKindCode(ResourceUploadKind uploadKind) {
+        return switch (Objects.requireNonNull(uploadKind, "uploadKind")) {
+            case HOST_WRITE -> m_upload_kind_host_write;
+            case BUFFER_COPY -> m_upload_kind_buffer_copy;
+            case BUFFER_IMAGE_COPY -> m_upload_kind_buffer_image_copy;
+        };
     }
 
     /**

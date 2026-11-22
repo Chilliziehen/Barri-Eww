@@ -1,5 +1,6 @@
 package BarriEww.Core.Rendering.Interoperability;
 
+import BarriEww.Core.Rendering.Foundation.CompletionToken;
 import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import BarriEww.Core.Rendering.Foundation.ResourceHandle;
@@ -17,7 +18,16 @@ import BarriEww.Core.Rendering.Graph.ResourceLifetime;
 import BarriEww.Core.Rendering.Graph.ResourceReference;
 import BarriEww.Core.Rendering.Graph.ResourceStorePolicy;
 import BarriEww.Core.Rendering.Graph.WriteCoverage;
+import BarriEww.Core.Rendering.Resources.BufferResourceDescription;
+import BarriEww.Core.Rendering.Resources.ImageDimension;
+import BarriEww.Core.Rendering.Resources.ImageResourceDescription;
+import BarriEww.Core.Rendering.Resources.ResourceOwnership;
+import BarriEww.Core.Rendering.Resources.ResourceRequestEntry;
+import BarriEww.Core.Rendering.Resources.ResourceUpload;
+import BarriEww.Core.Rendering.Resources.ResourceUploadKind;
 import BarriEww.Core.Rendering.Resources.ResourceUsage;
+import BarriEww.Core.CommandStream.CommandStreamBufferMemoryKind;
+import BarriEww.Core.CommandStream.CommandStreamImageFormat;
 import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -36,6 +46,9 @@ public final class RenderingProtocolGoldenGenerator {
     /** Byte capacity reserved for the realization fixture; unused tail bytes are not written. */
     private static final long m_target_byte_capacity = 4096L;
     private static final int m_maximum_section_count = 16;
+    private static final int m_upload_byte_count = 16;
+    private static final long m_upload_blob_offset = 8L;
+    private static final byte m_upload_fill_byte = 0x5A;
 
     private RenderingProtocolGoldenGenerator() {
     }
@@ -81,6 +94,24 @@ public final class RenderingProtocolGoldenGenerator {
                 GraphOutputKind.READBACK, ResourceUsage.HOST_READ);
         ResourceLifetime lifetime = new ResourceLifetime(colorImage, 0, 3,
                 Set.of(ResourceUsage.COLOR_ATTACHMENT), false, false);
+        ImageResourceDescription imageDescription = new ImageResourceDescription(
+                ResourceOwnership.ASSET, ImageDimension.TWO_DIMENSIONAL,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, 320, 240, 1, 1, 1, 1,
+                Set.of(ResourceUsage.SAMPLED, ResourceUsage.COLOR_ATTACHMENT));
+        BufferResourceDescription bufferDescription = new BufferResourceDescription(
+                ResourceOwnership.PERSISTENT, 4096L, 256L,
+                CommandStreamBufferMemoryKind.HOST_VISIBLE_PERSISTENT_MAPPED,
+                Set.of(ResourceUsage.TRANSFER_DESTINATION));
+        ResourceHandle uploadBuffer = new ResourceHandle(6L, 1, 4L, ResourceKind.BUFFER);
+        ResourceRequestEntry imageEntry = new ResourceRequestEntry(colorImage, 2L, 3L,
+                imageDescription, List.of(colorRange), List.of(new CompletionToken(2L, 7, 11L)),
+                0L);
+        ResourceRequestEntry bufferEntry = new ResourceRequestEntry(uploadBuffer, 4L, 5L,
+                bufferDescription, List.of(ResourceRange.createBufferRange(0L, 16L)), List.of(),
+                0L);
+        ResourceUpload upload = new ResourceUpload(1L, uploadBuffer,
+                ResourceRange.createBufferRange(0L, 16L), ResourceUploadKind.HOST_WRITE,
+                new byte[m_upload_byte_count], 0L, 0L, 7L);
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment target = arena.allocate(m_target_byte_capacity, 8L);
             RenderingRequestWriter writer =
@@ -125,9 +156,57 @@ public final class RenderingProtocolGoldenGenerator {
                     new RenderArea(0, 0, 320, 240),
                     new RenderingProtocolRecords.IndexWindow(0, 1));
 
+            MemorySegment requests = writer.beginSection(
+                    RenderingProtocolSection.m_resource_requests,
+                    RenderingProtocolRecordLayout.m_resource_request_stride, 2L);
+            RenderingProtocolRecords.writeResourceRequest(requests, 0L, imageEntry, 0L,
+                    new RenderingProtocolRecords.IndexWindow(0, 1),
+                    new RenderingProtocolRecords.IndexWindow(0, 1));
+            RenderingProtocolRecords.writeResourceRequest(requests,
+                    RenderingProtocolRecordLayout.m_resource_request_stride, bufferEntry, 0L,
+                    new RenderingProtocolRecords.IndexWindow(1, 1),
+                    new RenderingProtocolRecords.IndexWindow(1, 0));
+
+            MemorySegment imageDescriptions = writer.beginSection(
+                    RenderingProtocolSection.m_image_descriptions,
+                    RenderingProtocolRecordLayout.m_image_description_stride, 1L);
+            RenderingProtocolRecords.writeImageDescription(imageDescriptions, 0L,
+                    imageDescription);
+
+            MemorySegment bufferDescriptions = writer.beginSection(
+                    RenderingProtocolSection.m_buffer_descriptions,
+                    RenderingProtocolRecordLayout.m_buffer_description_stride, 1L);
+            RenderingProtocolRecords.writeBufferDescription(bufferDescriptions, 0L,
+                    bufferDescription);
+
+            MemorySegment ranges = writer.beginSection(
+                    RenderingProtocolSection.m_resource_ranges,
+                    RenderingProtocolRecordLayout.m_resource_range_byte_size, 2L);
+            RenderingProtocolRecords.writeResourceRange(ranges, 0L, colorRange);
+            RenderingProtocolRecords.writeResourceRange(ranges,
+                    RenderingProtocolRecordLayout.m_resource_range_byte_size,
+                    ResourceRange.createBufferRange(0L, 16L));
+
+            MemorySegment completionTokens = writer.beginSection(
+                    RenderingProtocolSection.m_completion_tokens,
+                    RenderingProtocolRecordLayout.m_completion_token_byte_size, 1L);
+            RenderingProtocolRecords.writeCompletionToken(completionTokens, 0L,
+                    new CompletionToken(2L, 7, 11L));
+
+            MemorySegment uploads = writer.beginSection(
+                    RenderingProtocolSection.m_resource_uploads,
+                    RenderingProtocolRecordLayout.m_resource_upload_stride, 1L);
+            RenderingProtocolRecords.writeResourceUpload(uploads, 0L, upload,
+                    m_upload_blob_offset, m_upload_byte_count);
+
             MemorySegment dataBytes = writer.beginSection(
-                    RenderingProtocolSection.m_data_bytes, 1, 5L);
+                    RenderingProtocolSection.m_data_bytes, 1,
+                    m_upload_blob_offset + m_upload_byte_count);
             RenderingProtocolRecords.writeGraphOutputName(dataBytes, 0L, output);
+            for (long byteOffset = m_upload_blob_offset;
+                 byteOffset < m_upload_blob_offset + m_upload_byte_count; byteOffset++) {
+                dataBytes.set(ValueLayout.JAVA_BYTE, byteOffset, m_upload_fill_byte);
+            }
 
             MemorySegment envelope = writer.finish();
             byte[] envelopeBytes = new byte[(int) envelope.byteSize()];

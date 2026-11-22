@@ -14,6 +14,10 @@ import BarriEww.Core.Rendering.Graph.PlannedResourceUse;
 import BarriEww.Core.Rendering.Graph.RenderArea;
 import BarriEww.Core.Rendering.Graph.ResourceLifetime;
 import BarriEww.Core.Rendering.Graph.SynchronizationRequirement;
+import BarriEww.Core.Rendering.Resources.BufferResourceDescription;
+import BarriEww.Core.Rendering.Resources.ImageResourceDescription;
+import BarriEww.Core.Rendering.Resources.ResourceRequestEntry;
+import BarriEww.Core.Rendering.Resources.ResourceUpload;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.charset.StandardCharsets;
@@ -520,6 +524,220 @@ public final class RenderingProtocolRecords {
         for (int byteIndex = 0; byteIndex < nameBytes.length; byteIndex++) {
             target.set(ValueLayout.JAVA_BYTE, byteOffset + byteIndex, nameBytes[byteIndex]);
         }
+    }
+
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param ResourceRequestEntry entry Request entry to encode
+     * @param long descriptionIndex Index of its description in the image or buffer table
+     * @param IndexWindow initialRangeWindow Slice of initial content ranges
+     * @param IndexWindow producerCompletionWindow Slice of producer completions
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeResourceRequest(MemorySegment target, long byteOffset,
+                                            ResourceRequestEntry entry, long descriptionIndex,
+                                            IndexWindow initialRangeWindow,
+                                            IndexWindow producerCompletionWindow)
+            throws RenderingOperationException {
+        Objects.requireNonNull(entry, "entry");
+        Objects.requireNonNull(initialRangeWindow, "initialRangeWindow");
+        Objects.requireNonNull(producerCompletionWindow, "producerCompletionWindow");
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_resource_request_stride,
+                "writeResourceRequest");
+        int descriptionKindCode;
+        try {
+            descriptionKindCode = RenderingProtocolCode.descriptionKindCode(
+                    entry.getDescription());
+        } catch (IllegalArgumentException unsupported) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeResourceRequest",
+                    unsupported.getMessage());
+        }
+        if (descriptionKindCode
+                != RenderingProtocolCode.resourceKindCode(entry.getResourceHandle()
+                        .getResourceKind())) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeResourceRequest",
+                    "request handle kind differs from its description kind");
+        }
+        if (entry.getDescriptionRevision() <= 0L || entry.getContentVersion() <= 0L
+                || descriptionIndex < 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeResourceRequest",
+                    "versions must be positive and the description index non-negative");
+        }
+        writeResourceHandle(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_handle_offset,
+                entry.getResourceHandle());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_description_revision_offset,
+                entry.getDescriptionRevision());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_content_version_offset,
+                entry.getContentVersion());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_description_kind_offset,
+                descriptionKindCode);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_ownership_offset,
+                entry.getDescription().getOwnership().getProtocolCode());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_description_index_offset,
+                descriptionIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_first_range_offset,
+                initialRangeWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_range_count_offset,
+                initialRangeWindow.getItemCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_first_completion_offset,
+                producerCompletionWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_completion_count_offset,
+                producerCompletionWindow.getItemCount());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_request_external_token_offset,
+                entry.getExternalRegistrationIdentifier());
+        target.set(m_long_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_resource_request_reserved_offset, 0L);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param ImageResourceDescription description Image description to encode
+     * @throws RenderingOperationException When the record leaves the slice or a size is invalid
+     */
+    public static void writeImageDescription(MemorySegment target, long byteOffset,
+                                             ImageResourceDescription description)
+            throws RenderingOperationException {
+        Objects.requireNonNull(description, "description");
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_image_description_stride,
+                "writeImageDescription");
+        if (description.getWidth() <= 0 || description.getHeight() <= 0
+                || description.getDepth() <= 0 || description.getMipmapLevelCount() <= 0
+                || description.getArrayLayerCount() <= 0
+                || description.getSampleCount() <= 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeImageDescription",
+                    "image extents, level, layer and sample counts must be positive");
+        }
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_format_offset,
+                description.getFormat().rawImageFormatValue());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_width_offset,
+                description.getWidth());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_height_offset,
+                description.getHeight());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_depth_offset,
+                description.getDepth());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_mip_count_offset,
+                description.getMipmapLevelCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_layer_count_offset,
+                description.getArrayLayerCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_sample_count_offset,
+                description.getSampleCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_dimension_offset,
+                RenderingProtocolCode.imageDimensionCode(description.getDimension()));
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_image_description_usage_mask_offset,
+                RenderingProtocolCode.usageMask(description.getUsage()));
+        writeZeroLongs(target, byteOffset
+                + RenderingProtocolRecordLayout.m_image_description_reserved_offset, 3);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param BufferResourceDescription description Buffer description to encode
+     * @throws RenderingOperationException When the record leaves the slice or a size is invalid
+     */
+    public static void writeBufferDescription(MemorySegment target, long byteOffset,
+                                              BufferResourceDescription description)
+            throws RenderingOperationException {
+        Objects.requireNonNull(description, "description");
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_buffer_description_stride,
+                "writeBufferDescription");
+        long alignment = description.getAlignment();
+        if (description.getByteSize() <= 0L || alignment <= 0L
+                || (alignment & (alignment - 1L)) != 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeBufferDescription",
+                    "buffer byte size must be positive and the alignment a power of two");
+        }
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_buffer_description_byte_size_offset,
+                description.getByteSize());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_buffer_description_alignment_offset,
+                alignment);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_buffer_description_usage_mask_offset,
+                RenderingProtocolCode.usageMask(description.getUsage()));
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_buffer_description_memory_kind_offset,
+                description.getMemoryKind().rawMemoryKindValue());
+        target.set(m_integer_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_buffer_description_reserved_offset, 0);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param ResourceUpload upload Upload to encode
+     * @param long blobRelativeOffset Offset of its bytes inside the DATA_BYTES section
+     * @param long byteCount Byte count of those bytes; must equal the content length
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeResourceUpload(MemorySegment target, long byteOffset,
+                                           ResourceUpload upload, long blobRelativeOffset,
+                                           long byteCount)
+            throws RenderingOperationException {
+        Objects.requireNonNull(upload, "upload");
+        int contentByteCount = upload.getContentBytes().length;
+        if (blobRelativeOffset < 0L || byteCount <= 0L
+                || byteCount != contentByteCount) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeResourceUpload",
+                    "upload byte count must equal its content length at a non-negative offset");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_resource_upload_stride,
+                "writeResourceUpload");
+        writeResourceHandle(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_target_handle_offset,
+                upload.getTargetHandle());
+        writeResourceRange(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_target_range_offset,
+                upload.getTargetRange());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_kind_offset,
+                RenderingProtocolCode.uploadKindCode(upload.getUploadKind()));
+        target.set(m_integer_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_resource_upload_reserved_offset, 0);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_blob_offset_offset,
+                blobRelativeOffset);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_byte_count_offset,
+                byteCount);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_row_pitch_offset,
+                upload.getRowPitchBytes());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_image_pitch_offset,
+                upload.getImagePitchBytes());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_declared_pass_offset,
+                upload.getDeclaredPassIdentifier());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_upload_identifier_offset,
+                upload.getUploadIdentifier());
     }
 
     private static void writeClearValues(MemorySegment target, long byteOffset,

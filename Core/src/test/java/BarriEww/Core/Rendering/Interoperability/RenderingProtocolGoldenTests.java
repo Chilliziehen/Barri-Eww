@@ -42,7 +42,7 @@ class RenderingProtocolGoldenTests {
         assertEquals(13L, envelope.get(m_long_layout, 48L));
         assertEquals(14L, envelope.get(m_long_layout, 56L));
         assertEquals(96L, envelope.get(m_long_layout, 64L));
-        assertEquals(7, envelope.get(m_integer_layout, 72L));
+        assertEquals(13, envelope.get(m_integer_layout, 72L));
         assertEquals(0, envelope.get(m_integer_layout, 76L));
         assertEquals(0L, envelope.get(m_long_layout, 80L));
         assertEquals(0L, envelope.get(m_long_layout, 88L));
@@ -57,7 +57,13 @@ class RenderingProtocolGoldenTests {
         assertEquals(14, envelope.get(m_integer_layout, 192L));
         assertEquals(16, envelope.get(m_integer_layout, 224L));
         assertEquals(17, envelope.get(m_integer_layout, 256L));
-        assertEquals(33, envelope.get(m_integer_layout, 288L));
+        assertEquals(20, envelope.get(m_integer_layout, 288L));
+        assertEquals(21, envelope.get(m_integer_layout, 320L));
+        assertEquals(22, envelope.get(m_integer_layout, 352L));
+        assertEquals(23, envelope.get(m_integer_layout, 384L));
+        assertEquals(24, envelope.get(m_integer_layout, 416L));
+        assertEquals(25, envelope.get(m_integer_layout, 448L));
+        assertEquals(33, envelope.get(m_integer_layout, 480L));
 
         long passOffset = sectionOffset(envelope, 10);
         assertEquals(64, envelope.get(m_integer_layout, 100L));
@@ -114,12 +120,85 @@ class RenderingProtocolGoldenTests {
         assertEquals(1, envelope.get(m_integer_layout, scopeOffset + 36L));
 
         long dataOffset = sectionOffset(envelope, 33);
-        assertEquals(1, envelope.get(m_integer_layout, 292L));
-        assertEquals(5L, envelope.get(m_long_layout, 312L));
+        assertEquals(1, envelope.get(m_integer_layout, 484L));
+        assertEquals(24L, envelope.get(m_long_layout, 504L));
         byte[] expectedName = {'c', 'o', 'l', 'o', 'r'};
         for (int byteIndex = 0; byteIndex < expectedName.length; byteIndex++) {
             assertEquals(expectedName[byteIndex],
                     envelope.get(ValueLayout.JAVA_BYTE, dataOffset + byteIndex));
+        }
+    }
+
+    @Test
+    void committedRealizationFixtureCarriesEveryResourceFieldAtItsOffset() throws Exception {
+        MemorySegment envelope = MemorySegment.ofArray(readFixture());
+        long requestOffset = sectionOffset(envelope, 20);
+        assertEquals(2L, envelope.get(m_long_layout, requestOffset + 32L));
+        assertEquals(3L, envelope.get(m_long_layout, requestOffset + 40L));
+        assertEquals(RenderingProtocolCode.m_description_kind_image,
+                envelope.get(m_integer_layout, requestOffset + 48L));
+        assertEquals(2, envelope.get(m_integer_layout, requestOffset + 52L));
+        assertEquals(0L, envelope.get(m_long_layout, requestOffset + 56L));
+        assertEquals(0, envelope.get(m_integer_layout, requestOffset + 64L));
+        assertEquals(1, envelope.get(m_integer_layout, requestOffset + 68L));
+        assertEquals(1, envelope.get(m_integer_layout, requestOffset + 76L));
+        long bufferRequestOffset = requestOffset + 96L;
+        assertEquals(6L, envelope.get(m_long_layout, bufferRequestOffset));
+        assertEquals(2, envelope.get(m_integer_layout, bufferRequestOffset + 48L));
+        assertEquals(3, envelope.get(m_integer_layout, bufferRequestOffset + 52L));
+        assertEquals(1, envelope.get(m_integer_layout, bufferRequestOffset + 64L));
+        assertEquals(1, envelope.get(m_integer_layout, bufferRequestOffset + 68L));
+        assertEquals(0, envelope.get(m_integer_layout, bufferRequestOffset + 76L));
+
+        long imageDescriptionOffset = sectionOffset(envelope, 21);
+        assertEquals(1, envelope.get(m_integer_layout, imageDescriptionOffset));
+        assertEquals(320, envelope.get(m_integer_layout, imageDescriptionOffset + 4L));
+        assertEquals(240, envelope.get(m_integer_layout, imageDescriptionOffset + 8L));
+        assertEquals(RenderingProtocolCode.m_image_dimension_two_dimensional,
+                envelope.get(m_integer_layout, imageDescriptionOffset + 28L));
+        assertEquals(RenderingProtocolCode.m_usage_sampled
+                        | RenderingProtocolCode.m_usage_color_attachment,
+                envelope.get(m_long_layout, imageDescriptionOffset + 32L));
+
+        long bufferDescriptionOffset = sectionOffset(envelope, 22);
+        assertEquals(4096L, envelope.get(m_long_layout, bufferDescriptionOffset));
+        assertEquals(256L, envelope.get(m_long_layout, bufferDescriptionOffset + 8L));
+        assertEquals(RenderingProtocolCode.m_usage_transfer_destination,
+                envelope.get(m_long_layout, bufferDescriptionOffset + 16L));
+        assertEquals(2, envelope.get(m_integer_layout, bufferDescriptionOffset + 24L));
+
+        long rangeOffset = sectionOffset(envelope, 23);
+        assertEquals(RenderingProtocolCode.m_range_kind_image_subresources,
+                envelope.get(m_integer_layout, rangeOffset));
+        assertEquals(RenderingProtocolCode.m_range_kind_buffer_bytes,
+                envelope.get(m_integer_layout, rangeOffset + 40L));
+        assertEquals(16L, envelope.get(m_long_layout, rangeOffset + 72L));
+
+        long tokenOffset = sectionOffset(envelope, 24);
+        assertEquals(2L, envelope.get(m_long_layout, tokenOffset));
+        assertEquals(7, envelope.get(m_integer_layout, tokenOffset + 8L));
+        assertEquals(11L, envelope.get(m_long_layout, tokenOffset + 16L));
+
+        long uploadOffset = sectionOffset(envelope, 25);
+        assertEquals(6L, envelope.get(m_long_layout, uploadOffset));
+        assertEquals(RenderingProtocolCode.m_range_kind_buffer_bytes,
+                envelope.get(m_integer_layout, uploadOffset + 32L));
+        assertEquals(16L, envelope.get(m_long_layout, uploadOffset + 64L));
+        assertEquals(RenderingProtocolCode.m_upload_kind_host_write,
+                envelope.get(m_integer_layout, uploadOffset + 72L));
+        assertEquals(8L, envelope.get(m_long_layout, uploadOffset + 80L));
+        assertEquals(16L, envelope.get(m_long_layout, uploadOffset + 88L));
+        assertEquals(7L, envelope.get(m_long_layout, uploadOffset + 112L));
+        assertEquals(1L, envelope.get(m_long_layout, uploadOffset + 120L));
+
+        long dataOffset = sectionOffset(envelope, 33);
+        byte[] expectedName = {'c', 'o', 'l', 'o', 'r'};
+        for (int byteIndex = 0; byteIndex < expectedName.length; byteIndex++) {
+            assertEquals(expectedName[byteIndex],
+                    envelope.get(ValueLayout.JAVA_BYTE, dataOffset + byteIndex));
+        }
+        for (long byteOffset = 8L; byteOffset < 24L; byteOffset++) {
+            assertEquals(0x5A, envelope.get(ValueLayout.JAVA_BYTE, dataOffset + byteOffset));
         }
     }
 

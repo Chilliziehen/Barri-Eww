@@ -65,9 +65,11 @@ TEST_CASE("Committed realization fixture decodes with every plan section present
     REQUIRE(request.getFrameTableToken() == 0u);
 
     const std::vector<RenderingSectionEntry>& sections = request.getSections();
-    REQUIRE(sections.size() == 7u);
-    const std::array<std::uint32_t, 7> expectedTypes{10u, 11u, 13u, 14u, 16u, 17u, 33u};
-    const std::array<std::uint32_t, 7> expectedStrides{64u, 128u, 96u, 64u, 128u, 48u, 1u};
+    REQUIRE(sections.size() == 13u);
+    const std::array<std::uint32_t, 13> expectedTypes{10u, 11u, 13u, 14u, 16u, 17u, 20u, 21u,
+                                                     22u, 23u, 24u, 25u, 33u};
+    const std::array<std::uint32_t, 13> expectedStrides{64u, 128u, 96u, 64u, 128u, 48u, 96u, 64u,
+                                                       32u, 40u, 24u, 128u, 1u};
     for (std::size_t sectionIndex = 0u; sectionIndex < expectedTypes.size(); ++sectionIndex) {
         REQUIRE(sections[sectionIndex].m_type == expectedTypes[sectionIndex]);
         REQUIRE(sections[sectionIndex].m_stride == expectedStrides[sectionIndex]);
@@ -96,9 +98,30 @@ TEST_CASE("Committed realization fixture decodes with every plan section present
     REQUIRE(plan.m_graph_outputs.front().m_output_kind
             == Graph::GraphOutputKind::READBACK);
     REQUIRE(plan.m_graph_outputs.front().m_required_final_usage == 8192u);
-    REQUIRE(plan.m_data_bytes.size() == 5u);
+    REQUIRE(plan.m_data_bytes.size() == 24u);
     REQUIRE(plan.m_resource_lifetimes.size() == 1u);
     REQUIRE(plan.m_resource_lifetimes.front().m_last_execution_order_index == 3);
+
+    const auto decodedResources = RenderingRequestDecoder::decodeResourceSections(request);
+    REQUIRE(decodedResources.has_value());
+    const RenderingResourceSections& resources = decodedResources.value();
+    REQUIRE(resources.m_requests.size() == 2u);
+    REQUIRE(resources.m_requests[0].m_ownership == Resources::ResourceOwnership::ASSET);
+    REQUIRE(resources.m_requests[0].m_initial_range_window.m_item_count == 1u);
+    REQUIRE(resources.m_requests[0].m_producer_completion_window.m_item_count == 1u);
+    REQUIRE(resources.m_requests[1].m_ownership == Resources::ResourceOwnership::PERSISTENT);
+    REQUIRE(resources.m_image_descriptions.size() == 1u);
+    REQUIRE(resources.m_image_descriptions[0].m_width == 320u);
+    REQUIRE(resources.m_buffer_descriptions.size() == 1u);
+    REQUIRE(resources.m_buffer_descriptions[0].m_byte_size == 4096u);
+    REQUIRE(resources.m_ranges.size() == 2u);
+    REQUIRE(resources.m_completion_tokens.size() == 1u);
+    REQUIRE(resources.m_completion_tokens[0].m_submission_sequence == 11u);
+    REQUIRE(resources.m_uploads.size() == 1u);
+    REQUIRE(resources.m_uploads[0].m_upload_kind
+            == Resources::ResourceUploadKind::HOST_WRITE);
+    REQUIRE(resources.m_uploads[0].m_blob_relative_offset == 8u);
+    REQUIRE(resources.m_data_bytes.size() == 24u);
 }
 
 TEST_CASE("Committed realization fixture pins raw record offsets") {

@@ -894,4 +894,333 @@ std::expected<RenderingPlanSections, std::string_view> RenderingRequestDecoder::
     return planSections;
 }
 
+
+std::expected<RenderingResourceSections, std::string_view> RenderingRequestDecoder::
+    decodeResourceSections(const RenderingRequestView& request) noexcept {
+    RenderingResourceSections resourceSections;
+    const auto requestsPayload = findPayload(
+        request, RenderingProtocol::m_section_resource_requests,
+        RenderingProtocol::m_resource_request_stride);
+    if (!requestsPayload.has_value()) {
+        return std::unexpected(requestsPayload.error());
+    }
+    const auto imageDescriptionsPayload = findPayload(
+        request, RenderingProtocol::m_section_image_descriptions,
+        RenderingProtocol::m_image_description_stride);
+    if (!imageDescriptionsPayload.has_value()) {
+        return std::unexpected(imageDescriptionsPayload.error());
+    }
+    const auto bufferDescriptionsPayload = findPayload(
+        request, RenderingProtocol::m_section_buffer_descriptions,
+        RenderingProtocol::m_buffer_description_stride);
+    if (!bufferDescriptionsPayload.has_value()) {
+        return std::unexpected(bufferDescriptionsPayload.error());
+    }
+    const auto rangesPayload = findPayload(
+        request, RenderingProtocol::m_section_resource_ranges,
+        RenderingProtocol::m_resource_range_stride);
+    if (!rangesPayload.has_value()) {
+        return std::unexpected(rangesPayload.error());
+    }
+    const auto tokensPayload = findPayload(
+        request, RenderingProtocol::m_section_completion_tokens,
+        RenderingProtocol::m_completion_token_stride);
+    if (!tokensPayload.has_value()) {
+        return std::unexpected(tokensPayload.error());
+    }
+    const auto uploadsPayload = findPayload(
+        request, RenderingProtocol::m_section_resource_uploads,
+        RenderingProtocol::m_resource_upload_stride);
+    if (!uploadsPayload.has_value()) {
+        return std::unexpected(uploadsPayload.error());
+    }
+    const auto dataBytesPayload = findPayload(
+        request, RenderingProtocol::m_section_data_bytes, 1u);
+    if (!dataBytesPayload.has_value()) {
+        return std::unexpected(dataBytesPayload.error());
+    }
+    resourceSections.m_data_bytes = dataBytesPayload.value();
+
+    const std::span<const std::byte> requests = requestsPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < requests.size();
+         rowBase += RenderingProtocol::m_resource_request_stride) {
+        if (!isZeroRange(
+                requests, rowBase + RenderingProtocol::m_resource_request_reserved_offset, 8u)) {
+            return std::unexpected("resource request reserved words must be zero");
+        }
+        ResourceRequestDescription description;
+        description.m_description_revision = readUint64At(requests, rowBase,
+            RenderingProtocol::m_resource_request_description_revision_offset);
+        description.m_content_version = readUint64At(requests, rowBase,
+            RenderingProtocol::m_resource_request_content_version_offset);
+        description.m_description_kind = readUint32At(requests, rowBase,
+            RenderingProtocol::m_resource_request_description_kind_offset);
+        description.m_description_index = readUint64At(requests, rowBase,
+            RenderingProtocol::m_resource_request_description_index_offset);
+        description.m_external_registration_token = readUint64At(requests, rowBase,
+            RenderingProtocol::m_resource_request_external_token_offset);
+        const std::uint32_t ownershipCode = readUint32At(requests, rowBase,
+            RenderingProtocol::m_resource_request_ownership_offset);
+        const std::optional<Resources::ResourceOwnership> ownership =
+            Resources::resourceOwnershipFromProtocolCode(ownershipCode);
+        if (!ownership.has_value()) {
+            return std::unexpected("unknown resource ownership code");
+        }
+        description.m_ownership = ownership.value();
+        const auto resourceHandle = decodeResourceHandle(
+            requests, rowBase + RenderingProtocol::m_resource_request_handle_offset);
+        if (!resourceHandle.has_value()) {
+            return std::unexpected(resourceHandle.error());
+        }
+        description.m_resource_handle = resourceHandle.value();
+        const std::optional<PlanWindow> rangeWindow = readPlanWindow(requests, rowBase,
+            RenderingProtocol::m_resource_request_first_range_offset,
+            RenderingProtocol::m_resource_request_range_count_offset);
+        const std::optional<PlanWindow> completionWindow = readPlanWindow(requests, rowBase,
+            RenderingProtocol::m_resource_request_first_completion_offset,
+            RenderingProtocol::m_resource_request_completion_count_offset);
+        if (!rangeWindow.has_value() || !completionWindow.has_value()) {
+            return std::unexpected("resource request window leaves the int domain");
+        }
+        description.m_initial_range_window = rangeWindow.value();
+        description.m_producer_completion_window = completionWindow.value();
+        if (description.m_description_revision > m_maximum_positive_long
+            || description.m_content_version > m_maximum_positive_long
+            || description.m_description_index > m_maximum_positive_long
+            || description.m_external_registration_token > m_maximum_positive_long
+            || !description.isValid()) {
+            return std::unexpected("resource request carries an invalid identity or version");
+        }
+        resourceSections.m_requests.push_back(description);
+    }
+
+    const std::span<const std::byte> imageDescriptions = imageDescriptionsPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < imageDescriptions.size();
+         rowBase += RenderingProtocol::m_image_description_stride) {
+        if (!isZeroRange(imageDescriptions,
+                rowBase + RenderingProtocol::m_image_description_reserved_offset, 24u)) {
+            return std::unexpected("image description reserved words must be zero");
+        }
+        ImageDescription description;
+        description.m_format = readUint32At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_format_offset);
+        description.m_width = readUint32At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_width_offset);
+        description.m_height = readUint32At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_height_offset);
+        description.m_depth = readUint32At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_depth_offset);
+        description.m_mipmap_level_count = readUint32At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_mip_count_offset);
+        description.m_layer_count = readUint32At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_layer_count_offset);
+        description.m_sample_count = readUint32At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_sample_count_offset);
+        description.m_usage_mask = readUint64At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_usage_mask_offset);
+        const std::uint32_t dimensionCode = readUint32At(imageDescriptions, rowBase,
+            RenderingProtocol::m_image_description_dimension_offset);
+        const std::optional<Resources::ImageDimension> dimension =
+            Resources::imageDimensionFromProtocolCode(dimensionCode);
+        if (!dimension.has_value()) {
+            return std::unexpected("unknown image dimension code");
+        }
+        description.m_dimension = dimension.value();
+        if (!isNonNegativeInt(description.m_width) || !isNonNegativeInt(description.m_height)
+            || !isNonNegativeInt(description.m_depth)
+            || !isNonNegativeInt(description.m_mipmap_level_count)
+            || !isNonNegativeInt(description.m_layer_count) || !description.isValid()) {
+            return std::unexpected("image description carries an invalid extent or usage");
+        }
+        resourceSections.m_image_descriptions.push_back(description);
+    }
+
+    const std::span<const std::byte> bufferDescriptions = bufferDescriptionsPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < bufferDescriptions.size();
+         rowBase += RenderingProtocol::m_buffer_description_stride) {
+        if (readUint32At(bufferDescriptions, rowBase,
+                RenderingProtocol::m_buffer_description_reserved_offset) != 0u) {
+            return std::unexpected("buffer description reserved words must be zero");
+        }
+        BufferDescription description;
+        description.m_byte_size = readUint64At(bufferDescriptions, rowBase,
+            RenderingProtocol::m_buffer_description_byte_size_offset);
+        description.m_alignment = readUint64At(bufferDescriptions, rowBase,
+            RenderingProtocol::m_buffer_description_alignment_offset);
+        description.m_usage_mask = readUint64At(bufferDescriptions, rowBase,
+            RenderingProtocol::m_buffer_description_usage_mask_offset);
+        const std::uint32_t memoryKindCode = readUint32At(bufferDescriptions, rowBase,
+            RenderingProtocol::m_buffer_description_memory_kind_offset);
+        if (!isAssignedCommandStreamBufferMemoryKind(memoryKindCode)) {
+            return std::unexpected("unknown buffer memory kind code");
+        }
+        description.m_memory_kind =
+            static_cast<CommandStreamBufferMemoryKind>(memoryKindCode);
+        if (description.m_byte_size > m_maximum_positive_long
+            || !description.isValid()) {
+            return std::unexpected("buffer description carries an invalid size or usage");
+        }
+        resourceSections.m_buffer_descriptions.push_back(description);
+    }
+
+    const std::span<const std::byte> ranges = rangesPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < ranges.size();
+         rowBase += RenderingProtocol::m_resource_range_stride) {
+        const auto resourceRange = decodeResourceRange(ranges, rowBase);
+        if (!resourceRange.has_value()) {
+            return std::unexpected(resourceRange.error());
+        }
+        resourceSections.m_ranges.push_back(resourceRange.value());
+    }
+
+    const std::span<const std::byte> tokens = tokensPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < tokens.size();
+         rowBase += RenderingProtocol::m_completion_token_stride) {
+        if (readUint32At(tokens, rowBase,
+                RenderingProtocol::m_completion_token_reserved_offset) != 0u) {
+            return std::unexpected("completion token reserved words must be zero");
+        }
+        Foundation::CompletionToken completionToken;
+        completionToken.m_device_generation = readUint64At(tokens, rowBase,
+            RenderingProtocol::m_completion_token_device_generation_offset);
+        completionToken.m_queue_identifier = readUint32At(tokens, rowBase,
+            RenderingProtocol::m_completion_token_queue_identifier_offset);
+        completionToken.m_submission_sequence = readUint64At(tokens, rowBase,
+            RenderingProtocol::m_completion_token_submission_sequence_offset);
+        if (!isPositiveLong(completionToken.m_device_generation)
+            || !isPositiveLong(completionToken.m_submission_sequence)
+            || !isNonNegativeInt(completionToken.m_queue_identifier)) {
+            return std::unexpected("completion token is outside its domain");
+        }
+        resourceSections.m_completion_tokens.push_back(completionToken);
+    }
+
+    const std::span<const std::byte> uploads = uploadsPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < uploads.size();
+         rowBase += RenderingProtocol::m_resource_upload_stride) {
+        if (readUint32At(uploads, rowBase,
+                RenderingProtocol::m_resource_upload_reserved_offset) != 0u) {
+            return std::unexpected("resource upload reserved words must be zero");
+        }
+        ResourceUpload upload;
+        upload.m_blob_relative_offset = readUint64At(uploads, rowBase,
+            RenderingProtocol::m_resource_upload_blob_offset_offset);
+        upload.m_byte_count = readUint64At(uploads, rowBase,
+            RenderingProtocol::m_resource_upload_byte_count_offset);
+        upload.m_row_pitch_bytes = readUint64At(uploads, rowBase,
+            RenderingProtocol::m_resource_upload_row_pitch_offset);
+        upload.m_image_pitch_bytes = readUint64At(uploads, rowBase,
+            RenderingProtocol::m_resource_upload_image_pitch_offset);
+        upload.m_declared_pass_identifier = readUint64At(uploads, rowBase,
+            RenderingProtocol::m_resource_upload_declared_pass_offset);
+        upload.m_upload_identifier = readUint64At(uploads, rowBase,
+            RenderingProtocol::m_resource_upload_identifier_offset);
+        const std::uint32_t uploadKindCode = readUint32At(uploads, rowBase,
+            RenderingProtocol::m_resource_upload_kind_offset);
+        const std::optional<Resources::ResourceUploadKind> uploadKind =
+            Resources::resourceUploadKindFromProtocolCode(uploadKindCode);
+        if (!uploadKind.has_value()) {
+            return std::unexpected("unknown resource upload kind code");
+        }
+        upload.m_upload_kind = uploadKind.value();
+        const auto targetHandle = decodeResourceHandle(
+            uploads, rowBase + RenderingProtocol::m_resource_upload_target_handle_offset);
+        if (!targetHandle.has_value()) {
+            return std::unexpected(targetHandle.error());
+        }
+        upload.m_target_handle = targetHandle.value();
+        const auto targetRange = decodeResourceRange(
+            uploads, rowBase + RenderingProtocol::m_resource_upload_target_range_offset);
+        if (!targetRange.has_value()) {
+            return std::unexpected(targetRange.error());
+        }
+        upload.m_target_range = targetRange.value();
+        if (upload.m_blob_relative_offset > m_maximum_positive_long
+            || upload.m_byte_count > m_maximum_positive_long
+            || upload.m_row_pitch_bytes > m_maximum_positive_long
+            || upload.m_image_pitch_bytes > m_maximum_positive_long
+            || !isPositiveLong(upload.m_declared_pass_identifier)
+            || !isPositiveLong(upload.m_upload_identifier) || !upload.isValid()) {
+            return std::unexpected("resource upload carries an invalid range or identity");
+        }
+        resourceSections.m_uploads.push_back(upload);
+    }
+
+    // Cross-table validation of the request windows against their own sections.
+    for (std::size_t requestIndex = 0u; requestIndex < resourceSections.m_requests.size();
+         ++requestIndex) {
+        const ResourceRequestDescription& description =
+            resourceSections.m_requests[requestIndex];
+        for (std::size_t earlierIndex = 0u; earlierIndex < requestIndex; ++earlierIndex) {
+            if (resourceSections.m_requests[earlierIndex].m_resource_handle
+                == description.m_resource_handle) {
+                return std::unexpected("resource request handles must be unique");
+            }
+        }
+        const bool isImage = description.m_resource_handle.m_resource_kind
+            == Foundation::ResourceKind::IMAGE;
+        const std::size_t descriptionCount = isImage
+            ? resourceSections.m_image_descriptions.size()
+            : resourceSections.m_buffer_descriptions.size();
+        if (description.m_description_index >= descriptionCount) {
+            return std::unexpected("resource request description index leaves its table");
+        }
+        if (!windowFits(description.m_initial_range_window, resourceSections.m_ranges.size())
+            || !windowFits(description.m_producer_completion_window,
+                    resourceSections.m_completion_tokens.size())) {
+            return std::unexpected("resource request window leaves its section");
+        }
+        for (std::uint32_t rangeOffset = 0u;
+             rangeOffset < description.m_initial_range_window.m_item_count; ++rangeOffset) {
+            const Foundation::ResourceRange& initialRange = resourceSections.m_ranges[
+                description.m_initial_range_window.m_first_index + rangeOffset];
+            const bool isImageRange =
+                initialRange.m_kind == Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES;
+            if (isImageRange != isImage) {
+                return std::unexpected("initial range kind differs from its description kind");
+            }
+        }
+        if (!isImage) {
+            const BufferDescription& bufferDescription = resourceSections.m_buffer_descriptions[
+                static_cast<std::size_t>(description.m_description_index)];
+            if (bufferDescription.m_memory_kind == CommandStreamBufferMemoryKind::None
+                && description.m_ownership != Resources::ResourceOwnership::BORROWED) {
+                return std::unexpected("absent buffer memory placement is only for borrowed");
+            }
+        }
+    }
+
+    for (std::size_t uploadIndex = 0u; uploadIndex < resourceSections.m_uploads.size();
+         ++uploadIndex) {
+        const ResourceUpload& upload = resourceSections.m_uploads[uploadIndex];
+        bool isRequestedTarget = false;
+        for (const ResourceRequestDescription& description : resourceSections.m_requests) {
+            if (description.m_resource_handle == upload.m_target_handle) {
+                isRequestedTarget = true;
+                break;
+            }
+        }
+        if (!isRequestedTarget) {
+            return std::unexpected("upload target is not a requested resource");
+        }
+        if (upload.m_blob_relative_offset > resourceSections.m_data_bytes.size()
+            || upload.m_byte_count
+                > resourceSections.m_data_bytes.size() - upload.m_blob_relative_offset) {
+            return std::unexpected("upload bytes leave the data section");
+        }
+        if (upload.m_upload_kind != Resources::ResourceUploadKind::BUFFER_IMAGE_COPY
+            && upload.m_byte_count != upload.m_target_range.m_byte_length) {
+            return std::unexpected("upload byte count differs from its declared range");
+        }
+        for (std::size_t earlierIndex = 0u; earlierIndex < uploadIndex; ++earlierIndex) {
+            if (resourceSections.m_uploads[earlierIndex].m_upload_identifier
+                == upload.m_upload_identifier) {
+                return std::unexpected("upload identifiers must be unique inside one execution");
+            }
+        }
+    }
+
+    return resourceSections;
+}
+
 } // namespace BarriEww::Rendering::Interoperability

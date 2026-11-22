@@ -26,7 +26,8 @@ set(BARRIEWW_TEST_SOURCES
     Rendering/FoundationTests.cpp
     Rendering/Interoperability/RenderingRequestDecoderTests.cpp
     Rendering/Interoperability/RenderingRequestPlanDecoderTests.cpp
-    Rendering/Interoperability/RenderingProtocolGoldenTests.cpp)
+    Rendering/Interoperability/RenderingProtocolGoldenTests.cpp
+    Rendering/Interoperability/RenderingResourceSectionDecoderTests.cpp)
 if(BARRIEWW_BACKEND_VULKAN)
     list(APPEND BARRIEWW_TEST_SOURCES
         VulkanContextTests.cpp
