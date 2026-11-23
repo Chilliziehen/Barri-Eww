@@ -11,7 +11,13 @@ import BarriEww.Core.Rendering.Execution.RenderTask;
 import BarriEww.Core.Rendering.Execution.RenderTaskBatch;
 import BarriEww.Core.Rendering.Execution.RenderTaskBuilder;
 import BarriEww.Core.Rendering.Execution.RenderTaskKind;
+import BarriEww.Core.Rendering.Foundation.AccessMode;
 import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
+import BarriEww.Core.Rendering.Foundation.ResourceHandle;
+import BarriEww.Core.Rendering.Foundation.ResourceKind;
+import BarriEww.Core.Rendering.Foundation.ResourceRange;
+import BarriEww.Core.Rendering.Resources.ResourceUsage;
+import java.util.Set;
 import BarriEww.Core.Rendering.Foundation.RenderingErrorCode;
 import BarriEww.Core.Rendering.Foundation.RenderingLimits;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
@@ -31,6 +37,30 @@ class RenderTaskBuilderTests {
     private static final ExecutionIdentity m_execution_identity =
             new ExecutionIdentity(141L, 1L, 1L, 0L);
 
+    private static FramePlan createScopedPlanWithUse() {
+        ResourceHandle handle = new ResourceHandle(5L, 3, 9L, ResourceKind.IMAGE);
+        ResourceRange range = ResourceRange.createImageRange(1, 0, 1, 0, 1);
+        AttachmentConfiguration attachment = new AttachmentConfiguration(0,
+                ResourceReference.forLeaf(handle, range), AttachmentLoadPolicy.CLEAR,
+                ResourceStorePolicy.STORE, new double[] {0.0, 0.0, 0.0, 1.0},
+                WriteCoverage.FULL_RANGE, false);
+        PreparedRenderingScope scope = new PreparedRenderingScope(5L,
+                new PassAttachmentConfiguration(List.of(attachment), null,
+                        new RenderArea(0, 0, 64, 64)));
+        PreparedPass preparedPass = new PreparedPass(1L, 1L, true,
+                new RenderingDescription(List.of(), List.of(), null, null),
+                new MaterialSelectionSnapshot(m_execution_identity, Map.of()), List.of(), 1L,
+                List.of(), List.of(scope));
+        PlannedResourceUse plannedUse = new PlannedResourceUse(1L, handle, range,
+                AccessMode.WRITE, Set.of(), Set.of(ResourceUsage.COLOR_ATTACHMENT),
+                InitializationAction.NONE, WriteCoverage.FULL_RANGE,
+                ResourceStorePolicy.STORE, List.of("test"));
+        return new FramePlan(m_execution_identity,
+                List.of(new PlannedPass(1L, 0, 0, PassExecutionDomain.GRAPHICS, preparedPass,
+                        List.of())),
+                List.of(plannedUse), List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
     private static FramePlan createPlan() {
         PreparedPass preparedPass = new PreparedPass(1L, 1L, true,
                 new RenderingDescription(List.of(), List.of(), null, null),
@@ -40,6 +70,67 @@ class RenderTaskBuilderTests {
                 List.of(new PlannedPass(1L, 0, 0, PassExecutionDomain.GRAPHICS, preparedPass,
                         List.of())),
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
+    @Test
+    void builderEnforcesStableOrderScopeAndUseSubset() throws Exception {
+        RenderTaskBuilder builder = new RenderTaskBuilder(createScopedPlanWithUse(),
+                new FrameResourceView(m_execution_identity, 7L),
+                RenderingLimits.createDevelopmentDefaults());
+        long firstBatch = builder.beginSubmissionBatch(1L, 5, List.of());
+        assertThrows(RenderingOperationException.class,
+                () -> builder.beginSubmissionBatch(1L, 5, List.of()));
+        assertThrows(RenderingOperationException.class,
+                () -> builder.beginSubmissionBatch(1L, 3, List.of(firstBatch)));
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendTask(firstBatch, RenderTaskKind.GRAPHICS, 0L, 7L, null,
+                        List.of(0), List.of()));
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendTask(firstBatch, RenderTaskKind.COMPUTE, 0L, 5L, null,
+                        List.of(0), List.of()));
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendTask(firstBatch, RenderTaskKind.GRAPHICS, 0L, 5L, null,
+                        List.of(0, 0), List.of()));
+        try (Arena localArena = Arena.ofConfined()) {
+            MemorySegment commandBytes = localArena.allocate(16L, 8L);
+            assertTrue(builder.appendTask(firstBatch, RenderTaskKind.GRAPHICS, 0L, 5L,
+                    commandBytes, List.of(0), List.of()) > 0L);
+        }
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendTask(firstBatch, RenderTaskKind.GRAPHICS, 0L, 5L, null,
+                        List.of(0), List.of()));
+        RenderTaskBatch taskBatch = builder.finish();
+        assertEquals(1, taskBatch.getTasks().size());
+        builder.close();
+
+        RenderTaskBuilder uncoveredBuilder = new RenderTaskBuilder(createScopedPlanWithUse(),
+                new FrameResourceView(m_execution_identity, 7L),
+                RenderingLimits.createDevelopmentDefaults());
+        long uncoveredBatch = uncoveredBuilder.beginSubmissionBatch(1L, 0, List.of());
+        try (Arena localArena = Arena.ofConfined()) {
+            MemorySegment commandBytes = localArena.allocate(16L, 8L);
+            assertTrue(uncoveredBuilder.appendTask(uncoveredBatch, RenderTaskKind.COMPUTE, 0L,
+                    0L, commandBytes, List.of(), List.of()) > 0L);
+        }
+        assertThrows(RenderingOperationException.class, uncoveredBuilder::finish);
+        uncoveredBuilder.close();
+    }
+
+    @Test
+    void uploadTasksRejectZeroAndDuplicateIdentities() throws Exception {
+        RenderTaskBuilder builder = new RenderTaskBuilder(createPlan(),
+                new FrameResourceView(m_execution_identity, 7L),
+                RenderingLimits.createDevelopmentDefaults());
+        long batchIdentifier = builder.beginSubmissionBatch(1L, 0, List.of());
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendUploadTask(batchIdentifier, 0L, List.of(0L), List.of(),
+                        List.of()));
+        assertTrue(builder.appendUploadTask(batchIdentifier, 0L, List.of(11L), List.of(),
+                List.of()) > 0L);
+        assertThrows(RenderingOperationException.class,
+                () -> builder.appendUploadTask(batchIdentifier, 1L, List.of(11L), List.of(),
+                        List.of()));
+        builder.close();
     }
 
     @Test

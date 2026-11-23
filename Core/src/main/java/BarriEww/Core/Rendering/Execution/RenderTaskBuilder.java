@@ -7,6 +7,8 @@ import BarriEww.Core.Rendering.Foundation.RenderingLimits;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import BarriEww.Core.Rendering.Graph.FramePlan;
 import BarriEww.Core.Rendering.Graph.PlannedPass;
+import BarriEww.Core.Rendering.Graph.PlannedResourceUse;
+import BarriEww.Core.Rendering.Graph.PreparedRenderingScope;
 import BarriEww.Core.Rendering.Resources.FrameResourceView;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -34,6 +36,7 @@ public final class RenderTaskBuilder implements AutoCloseable {
     private final List<MemorySegment> m_command_streams = new ArrayList<>();
     private final List<ExecutionDependency> m_execution_dependencies = new ArrayList<>();
     private final Set<Long> m_task_identifiers = new LinkedHashSet<>();
+    private final Set<Long> m_upload_identifiers = new LinkedHashSet<>();
     private long m_encoded_byte_count;
     private long m_next_task_identifier = 1L;
     private boolean m_is_finished;
@@ -78,11 +81,24 @@ public final class RenderTaskBuilder implements AutoCloseable {
             throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier,
                     "beginSubmissionBatch", "stableOrderIndex must not be negative");
         }
+        for (MutableBatch existingBatch : m_batches.values()) {
+            if (existingBatch.m_stable_order_index == stableOrderIndex) {
+                throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier,
+                        "beginSubmissionBatch",
+                        "stable order index is already used: " + stableOrderIndex);
+            }
+        }
         for (Long predecessorBatchIdentifier : predecessorBatchIdentifiers) {
-            if (!m_batches.containsKey(predecessorBatchIdentifier)) {
+            MutableBatch predecessorBatch = m_batches.get(predecessorBatchIdentifier);
+            if (predecessorBatch == null) {
                 throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier,
                         "beginSubmissionBatch",
                         "predecessor batch is unknown: " + predecessorBatchIdentifier);
+            }
+            if (predecessorBatch.m_stable_order_index >= stableOrderIndex) {
+                throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier,
+                        "beginSubmissionBatch",
+                        "predecessor batch must precede this batch in stable order");
             }
         }
         long batchIdentifier = m_batches.size() + 1L;
@@ -137,8 +153,12 @@ public final class RenderTaskBuilder implements AutoCloseable {
             }
             commandStreamIndex = m_command_streams.size() - 1;
         }
+        requireStableTaskOrder(batch, executionOrderKey, "appendTask");
+        requireRenderingScope(batch.m_pass_identifier, taskKind, renderingScopeIdentifier,
+                "appendTask");
         requireResourceUsesCovered(batch.m_pass_identifier, resourceUseIndices);
         requireRecordingDependencies(recordingDependencyIdentifiers);
+        batch.m_execution_order_keys.add(executionOrderKey);
         long taskIdentifier = allocateTaskIdentifier(batch.m_pass_identifier);
         RenderTask renderTask = new RenderTask(taskIdentifier, batch.m_pass_identifier,
                 submissionBatchIdentifier, taskKind, executionOrderKey,
@@ -173,8 +193,21 @@ public final class RenderTaskBuilder implements AutoCloseable {
             throw failure(RenderingErrorCode.BUDGET_EXCEEDED, batch.m_pass_identifier,
                     "appendUploadTask", "task count budget is exhausted");
         }
+        requireStableTaskOrder(batch, executionOrderKey, "appendUploadTask");
+        for (Long uploadIdentifier : uploadIdentifiers) {
+            if (uploadIdentifier == null || uploadIdentifier <= 0L) {
+                throw failure(RenderingErrorCode.INVALID_ARGUMENT, batch.m_pass_identifier,
+                        "appendUploadTask", "upload identities must be positive");
+            }
+            if (!m_upload_identifiers.add(uploadIdentifier)) {
+                throw failure(RenderingErrorCode.INVALID_ARGUMENT, batch.m_pass_identifier,
+                        "appendUploadTask",
+                        "upload identity is already used: " + uploadIdentifier);
+            }
+        }
         requireResourceUsesCovered(batch.m_pass_identifier, resourceUseIndices);
         requireRecordingDependencies(recordingDependencyIdentifiers);
+        batch.m_execution_order_keys.add(executionOrderKey);
         long taskIdentifier = allocateTaskIdentifier(batch.m_pass_identifier);
         RenderTask renderTask = new RenderTask(taskIdentifier, batch.m_pass_identifier,
                 submissionBatchIdentifier, RenderTaskKind.UPLOAD, executionOrderKey, 0L, -1,
@@ -240,6 +273,7 @@ public final class RenderTaskBuilder implements AutoCloseable {
                         "finish", "submission batch has no task");
             }
         }
+        requireCompleteUseSubset();
         m_is_finished = true;
         return new RenderTaskBatch(m_frame_plan.getExecutionIdentity(),
                 m_resource_view.getTableIdentifier(), List.copyOf(m_tasks),
@@ -286,16 +320,87 @@ public final class RenderTaskBuilder implements AutoCloseable {
     private void requireResourceUsesCovered(long passIdentifier, List<Integer> resourceUseIndices)
             throws RenderingOperationException {
         int resourceUseCount = m_frame_plan.getResourceUses().size();
+        Set<Integer> uniqueUseIndices = new LinkedHashSet<>();
         for (Integer resourceUseIndex : resourceUseIndices) {
             if (resourceUseIndex == null || resourceUseIndex < 0
                     || resourceUseIndex >= resourceUseCount) {
                 throw failure(RenderingErrorCode.UNDECLARED_ACCESS, passIdentifier,
                         "appendTask", "resource use index is out of range: " + resourceUseIndex);
             }
+            if (!uniqueUseIndices.add(resourceUseIndex)) {
+                throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier,
+                        "appendTask", "resource use index repeats: " + resourceUseIndex);
+            }
             if (m_frame_plan.getResourceUses().get(resourceUseIndex).getPassIdentifier()
                     != passIdentifier) {
                 throw failure(RenderingErrorCode.UNDECLARED_ACCESS, passIdentifier,
                         "appendTask", "resource use belongs to another pass");
+            }
+        }
+    }
+
+    private void requireStableTaskOrder(MutableBatch batch, long executionOrderKey,
+                                        String operationName)
+            throws RenderingOperationException {
+        if (executionOrderKey < 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, batch.m_pass_identifier,
+                    operationName, "executionOrderKey must not be negative");
+        }
+        if (batch.m_execution_order_keys.contains(executionOrderKey)) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, batch.m_pass_identifier,
+                    operationName,
+                    "executionOrderKey is already used inside this batch: "
+                            + executionOrderKey);
+        }
+    }
+
+    private void requireRenderingScope(long passIdentifier, RenderTaskKind taskKind,
+                                       long renderingScopeIdentifier, String operationName)
+            throws RenderingOperationException {
+        if (taskKind != RenderTaskKind.GRAPHICS) {
+            if (renderingScopeIdentifier != 0L) {
+                throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier,
+                        operationName, "non-graphics tasks carry no rendering scope");
+            }
+            return;
+        }
+        if (renderingScopeIdentifier <= 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier, operationName,
+                    "graphics tasks need a positive rendering scope");
+        }
+        List<PreparedRenderingScope> scopes =
+                m_frame_plan.getPass(passIdentifier).getPreparedPass().getRenderingScopes();
+        if (scopes.isEmpty()) {
+            return;
+        }
+        for (PreparedRenderingScope scope : scopes) {
+            if (scope.getScopeIdentifier() == renderingScopeIdentifier) {
+                return;
+            }
+        }
+        throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier, operationName,
+                "rendering scope is not part of the prepared pass: "
+                        + renderingScopeIdentifier);
+    }
+
+    private void requireCompleteUseSubset() throws RenderingOperationException {
+        List<PlannedResourceUse> plannedUses = m_frame_plan.getResourceUses();
+        if (plannedUses.isEmpty()) {
+            return;
+        }
+        Set<Long> passesWithTasks = new LinkedHashSet<>();
+        Set<Integer> referencedUseIndices = new LinkedHashSet<>();
+        for (RenderTask task : m_tasks) {
+            passesWithTasks.add(task.getPassIdentifier());
+            referencedUseIndices.addAll(task.getResourceUseIndices());
+        }
+        for (int useIndex = 0; useIndex < plannedUses.size(); useIndex++) {
+            PlannedResourceUse plannedUse = plannedUses.get(useIndex);
+            if (passesWithTasks.contains(plannedUse.getPassIdentifier())
+                    && !referencedUseIndices.contains(useIndex)) {
+                throw failure(RenderingErrorCode.UNDECLARED_ACCESS,
+                        plannedUse.getPassIdentifier(), "finish",
+                        "planned resource use is not referenced by any task: " + useIndex);
             }
         }
     }
@@ -343,6 +448,7 @@ public final class RenderTaskBuilder implements AutoCloseable {
         private final int m_stable_order_index;
         private final List<Long> m_predecessor_batch_identifiers;
         private final List<Long> m_task_identifiers = new ArrayList<>();
+        private final Set<Long> m_execution_order_keys = new LinkedHashSet<>();
 
         private MutableBatch(long batchIdentifier, long passIdentifier, int stableOrderIndex,
                              List<Long> predecessorBatchIdentifiers) {
