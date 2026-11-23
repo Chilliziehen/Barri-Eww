@@ -37,7 +37,8 @@ set(BARRIEWW_TEST_SOURCES
     Rendering/Interoperability/OwnedInputTests.cpp
     Rendering/Interoperability/RenderingRuntimeBoundaryTests.cpp
     Rendering/Interoperability/RealizationConsistencyTests.cpp
-    Rendering/Interoperability/VulkanResourceManagerTests.cpp)
+    Rendering/Interoperability/VulkanResourceManagerTests.cpp
+    UploadPlanTests.cpp)
 if(BARRIEWW_BACKEND_VULKAN)
     list(APPEND BARRIEWW_TEST_SOURCES
         VulkanContextTests.cpp
@@ -45,6 +46,7 @@ if(BARRIEWW_BACKEND_VULKAN)
         VulkanBufferMappingTests.cpp
         VulkanResourceDriverCleanupTests.cpp
         VulkanImageMappingTests.cpp
+        VulkanCapabilityMappingTests.cpp
         VulkanFrameLoopTests.cpp
         VulkanImageTableTests.cpp
         VulkanPipelineTableTests.cpp

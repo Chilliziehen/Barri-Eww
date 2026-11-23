@@ -69,6 +69,7 @@ target_sources(BarriEwwNative
         src/Rendering/Interoperability/RenderingRequestDecoder.cpp
         src/Rendering/Interoperability/RenderingResponseEncoder.cpp
         src/Rendering/Interoperability/RealizationConsistency.cpp
+        src/Rendering/Interoperability/UploadPlan.cpp
         src/Rendering/Interoperability/VulkanResourceManager.cpp
         src/Rendering/Interoperability/RenderingRuntime.cpp
         src/Rendering/Interoperability/RenderingRuntimeBoundary.cpp)
@@ -102,6 +103,7 @@ if(BARRIEWW_BACKEND_VULKAN)
             src/Vulkan/VulkanBufferMapping.cpp
             src/Vulkan/VkDeviceBufferAllocator.cpp
             src/Vulkan/VulkanImageMapping.cpp
+            src/Vulkan/VulkanCapabilityMapping.cpp
             src/Vulkan/VkDeviceImageAllocator.cpp
             src/Vulkan/VulkanResourceDriver.cpp
             src/Vulkan/VulkanContext.cpp
