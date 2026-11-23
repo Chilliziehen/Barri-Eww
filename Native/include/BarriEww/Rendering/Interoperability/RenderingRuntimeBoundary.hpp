@@ -1,0 +1,72 @@
+#pragma once
+
+#include <cstdint>
+
+namespace BarriEww::Rendering::Interoperability {
+
+/**
+ * @note ThreadSafety: Stateless; every entry point borrows its buffers only for the call.
+ * Exported 0.2 boundary of the rendering runtime. Every export returns an operation status, never
+ * throws, and writes no byte outside the caller-provided response buffer. Input buffers are
+ * validated and copied before any asynchronous work is published.
+ */
+class RenderingRuntimeBoundary {
+public:
+    /**
+     * @param const void* requestBytes Borrowed create request
+     * @param std::uint64_t requestByteCount Request byte count
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t createRenderingRuntime(
+        const void* requestBytes, std::uint64_t requestByteCount, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param const void* requestBytes Borrowed realize request
+     * @param std::uint64_t requestByteCount Request byte count
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t realizeRenderingFrame(
+        std::uint64_t runtimeToken, const void* requestBytes, std::uint64_t requestByteCount,
+        void* responseBytes, std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param const void* requestBytes Borrowed enqueue request
+     * @param std::uint64_t requestByteCount Request byte count
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t enqueueRenderingFrame(
+        std::uint64_t runtimeToken, const void* requestBytes, std::uint64_t requestByteCount,
+        void* responseBytes, std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param std::uint64_t timeoutNanoseconds Bounded wait budget
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t drainRenderingRuntime(
+        std::uint64_t runtimeToken, std::uint64_t timeoutNanoseconds, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t destroyRenderingRuntime(
+        std::uint64_t runtimeToken, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+};
+
+} // namespace BarriEww::Rendering::Interoperability

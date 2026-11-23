@@ -1,0 +1,111 @@
+#include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
+
+namespace BarriEww::Rendering::Interoperability {
+
+NativeObjectRegistry<RenderingRuntime>& RenderingRuntime::getRuntimeRegistry() {
+    static NativeObjectRegistry<RenderingRuntime> registry(m_registry_capacity);
+    return registry;
+}
+
+RenderingRuntime::RenderingRuntime(const RuntimeCreate& create, const RuntimeLimits& limits)
+    : m_owner_thread(std::this_thread::get_id()), m_create(create), m_limits(limits) {
+}
+
+std::expected<std::shared_ptr<RenderingRuntime>, std::string_view> RenderingRuntime::create(
+    const RuntimeCreate& create, const RuntimeLimits& limits) {
+    if (!create.isValid()) {
+        return std::unexpected("runtime bootstrap is outside its domain");
+    }
+    if (!limits.isValid()) {
+        return std::unexpected("runtime limits must all be positive");
+    }
+    if (limits.m_foundation_limits[1] != create.m_maximum_resource_count
+        || limits.m_foundation_limits[4] != create.m_maximum_tasks_per_execution
+        || limits.m_foundation_limits[7] != create.m_maximum_frames_in_flight) {
+        return std::unexpected("task, resource and in-flight budgets must be identical");
+    }
+    auto runtime = std::shared_ptr<RenderingRuntime>(new RenderingRuntime(create, limits));
+    const auto inserted = getRuntimeRegistry().insert(runtime, m_library_owner_token);
+    if (!inserted.has_value()) {
+        return std::unexpected(inserted.error());
+    }
+    runtime->m_runtime_token = inserted.value();
+    return runtime;
+}
+
+std::uint64_t RenderingRuntime::getRuntimeToken() const noexcept {
+    return m_runtime_token;
+}
+
+std::uint64_t RenderingRuntime::getDeviceGeneration() const noexcept {
+    return m_create.m_device_generation;
+}
+
+RuntimeState RenderingRuntime::getState() const {
+    const std::lock_guard<std::mutex> stateLock(m_state_mutex);
+    return m_state;
+}
+
+bool RenderingRuntime::isOwnerThread() const {
+    return std::this_thread::get_id() == m_owner_thread;
+}
+
+const RuntimeCreate& RenderingRuntime::getCreate() const noexcept {
+    return m_create;
+}
+
+const RuntimeLimits& RenderingRuntime::getLimits() const noexcept {
+    return m_limits;
+}
+
+bool RenderingRuntime::beginDrain() {
+    const std::lock_guard<std::mutex> stateLock(m_state_mutex);
+    if (m_state != RuntimeState::OPEN) {
+        return false;
+    }
+    m_state = RuntimeState::DRAINING;
+    return true;
+}
+
+std::expected<bool, std::string_view> RenderingRuntime::drain(
+    std::uint64_t timeoutNanoseconds) {
+    if (!isOwnerThread()) {
+        return std::unexpected("drain requires the creating thread");
+    }
+    if (timeoutNanoseconds == 0u) {
+        return std::unexpected("drain needs a positive timeout budget");
+    }
+    const std::lock_guard<std::mutex> stateLock(m_state_mutex);
+    if (m_state == RuntimeState::CLOSED) {
+        return std::unexpected("runtime is already closed");
+    }
+    if (m_state == RuntimeState::DEVICE_LOST) {
+        return true;
+    }
+    m_state = RuntimeState::DRAINING;
+    // No CPU worker or GPU submission exists yet, so nothing can outlive this call.
+    return true;
+}
+
+bool RenderingRuntime::close() {
+    if (!isOwnerThread()) {
+        return false;
+    }
+    {
+        const std::lock_guard<std::mutex> stateLock(m_state_mutex);
+        if (m_state == RuntimeState::CLOSED) {
+            return false;
+        }
+        m_state = RuntimeState::CLOSED;
+    }
+    return getRuntimeRegistry().releaseOwner(m_runtime_token, m_library_owner_token);
+}
+
+void RenderingRuntime::markDeviceLost() {
+    const std::lock_guard<std::mutex> stateLock(m_state_mutex);
+    if (m_state != RuntimeState::CLOSED) {
+        m_state = RuntimeState::DEVICE_LOST;
+    }
+}
+
+} // namespace BarriEww::Rendering::Interoperability

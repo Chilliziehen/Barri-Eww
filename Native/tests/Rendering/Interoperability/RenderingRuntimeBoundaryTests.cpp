@@ -1,0 +1,157 @@
+#include "BarriEww/Rendering/Interoperability/RenderingProtocol.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingRuntimeBoundary.hpp"
+#include "BarriEww/Rendering/Interoperability/RuntimeState.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <span>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace BarriEww;
+using namespace BarriEww::Rendering;
+using namespace BarriEww::Rendering::Interoperability;
+
+namespace {
+
+std::vector<std::byte> readFixture(const char* fileName) {
+    const std::string absoluteFilePath =
+        std::string(BARRIEWW_TEST_DATA_DIRECTORY) + "/RenderingProtocol/" + fileName;
+    std::ifstream fileStream(absoluteFilePath, std::ios::binary | std::ios::ate);
+    REQUIRE(fileStream.is_open());
+    const std::streamsize fileByteCount = fileStream.tellg();
+    fileStream.seekg(0);
+    std::vector<std::byte> fileBytes(static_cast<std::size_t>(fileByteCount));
+    fileStream.read(reinterpret_cast<char*>(fileBytes.data()), fileByteCount);
+    return fileBytes;
+}
+
+std::uint32_t readUint32(std::span<const std::byte> bytes, std::size_t offset) {
+    std::uint32_t value = 0u;
+    for (std::size_t byteIndex = 0u; byteIndex < 4u; ++byteIndex) {
+        value |= std::to_integer<std::uint32_t>(bytes[offset + byteIndex]) << (8u * byteIndex);
+    }
+    return value;
+}
+
+std::uint64_t readUint64(std::span<const std::byte> bytes, std::size_t offset) {
+    std::uint64_t value = 0u;
+    for (std::size_t byteIndex = 0u; byteIndex < 8u; ++byteIndex) {
+        value |= std::to_integer<std::uint64_t>(bytes[offset + byteIndex]) << (8u * byteIndex);
+    }
+    return value;
+}
+
+std::span<const std::byte> asSpan(const std::vector<std::byte>& bytes) {
+    return std::span<const std::byte>(bytes.data(), bytes.size());
+}
+
+} // namespace
+
+TEST_CASE("Runtime boundary creates, drains and destroys one runtime token") {
+    const std::vector<std::byte> createRequest = readFixture("RuntimeCreateRequestVersionOne.bin");
+    std::array<std::byte, 1024> responseBuffer{};
+
+    const std::uint32_t createStatus = RenderingRuntimeBoundary::createRenderingRuntime(
+        createRequest.data(), createRequest.size(), responseBuffer.data(), responseBuffer.size());
+    REQUIRE(createStatus == RenderingProtocol::m_operation_status_success);
+
+    const std::span<const std::byte> createResponse(responseBuffer.data(),
+                                                    responseBuffer.size());
+    REQUIRE(readUint32(createResponse, 0u) == RenderingProtocol::m_response_magic);
+    REQUIRE(readUint32(createResponse, 12u) == RenderingProtocol::m_operation_status_success);
+    const std::uint64_t runtimeToken = readUint64(createResponse, 32u);
+    REQUIRE(runtimeToken != 0u);
+    REQUIRE(readUint64(createResponse, 40u) == runtimeToken);
+    REQUIRE(readUint32(createResponse, 72u) >= 2u);
+
+    const std::vector<std::byte> realizeRequest =
+        readFixture("FrameRealizationRequestVersionOne.bin");
+    std::array<std::byte, 1024> realizeResponseBuffer{};
+    const std::uint32_t realizeStatus = RenderingRuntimeBoundary::realizeRenderingFrame(
+        runtimeToken, realizeRequest.data(), realizeRequest.size(), realizeResponseBuffer.data(),
+        realizeResponseBuffer.size());
+    REQUIRE(realizeStatus == RenderingProtocol::m_operation_status_operation_failed);
+    REQUIRE(readUint32(std::span<const std::byte>(realizeResponseBuffer.data(),
+                                                  realizeResponseBuffer.size()), 12u)
+            == RenderingProtocol::m_operation_status_operation_failed);
+
+    const std::vector<std::byte> enqueueRequest =
+        readFixture("FrameEnqueueRequestVersionOne.bin");
+    std::array<std::byte, 1024> enqueueResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::enqueueRenderingFrame(
+                runtimeToken, enqueueRequest.data(), enqueueRequest.size(),
+                enqueueResponseBuffer.data(), enqueueResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_operation_failed);
+
+    std::array<std::byte, 512> drainResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::drainRenderingRuntime(
+                runtimeToken, 1000000u, drainResponseBuffer.data(), drainResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+    const std::span<const std::byte> drainResponse(drainResponseBuffer.data(),
+                                                   drainResponseBuffer.size());
+    REQUIRE(readUint32(drainResponse, 76u) == static_cast<std::uint32_t>(RuntimeState::DRAINING));
+    REQUIRE(readUint64(drainResponse, 88u) == 1u);
+
+    std::array<std::byte, 512> destroyResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::destroyRenderingRuntime(
+                runtimeToken, destroyResponseBuffer.data(), destroyResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+    REQUIRE(readUint32(std::span<const std::byte>(destroyResponseBuffer.data(),
+                                                  destroyResponseBuffer.size()), 76u)
+            == static_cast<std::uint32_t>(RuntimeState::CLOSED));
+
+    std::array<std::byte, 512> secondDestroyBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::destroyRenderingRuntime(
+                runtimeToken, secondDestroyBuffer.data(), secondDestroyBuffer.size())
+            == RenderingProtocol::m_operation_status_stale_handle);
+}
+
+TEST_CASE("Runtime boundary rejects malformed requests and foreign tokens") {
+    const std::vector<std::byte> createRequest = readFixture("RuntimeCreateRequestVersionOne.bin");
+    std::array<std::byte, 1024> responseBuffer{};
+
+    REQUIRE(RenderingRuntimeBoundary::createRenderingRuntime(
+                createRequest.data(), 64u, responseBuffer.data(), responseBuffer.size())
+            == RenderingProtocol::m_operation_status_invalid_argument);
+
+    std::array<std::byte, 96> shortResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::createRenderingRuntime(
+                createRequest.data(), createRequest.size(), shortResponseBuffer.data(),
+                shortResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_buffer_too_small);
+
+    REQUIRE(RenderingRuntimeBoundary::createRenderingRuntime(
+                createRequest.data(), createRequest.size(), responseBuffer.data(),
+                responseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+    const std::uint64_t runtimeToken =
+        readUint64(std::span<const std::byte>(responseBuffer.data(), responseBuffer.size()), 32u);
+
+    std::array<std::byte, 512> staleResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::realizeRenderingFrame(
+                runtimeToken ^ (1ull << 32u), createRequest.data(), createRequest.size(),
+                staleResponseBuffer.data(), staleResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_stale_handle);
+    REQUIRE(RenderingRuntimeBoundary::drainRenderingRuntime(
+                0u, 1000000u, staleResponseBuffer.data(), staleResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_stale_handle);
+
+    std::uint32_t otherThreadStatus = RenderingProtocol::m_operation_status_success;
+    std::thread workerThread([&otherThreadStatus, runtimeToken, &staleResponseBuffer]() {
+        otherThreadStatus = RenderingRuntimeBoundary::drainRenderingRuntime(
+            runtimeToken, 1000000u, staleResponseBuffer.data(), staleResponseBuffer.size());
+    });
+    workerThread.join();
+    REQUIRE(otherThreadStatus == RenderingProtocol::m_operation_status_invalid_argument);
+
+    std::array<std::byte, 256> destroyResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::destroyRenderingRuntime(
+                runtimeToken, destroyResponseBuffer.data(), destroyResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+}

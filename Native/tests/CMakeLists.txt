@@ -34,7 +34,8 @@ set(BARRIEWW_TEST_SOURCES
     Rendering/Interoperability/RenderingEnqueueSectionDecoderTests.cpp
     Rendering/Interoperability/RenderingReadbackTests.cpp
     Rendering/Interoperability/NativeObjectRegistryTests.cpp
-    Rendering/Interoperability/OwnedInputTests.cpp)
+    Rendering/Interoperability/OwnedInputTests.cpp
+    Rendering/Interoperability/RenderingRuntimeBoundaryTests.cpp)
 if(BARRIEWW_BACKEND_VULKAN)
     list(APPEND BARRIEWW_TEST_SOURCES
         VulkanContextTests.cpp
