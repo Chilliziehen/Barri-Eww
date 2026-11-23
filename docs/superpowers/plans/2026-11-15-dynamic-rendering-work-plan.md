@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、24fbf98 缓冲分配、ecad3c1 图像分配） | 0.2 协议面与七份夹具齐全；X02/X03 完成；真实 Vulkan 缓冲与图像链路均落地（中性 usage/memoryKind/维度/采样映射、按 requirements+属性选内存类型、创建绑定、逐级失败清理）；Native 148 用例 6368 断言、Core 全量通过、两侧命名 0 违规 | 剩余：staging 上传、driver 自动挂载（借用句柄→VulkanContext）、能力查询 → 提交协调 → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、ecad3c1 图像分配、d3c8541 能力映射+上传计划） | 0.2 协议面与七份夹具齐全；真实 Vulkan 缓冲/图像分配与逐级清理已通；设备能力映射与 UploadPlan（buffer 字节数、image pitch 覆盖、blob 边界、目标种类）已落地并有测试；Native 154 用例 6429 断言、Core 全量通过、两侧命名 0 违规 | 剩余：上传录制/命令提交、driver 自动挂载（借用句柄→VulkanContext）、create 响应带能力 → 提交协调 → G10/G12 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
