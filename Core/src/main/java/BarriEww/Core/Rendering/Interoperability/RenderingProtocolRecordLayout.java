@@ -464,6 +464,61 @@ public final class RenderingProtocolRecordLayout {
     /** Offset of the reserved words inside a shader blob row. */
     public static final int m_shader_blob_reserved_offset = 28;
 
+    /** Stride of the RUNTIME_CREATE section. */
+    public static final int m_runtime_create_stride = 128;
+    /** Stride of the RUNTIME_LIMITS section. */
+    public static final int m_runtime_limits_stride = 128;
+
+    /** Offset of the instance handle inside a runtime create row. */
+    public static final int m_runtime_create_instance_handle_offset = 0;
+    /** Offset of the physical device handle inside a runtime create row. */
+    public static final int m_runtime_create_physical_device_offset = 8;
+    /** Offset of the logical device handle inside a runtime create row. */
+    public static final int m_runtime_create_logical_device_offset = 16;
+    /** Offset of the graphics queue handle inside a runtime create row. */
+    public static final int m_runtime_create_graphics_queue_offset = 24;
+    /** Offset of the present queue handle inside a runtime create row. */
+    public static final int m_runtime_create_present_queue_offset = 32;
+    /** Offset of the surface handle inside a runtime create row. */
+    public static final int m_runtime_create_surface_offset = 40;
+    /** Offset of the device generation inside a runtime create row. */
+    public static final int m_runtime_create_device_generation_offset = 48;
+    /** Offset of the host owner generation inside a runtime create row. */
+    public static final int m_runtime_create_host_owner_generation_offset = 56;
+    /** Offset of the graphics queue family inside a runtime create row. */
+    public static final int m_runtime_create_graphics_queue_family_offset = 64;
+    /** Offset of the present queue family inside a runtime create row. */
+    public static final int m_runtime_create_present_queue_family_offset = 68;
+    /** Offset of the worker count inside a runtime create row. */
+    public static final int m_runtime_create_worker_count_offset = 72;
+    /** Offset of the queue capacity inside a runtime create row. */
+    public static final int m_runtime_create_queue_capacity_offset = 76;
+    /** Offset of the frames in flight inside a runtime create row. */
+    public static final int m_runtime_create_frames_in_flight_offset = 80;
+    /** Offset of the enabled API version inside a runtime create row. */
+    public static final int m_runtime_create_api_version_offset = 84;
+    /** Offset of the maximum tasks per execution inside a runtime create row. */
+    public static final int m_runtime_create_maximum_tasks_offset = 88;
+    /** Offset of the maximum input bytes inside a runtime create row. */
+    public static final int m_runtime_create_maximum_input_bytes_offset = 96;
+    /** Offset of the maximum resource count inside a runtime create row. */
+    public static final int m_runtime_create_maximum_resource_count_offset = 104;
+    /** Offset of the enabled capability mask inside a runtime create row. */
+    public static final int m_runtime_create_capability_mask_offset = 112;
+    /** Offset of the shutdown timeout inside a runtime create row. */
+    public static final int m_runtime_create_shutdown_timeout_offset = 120;
+
+    /** Offset of the first runtime limit inside a runtime limits row. */
+    public static final int m_runtime_limits_first_offset = 0;
+    /** Offset of the maximum receipt count inside a runtime limits row. */
+    public static final int m_runtime_limits_maximum_receipt_count_offset = 96;
+    /** Offset of the maximum descriptor count inside a runtime limits row. */
+    public static final int m_runtime_limits_maximum_descriptor_count_offset = 104;
+    /** Offset of the maximum barrier count inside a runtime limits row. */
+    public static final int m_runtime_limits_maximum_barrier_count_offset = 112;
+    /** Offset of the reserved words inside a runtime limits row. */
+    public static final int m_runtime_limits_reserved_offset = 120;
+
     private RenderingProtocolRecordLayout() {
     }
 }

@@ -6,6 +6,7 @@ import BarriEww.Core.Rendering.Foundation.RenderingFailure;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import BarriEww.Core.Rendering.Foundation.ResourceHandle;
 import BarriEww.Core.Rendering.Foundation.ResourceRange;
+import BarriEww.Core.Rendering.Foundation.RenderingLimits;
 import BarriEww.Core.Rendering.Foundation.ResourceKind;
 import BarriEww.Core.Rendering.Foundation.ResourceRangeKind;
 import BarriEww.Core.Rendering.Graph.AttachmentConfiguration;
@@ -1174,6 +1175,138 @@ public final class RenderingProtocolRecords {
                 RenderingProtocolCode.shaderStageBit(shaderStage));
         target.set(m_integer_layout, byteOffset
                 + RenderingProtocolRecordLayout.m_shader_blob_reserved_offset, 0);
+    }
+
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param RenderingRuntimeCreateInfo createInfo Bootstrap parameters to encode
+     * @throws RenderingOperationException When the record leaves the slice
+     */
+    public static void writeRuntimeCreate(MemorySegment target, long byteOffset,
+                                          RenderingRuntimeCreateInfo createInfo)
+            throws RenderingOperationException {
+        Objects.requireNonNull(createInfo, "createInfo");
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_runtime_create_stride,
+                "writeRuntimeCreate");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_instance_handle_offset,
+                createInfo.getInstanceHandle());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_physical_device_offset,
+                createInfo.getPhysicalDeviceHandle());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_logical_device_offset,
+                createInfo.getLogicalDeviceHandle());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_graphics_queue_offset,
+                createInfo.getGraphicsQueueHandle());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_present_queue_offset,
+                createInfo.getPresentQueueHandle());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_surface_offset,
+                createInfo.getSurfaceHandle());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_device_generation_offset,
+                createInfo.getDeviceGeneration());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_runtime_create_host_owner_generation_offset,
+                createInfo.getHostOwnerGeneration());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_runtime_create_graphics_queue_family_offset,
+                createInfo.getGraphicsQueueFamily());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_present_queue_family_offset,
+                createInfo.getPresentQueueFamily());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_worker_count_offset,
+                createInfo.getWorkerCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_queue_capacity_offset,
+                createInfo.getQueueCapacity());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_frames_in_flight_offset,
+                createInfo.getMaximumFramesInFlight());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_api_version_offset,
+                createInfo.getEnabledApplicationProgrammingInterfaceVersion());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_maximum_tasks_offset,
+                createInfo.getMaximumTasksPerExecution());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_runtime_create_maximum_input_bytes_offset,
+                createInfo.getMaximumInputBytes());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_runtime_create_maximum_resource_count_offset,
+                createInfo.getMaximumResourceCount());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_capability_mask_offset,
+                createInfo.getEnabledCapabilityMask());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_create_shutdown_timeout_offset,
+                createInfo.getShutdownTimeoutNanoseconds());
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param RenderingRuntimeCreateInfo createInfo Bootstrap parameters of the same request
+     * @param RenderingLimits limits Foundation limits of the same runtime
+     * @throws RenderingOperationException When the budgets disagree or the record leaves the slice
+     */
+    public static void writeRuntimeLimits(MemorySegment target, long byteOffset,
+                                          RenderingRuntimeCreateInfo createInfo,
+                                          RenderingLimits limits)
+            throws RenderingOperationException {
+        Objects.requireNonNull(createInfo, "createInfo");
+        Objects.requireNonNull(limits, "limits");
+        if (!createInfo.isConsistentWith(limits)) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeRuntimeLimits",
+                    "task, resource and in-flight budgets must be identical");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_runtime_limits_stride,
+                "writeRuntimeLimits");
+        long[] limitValues = {
+                limits.getMaximumPassCount(),
+                limits.getMaximumResourceCount(),
+                limits.getMaximumResourceAccessCount(),
+                limits.getMaximumResourcePartitionCount(),
+                limits.getMaximumTaskCount(),
+                limits.getMaximumUploadByteCount(),
+                limits.getMaximumCommandByteCount(),
+                limits.getMaximumInFlightExecutionCount(),
+                limits.getMaximumReplanAttemptCount(),
+                limits.getMaximumHistoryVersionCount(),
+                limits.getMaximumAssetDependencyDepth(),
+                limits.getMaximumRetiredByteCount()};
+        for (int limitIndex = 0; limitIndex < limitValues.length; limitIndex++) {
+            if (limitValues[limitIndex] <= 0L) {
+                throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeRuntimeLimits",
+                        "every runtime limit must be positive");
+            }
+            target.set(m_long_layout, byteOffset
+                    + RenderingProtocolRecordLayout.m_runtime_limits_first_offset
+                    + 8L * limitIndex, limitValues[limitIndex]);
+        }
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_runtime_limits_maximum_receipt_count_offset,
+                createInfo.getMaximumReceiptCount());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_runtime_limits_maximum_descriptor_count_offset,
+                createInfo.getMaximumDescriptorCount());
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_runtime_limits_maximum_barrier_count_offset,
+                createInfo.getMaximumBarrierCount());
+        target.set(m_long_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_runtime_limits_reserved_offset, 0L);
     }
 
     private static void writeClearValues(MemorySegment target, long byteOffset,

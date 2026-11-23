@@ -16,6 +16,8 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_header_byte_size = 96u;
     static constexpr std::uint32_t m_section_entry_byte_size = 32u;
 
+    static constexpr std::uint32_t m_section_runtime_create = 1u;
+    static constexpr std::uint32_t m_section_runtime_limits = 2u;
     static constexpr std::uint32_t m_section_planned_passes = 10u;
     static constexpr std::uint32_t m_section_planned_resource_uses = 11u;
     static constexpr std::uint32_t m_section_synchronization_requirements = 12u;
@@ -39,6 +41,8 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_section_shader_blobs = 32u;
     static constexpr std::uint32_t m_section_data_bytes = 33u;
 
+    static constexpr std::uint32_t m_runtime_create_stride = 128u;
+    static constexpr std::uint32_t m_runtime_limits_stride = 128u;
     static constexpr std::uint32_t m_planned_pass_stride = 64u;
     static constexpr std::uint32_t m_rendering_scope_stride = 48u;
     static constexpr std::uint32_t m_pass_attachment_stride = 128u;
@@ -278,6 +282,32 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_shader_blob_content_version_offset = 16u;
     static constexpr std::uint32_t m_shader_blob_stage_offset = 24u;
     static constexpr std::uint32_t m_shader_blob_reserved_offset = 28u;
+
+    static constexpr std::uint32_t m_runtime_create_instance_handle_offset = 0u;
+    static constexpr std::uint32_t m_runtime_create_physical_device_offset = 8u;
+    static constexpr std::uint32_t m_runtime_create_logical_device_offset = 16u;
+    static constexpr std::uint32_t m_runtime_create_graphics_queue_offset = 24u;
+    static constexpr std::uint32_t m_runtime_create_present_queue_offset = 32u;
+    static constexpr std::uint32_t m_runtime_create_surface_offset = 40u;
+    static constexpr std::uint32_t m_runtime_create_device_generation_offset = 48u;
+    static constexpr std::uint32_t m_runtime_create_host_owner_generation_offset = 56u;
+    static constexpr std::uint32_t m_runtime_create_graphics_queue_family_offset = 64u;
+    static constexpr std::uint32_t m_runtime_create_present_queue_family_offset = 68u;
+    static constexpr std::uint32_t m_runtime_create_worker_count_offset = 72u;
+    static constexpr std::uint32_t m_runtime_create_queue_capacity_offset = 76u;
+    static constexpr std::uint32_t m_runtime_create_frames_in_flight_offset = 80u;
+    static constexpr std::uint32_t m_runtime_create_api_version_offset = 84u;
+    static constexpr std::uint32_t m_runtime_create_maximum_tasks_offset = 88u;
+    static constexpr std::uint32_t m_runtime_create_maximum_input_bytes_offset = 96u;
+    static constexpr std::uint32_t m_runtime_create_maximum_resource_count_offset = 104u;
+    static constexpr std::uint32_t m_runtime_create_capability_mask_offset = 112u;
+    static constexpr std::uint32_t m_runtime_create_shutdown_timeout_offset = 120u;
+
+    static constexpr std::uint32_t m_runtime_limits_first_offset = 0u;
+    static constexpr std::uint32_t m_runtime_limits_maximum_receipt_count_offset = 96u;
+    static constexpr std::uint32_t m_runtime_limits_maximum_descriptor_count_offset = 104u;
+    static constexpr std::uint32_t m_runtime_limits_maximum_barrier_count_offset = 112u;
+    static constexpr std::uint32_t m_runtime_limits_reserved_offset = 120u;
 
     static constexpr std::uint32_t m_output_name_maximum_byte_count = 256u;
 };

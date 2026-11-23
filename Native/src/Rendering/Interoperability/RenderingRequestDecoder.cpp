@@ -1684,4 +1684,106 @@ std::expected<RenderingMaterialSections, std::string_view> RenderingRequestDecod
     return materialSections;
 }
 
+
+std::expected<RenderingCreateSections, std::string_view> RenderingRequestDecoder::
+    decodeCreateSections(const RenderingRequestView& request) noexcept {
+    const auto createPayload = findPayload(
+        request, RenderingProtocol::m_section_runtime_create,
+        RenderingProtocol::m_runtime_create_stride);
+    if (!createPayload.has_value()) {
+        return std::unexpected(createPayload.error());
+    }
+    const auto limitsPayload = findPayload(
+        request, RenderingProtocol::m_section_runtime_limits,
+        RenderingProtocol::m_runtime_limits_stride);
+    if (!limitsPayload.has_value()) {
+        return std::unexpected(limitsPayload.error());
+    }
+    const auto createSection = request.findSection(RenderingProtocol::m_section_runtime_create);
+    const auto limitsSection = request.findSection(RenderingProtocol::m_section_runtime_limits);
+    if (!createSection.has_value() || createSection->m_element_count != 1u) {
+        return std::unexpected("create requests need exactly one runtime create record");
+    }
+    if (!limitsSection.has_value() || limitsSection->m_element_count != 1u) {
+        return std::unexpected("create requests need exactly one runtime limits record");
+    }
+    const std::span<const std::byte> createBytes = createPayload.value();
+    const std::span<const std::byte> limitBytes = limitsPayload.value();
+
+    RenderingCreateSections sections;
+    RuntimeCreate& create = sections.m_create;
+    create.m_instance_handle = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_instance_handle_offset);
+    create.m_physical_device_handle = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_physical_device_offset);
+    create.m_logical_device_handle = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_logical_device_offset);
+    create.m_graphics_queue_handle = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_graphics_queue_offset);
+    create.m_present_queue_handle = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_present_queue_offset);
+    create.m_surface_handle = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_surface_offset);
+    create.m_device_generation = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_device_generation_offset);
+    create.m_host_owner_generation = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_host_owner_generation_offset);
+    create.m_graphics_queue_family = readUint32At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_graphics_queue_family_offset);
+    create.m_present_queue_family = readUint32At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_present_queue_family_offset);
+    create.m_worker_count = readUint32At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_worker_count_offset);
+    create.m_queue_capacity = readUint32At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_queue_capacity_offset);
+    create.m_maximum_frames_in_flight = readUint32At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_frames_in_flight_offset);
+    create.m_enabled_api_version = readUint32At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_api_version_offset);
+    create.m_maximum_tasks_per_execution = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_maximum_tasks_offset);
+    create.m_maximum_input_bytes = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_maximum_input_bytes_offset);
+    create.m_maximum_resource_count = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_maximum_resource_count_offset);
+    create.m_enabled_capability_mask = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_capability_mask_offset);
+    create.m_shutdown_timeout_nanoseconds = readUint64At(createBytes, 0u,
+        RenderingProtocol::m_runtime_create_shutdown_timeout_offset);
+    if (!isNonNegativeInt(create.m_graphics_queue_family)
+        || !isNonNegativeInt(create.m_present_queue_family)
+        || !isNonNegativeInt(create.m_worker_count)
+        || !isNonNegativeInt(create.m_queue_capacity)
+        || !isNonNegativeInt(create.m_maximum_frames_in_flight)
+        || !isNonNegativeInt(create.m_enabled_api_version) || !create.isValid()) {
+        return std::unexpected("runtime create carries an invalid handle, generation or budget");
+    }
+
+    RuntimeLimits& limits = sections.m_limits;
+    for (std::size_t limitIndex = 0u; limitIndex < RuntimeLimits::m_foundation_limit_count;
+         ++limitIndex) {
+        limits.m_foundation_limits[limitIndex] = readUint64At(limitBytes, 0u,
+            RenderingProtocol::m_runtime_limits_first_offset
+                + static_cast<std::uint32_t>(8u * limitIndex));
+    }
+    limits.m_maximum_receipt_count = readUint64At(limitBytes, 0u,
+        RenderingProtocol::m_runtime_limits_maximum_receipt_count_offset);
+    limits.m_maximum_descriptor_count = readUint64At(limitBytes, 0u,
+        RenderingProtocol::m_runtime_limits_maximum_descriptor_count_offset);
+    limits.m_maximum_barrier_count = readUint64At(limitBytes, 0u,
+        RenderingProtocol::m_runtime_limits_maximum_barrier_count_offset);
+    if (!isZeroRange(limitBytes, RenderingProtocol::m_runtime_limits_reserved_offset, 8u)) {
+        return std::unexpected("runtime limits reserved words must be zero");
+    }
+    if (!limits.isValid()) {
+        return std::unexpected("runtime limits must all be positive");
+    }
+    if (limits.m_foundation_limits[1] != create.m_maximum_resource_count
+        || limits.m_foundation_limits[4] != create.m_maximum_tasks_per_execution
+        || limits.m_foundation_limits[7] != create.m_maximum_frames_in_flight) {
+        return std::unexpected("task, resource and in-flight budgets must be identical");
+    }
+    return sections;
+}
+
 } // namespace BarriEww::Rendering::Interoperability

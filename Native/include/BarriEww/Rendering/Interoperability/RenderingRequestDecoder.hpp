@@ -20,6 +20,8 @@
 #include "BarriEww/Rendering/Interoperability/ResourceLifetime.hpp"
 #include "BarriEww/Rendering/Interoperability/ResourceRequest.hpp"
 #include "BarriEww/Rendering/Interoperability/ResourceUpload.hpp"
+#include "BarriEww/Rendering/Interoperability/RuntimeCreate.hpp"
+#include "BarriEww/Rendering/Interoperability/RuntimeLimits.hpp"
 #include "BarriEww/Rendering/Interoperability/SynchronizationRequirement.hpp"
 
 #include <cstddef>
@@ -153,6 +155,16 @@ struct RenderingResourceSections {
 };
 
 /**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * Validated bootstrap records of one create request: the borrowed handles and the budgets the
+ * runtime is created with.
+ */
+struct RenderingCreateSections {
+    RuntimeCreate m_create;
+    RuntimeLimits m_limits;
+};
+
+/**
  * @note ThreadSafety: Immutable value over borrowed request bytes; the caller keeps them alive.
  * Validated material, binding and pipeline records of one realize request, with their cross-table
  * indices and shader blob bounds already checked.
@@ -205,6 +217,14 @@ public:
      */
     [[nodiscard]] static std::expected<RenderingMaterialSections, std::string_view>
     decodeMaterialSections(const RenderingRequestView& request) noexcept;
+
+    /**
+     * @param RenderingRequestView request Decoded envelope
+     * @return std::expected<RenderingCreateSections, std::string_view> Validated create records, or
+     *         a stable reason when a budget, a handle or a capability bit is invalid
+     */
+    [[nodiscard]] static std::expected<RenderingCreateSections, std::string_view>
+    decodeCreateSections(const RenderingRequestView& request) noexcept;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

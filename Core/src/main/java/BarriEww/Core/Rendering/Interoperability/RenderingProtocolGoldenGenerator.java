@@ -95,6 +95,44 @@ public final class RenderingProtocolGoldenGenerator {
                 outputDirectory.resolve("FrameRealizationRequestVersionOne.bin");
         Files.write(realizationFixture, buildFrameRealizationRequest());
         System.out.println("wrote " + realizationFixture);
+        Path createFixture = outputDirectory.resolve("RuntimeCreateRequestVersionOne.bin");
+        Files.write(createFixture, buildRuntimeCreateRequest());
+        System.out.println("wrote " + createFixture);
+    }
+
+    /**
+     * @return byte[] Canonical create request with the runtime create and limit records
+     * @throws RenderingOperationException When a record cannot be encoded
+     */
+    public static byte[] buildRuntimeCreateRequest() throws RenderingOperationException {
+        RenderingRuntimeCreateInfo createInfo = new RenderingRuntimeCreateInfo(1L, 2L, 3L, 4L,
+                5L, 6L, 7L, 8L, 9, 10, 4, 32, 3, 14, 256L, 65536L, 4096L,
+                RenderingRuntimeCreateInfo.m_capability_dynamic_rendering
+                        | RenderingRuntimeCreateInfo.m_capability_synchronization_two,
+                1_000_000_000L, 64L, 1024L, 128L);
+        BarriEww.Core.Rendering.Foundation.RenderingLimits limits =
+                new BarriEww.Core.Rendering.Foundation.RenderingLimits(64, 4096, 8192, 8, 256,
+                        65536L, 1_048_576L, 3, 4, 8, 6, 536_870_912L);
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(m_target_byte_capacity, 8L);
+            RenderingRequestWriter writer =
+                    new RenderingRequestWriter(target, m_maximum_section_count);
+            writer.writeHeader(1, 1L, null, 0L);
+            MemorySegment create = writer.beginSection(
+                    RenderingProtocolSection.m_runtime_create,
+                    RenderingProtocolRecordLayout.m_runtime_create_stride, 1L);
+            RenderingProtocolRecords.writeRuntimeCreate(create, 0L, createInfo);
+            MemorySegment runtimeLimits = writer.beginSection(
+                    RenderingProtocolSection.m_runtime_limits,
+                    RenderingProtocolRecordLayout.m_runtime_limits_stride, 1L);
+            RenderingProtocolRecords.writeRuntimeLimits(runtimeLimits, 0L, createInfo, limits);
+            MemorySegment envelope = writer.finish();
+            byte[] envelopeBytes = new byte[(int) envelope.byteSize()];
+            for (int byteIndex = 0; byteIndex < envelopeBytes.length; byteIndex++) {
+                envelopeBytes[byteIndex] = envelope.get(ValueLayout.JAVA_BYTE, byteIndex);
+            }
+            return envelopeBytes;
+        }
     }
 
     /**

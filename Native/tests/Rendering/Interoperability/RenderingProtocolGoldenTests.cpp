@@ -16,9 +16,9 @@ using namespace BarriEww::Rendering::Interoperability;
 
 namespace {
 
-std::vector<std::byte> readFixture() {
-    const std::string absoluteFilePath = std::string(BARRIEWW_TEST_DATA_DIRECTORY)
-        + "/RenderingProtocol/FrameRealizationRequestVersionOne.bin";
+std::vector<std::byte> readFixtureFile(const char* fileName) {
+    const std::string absoluteFilePath =
+        std::string(BARRIEWW_TEST_DATA_DIRECTORY) + "/RenderingProtocol/" + fileName;
     std::ifstream fileStream(absoluteFilePath, std::ios::binary | std::ios::ate);
     REQUIRE(fileStream.is_open());
     const std::streamsize fileByteCount = fileStream.tellg();
@@ -26,6 +26,10 @@ std::vector<std::byte> readFixture() {
     std::vector<std::byte> fileBytes(static_cast<std::size_t>(fileByteCount));
     fileStream.read(reinterpret_cast<char*>(fileBytes.data()), fileByteCount);
     return fileBytes;
+}
+
+std::vector<std::byte> readFixture() {
+    return readFixtureFile("FrameRealizationRequestVersionOne.bin");
 }
 
 std::span<const std::byte> asSpan(const std::vector<std::byte>& bytes) {
@@ -38,6 +42,13 @@ std::uint32_t readUint32At(std::span<const std::byte> payload, std::size_t offse
         value |= std::to_integer<std::uint32_t>(payload[offset + byteIndex]) << (8u * byteIndex);
     }
     return value;
+}
+
+void writeUint64At(std::vector<std::byte>& bytes, std::size_t offset, std::uint64_t value) {
+    for (std::size_t byteIndex = 0u; byteIndex < 8u; ++byteIndex) {
+        bytes[offset + byteIndex] =
+            static_cast<std::byte>((value >> (8u * byteIndex)) & 0xFFu);
+    }
 }
 
 std::uint64_t readUint64At(std::span<const std::byte> payload, std::size_t offset) {
@@ -190,4 +201,55 @@ TEST_CASE("Committed realization fixture rejects a mutated domain code") {
     REQUIRE(mutatedView.has_value());
     REQUIRE_FALSE(
         RenderingRequestDecoder::decodeRenderingPlan(mutatedView.value()).has_value());
+}
+
+TEST_CASE("Committed create fixture decodes bootstrap and limit records") {
+    const std::vector<std::byte> fixtureBytes = readFixtureFile("RuntimeCreateRequestVersionOne.bin");
+
+    const auto decodedView = RenderingRequestDecoder::decode(asSpan(fixtureBytes));
+    REQUIRE(decodedView.has_value());
+    const RenderingRequestView& request = decodedView.value();
+    REQUIRE(request.getOperationCode() == 1u);
+    REQUIRE(request.getRequestSequence() == 1u);
+    REQUIRE(request.getGraphIdentifier() == 0u);
+    REQUIRE(request.getSections().size() == 2u);
+
+    const auto decodedCreate = RenderingRequestDecoder::decodeCreateSections(request);
+    REQUIRE(decodedCreate.has_value());
+    const RenderingCreateSections& sections = decodedCreate.value();
+    REQUIRE(sections.m_create.m_logical_device_handle == 3u);
+    REQUIRE(sections.m_create.m_device_generation == 7u);
+    REQUIRE(sections.m_create.m_worker_count == 4u);
+    REQUIRE(sections.m_create.m_enabled_api_version == 14u);
+    REQUIRE(sections.m_create.m_maximum_tasks_per_execution == 256u);
+    REQUIRE(sections.m_create.m_enabled_capability_mask == 3u);
+    REQUIRE(sections.m_create.m_shutdown_timeout_nanoseconds == 1000000000u);
+    REQUIRE(sections.m_limits.m_foundation_limits[0] == 64u);
+    REQUIRE(sections.m_limits.m_foundation_limits[11] == 536870912u);
+    REQUIRE(sections.m_limits.m_maximum_receipt_count == 64u);
+    REQUIRE(sections.m_limits.m_maximum_descriptor_count == 1024u);
+    REQUIRE(sections.m_limits.m_maximum_barrier_count == 128u);
+
+    const auto createSection = request.findSection(1u);
+    REQUIRE(createSection.has_value());
+    const std::span<const std::byte> createPayload = request.payloadOf(createSection.value());
+    REQUIRE(readUint64At(createPayload, 16u) == 3u);
+    REQUIRE(readUint32At(createPayload, 84u) == 14u);
+    REQUIRE(readUint64At(createPayload, 120u) == 1000000000u);
+}
+
+TEST_CASE("Committed create fixture rejects a mutated capability mask") {
+    std::vector<std::byte> mutatedBytes = readFixtureFile("RuntimeCreateRequestVersionOne.bin");
+    const auto decodedView = RenderingRequestDecoder::decode(asSpan(mutatedBytes));
+    REQUIRE(decodedView.has_value());
+    const auto createSection = decodedView.value().findSection(1u);
+    REQUIRE(createSection.has_value());
+    const std::size_t createPayloadOffset =
+        static_cast<std::size_t>(createSection->m_byte_offset);
+    writeUint64At(mutatedBytes, createPayloadOffset + 112u, 1ull << 20u);
+
+    const auto mutatedView = RenderingRequestDecoder::decode(asSpan(mutatedBytes));
+    REQUIRE(mutatedView.has_value());
+    REQUIRE_FALSE(
+        RenderingRequestDecoder::decodeCreateSections(mutatedView.value()).has_value());
 }

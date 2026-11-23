@@ -52,6 +52,7 @@ import BarriEww.Core.Rendering.Materials.MaterialClassification;
 import BarriEww.Core.Rendering.Materials.MaterialRenderState;
 import BarriEww.Core.Rendering.Materials.ShaderStageProgram;
 import BarriEww.Core.Rendering.Resources.ResourceUsage;
+import BarriEww.Core.Rendering.Foundation.RenderingLimits;
 
 import BarriEww.Core.CommandStream.CommandStreamBufferMemoryKind;
 import BarriEww.Core.CommandStream.CommandStreamImageFormat;
@@ -586,6 +587,72 @@ class RenderingProtocolRecordsTests {
                     () -> RenderingProtocolRecords.writeMaterialTexture(target, 128L, 5L,
                             m_image_handle, ResourceRange.createImageRange(1, 0, 1, 0, 1), 0, 7,
                             9, 0));
+        }
+    }
+
+    @Test
+    void runtimeCreateAndLimitsRecordsCarryBootstrapAndBudgets() throws Exception {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(512L, 8L);
+            RenderingRuntimeCreateInfo createInfo = new RenderingRuntimeCreateInfo(1L, 2L, 3L,
+                    4L, 5L, 6L, 7L, 8L, 9, 10, 4, 32, 3, 14, 256L, 65536L, 4096L,
+                    RenderingRuntimeCreateInfo.m_capability_dynamic_rendering
+                            | RenderingRuntimeCreateInfo.m_capability_synchronization_two,
+                    1_000_000_000L, 64L, 1024L, 128L);
+            RenderingProtocolRecords.writeRuntimeCreate(target, 0L, createInfo);
+            assertEquals(1L, target.get(m_long_layout, 0L));
+            assertEquals(2L, target.get(m_long_layout, 8L));
+            assertEquals(3L, target.get(m_long_layout, 16L));
+            assertEquals(4L, target.get(m_long_layout, 24L));
+            assertEquals(5L, target.get(m_long_layout, 32L));
+            assertEquals(6L, target.get(m_long_layout, 40L));
+            assertEquals(7L, target.get(m_long_layout, 48L));
+            assertEquals(8L, target.get(m_long_layout, 56L));
+            assertEquals(9, target.get(m_integer_layout, 64L));
+            assertEquals(10, target.get(m_integer_layout, 68L));
+            assertEquals(4, target.get(m_integer_layout, 72L));
+            assertEquals(32, target.get(m_integer_layout, 76L));
+            assertEquals(3, target.get(m_integer_layout, 80L));
+            assertEquals(14, target.get(m_integer_layout, 84L));
+            assertEquals(256L, target.get(m_long_layout, 88L));
+            assertEquals(65536L, target.get(m_long_layout, 96L));
+            assertEquals(4096L, target.get(m_long_layout, 104L));
+            assertEquals(3L, target.get(m_long_layout, 112L));
+            assertEquals(1_000_000_000L, target.get(m_long_layout, 120L));
+
+            RenderingLimits limits = new RenderingLimits(64, 4096, 8192, 8, 256, 65536L,
+                    1_048_576L, 3, 4, 8, 6, 536_870_912L);
+            RenderingProtocolRecords.writeRuntimeLimits(target, 128L, createInfo, limits);
+            assertEquals(64L, target.get(m_long_layout, 128L));
+            assertEquals(4096L, target.get(m_long_layout, 136L));
+            assertEquals(8192L, target.get(m_long_layout, 144L));
+            assertEquals(8L, target.get(m_long_layout, 152L));
+            assertEquals(256L, target.get(m_long_layout, 160L));
+            assertEquals(65536L, target.get(m_long_layout, 168L));
+            assertEquals(1_048_576L, target.get(m_long_layout, 176L));
+            assertEquals(3L, target.get(m_long_layout, 184L));
+            assertEquals(4L, target.get(m_long_layout, 192L));
+            assertEquals(8L, target.get(m_long_layout, 200L));
+            assertEquals(6L, target.get(m_long_layout, 208L));
+            assertEquals(536_870_912L, target.get(m_long_layout, 216L));
+            assertEquals(64L, target.get(m_long_layout, 224L));
+            assertEquals(1024L, target.get(m_long_layout, 232L));
+            assertEquals(128L, target.get(m_long_layout, 240L));
+            assertEquals(0L, target.get(m_long_layout, 248L));
+
+            RenderingLimits mismatchedLimits = new RenderingLimits(64, 4096, 8192, 8, 512,
+                    65536L, 1_048_576L, 3, 4, 8, 6, 536_870_912L);
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writeRuntimeLimits(target, 128L, createInfo,
+                            mismatchedLimits));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new RenderingRuntimeCreateInfo(1L, 2L, 3L, 4L, 5L, 0L, 7L, 8L, 9, 10,
+                            4, 32, 3, 14, 256L, 65536L, 4096L, 1L, 1_000_000_000L, 64L, 1024L,
+                            128L));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new RenderingRuntimeCreateInfo(1L, 2L, 3L, 4L, 0L, 0L, 7L, 8L, 9, 10,
+                            4, 32, 3, 14, 256L, 65536L, 4096L, 1L << 20, 1_000_000_000L, 64L,
+                            1024L, 128L));
         }
     }
 
