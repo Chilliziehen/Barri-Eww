@@ -407,6 +407,44 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_format_capabilities_filterable_offset = 16u;
     static constexpr std::uint32_t m_format_capabilities_comparison_sampled_offset = 20u;
     static constexpr std::uint32_t m_format_capabilities_reserved_offset = 24u;
+
+    static constexpr std::uint32_t m_resolved_resource_handle_offset = 0u;
+    static constexpr std::uint32_t m_resolved_resource_range_offset = 32u;
+    static constexpr std::uint32_t m_resolved_resource_backing_identifier_offset = 72u;
+    static constexpr std::uint32_t m_resolved_resource_backing_generation_offset = 80u;
+    static constexpr std::uint32_t m_resolved_resource_capability_mask_offset = 88u;
+    static constexpr std::uint32_t m_resolved_resource_table_entry_offset = 96u;
+    static constexpr std::uint32_t m_resolved_resource_reserved_offset = 104u;
+
+    static constexpr std::uint32_t m_resolved_material_selection_offset = 0u;
+    static constexpr std::uint32_t m_resolved_material_binding_plan_offset = 8u;
+    static constexpr std::uint32_t m_resolved_material_pipeline_identifier_offset = 16u;
+    static constexpr std::uint32_t m_resolved_material_parameter_entry_offset = 24u;
+    static constexpr std::uint32_t m_resolved_material_interface_version_offset = 32u;
+    static constexpr std::uint32_t m_resolved_material_binding_index_offset = 40u;
+    static constexpr std::uint32_t m_resolved_material_reserved_offset = 44u;
+
+    static constexpr std::uint32_t m_submission_receipt_sequence_offset = 0u;
+    static constexpr std::uint32_t m_submission_receipt_batch_identifier_offset = 8u;
+    static constexpr std::uint32_t m_submission_receipt_completion_token_offset = 16u;
+    static constexpr std::uint32_t m_submission_receipt_execution_identity_offset = 40u;
+    static constexpr std::uint32_t m_submission_receipt_first_use_offset = 72u;
+    static constexpr std::uint32_t m_submission_receipt_use_count_offset = 76u;
+    static constexpr std::uint32_t m_submission_receipt_reserved_offset = 80u;
+
+    static constexpr std::uint32_t m_submitted_use_handle_offset = 0u;
+    static constexpr std::uint32_t m_submitted_use_range_offset = 32u;
+    static constexpr std::uint32_t m_submitted_use_access_mode_offset = 72u;
+    static constexpr std::uint32_t m_submitted_use_reserved_offset = 76u;
+    static constexpr std::uint32_t m_submitted_use_backing_identifier_offset = 80u;
+    static constexpr std::uint32_t m_submitted_use_backing_generation_offset = 88u;
+
+    static constexpr std::uint32_t m_presentation_outcome_state_offset = 0u;
+    static constexpr std::uint32_t m_presentation_outcome_submission_accepted_offset = 4u;
+    static constexpr std::uint32_t m_presentation_outcome_present_result_offset = 8u;
+    static constexpr std::uint32_t m_presentation_outcome_submit_result_offset = 12u;
+    static constexpr std::uint32_t m_presentation_outcome_host_generation_offset = 16u;
+    static constexpr std::uint32_t m_presentation_outcome_frame_sequence_offset = 24u;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

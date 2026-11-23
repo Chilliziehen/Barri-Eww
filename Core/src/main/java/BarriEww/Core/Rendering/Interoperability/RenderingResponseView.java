@@ -38,8 +38,18 @@ public final class RenderingResponseView {
     /** No error byte offset was reported. */
     public static final long m_no_error_byte_offset = 0xFFFFFFFFFFFFFFFFL;
 
+    /** Section code of the ResolvedResource112 table. */
+    public static final int m_section_resolved_resources = 100;
+    /** Section code of the ResolvedMaterial48 table. */
+    public static final int m_section_resolved_materials = 101;
     /** Section code of the ExecutionProgress64 record. */
     public static final int m_section_execution_progress = 102;
+    /** Section code of the SubmissionReceipt96 table. */
+    public static final int m_section_submission_receipts = 103;
+    /** Section code of the SubmittedResourceUse96 table. */
+    public static final int m_section_submitted_resource_uses = 104;
+    /** Section code of the PresentationOutcome32 record. */
+    public static final int m_section_presentation_outcome = 107;
     /** Section code of the FailureContext64 record. */
     public static final int m_section_failure_context = 105;
     /** Section code of the detail text. */

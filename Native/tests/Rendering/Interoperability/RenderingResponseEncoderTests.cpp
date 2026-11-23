@@ -368,3 +368,120 @@ TEST_CASE("Committed create response equals the encoder output") {
         REQUIRE(encodedBytes[byteIndex] == fixtureBytes[byteIndex]);
     }
 }
+
+namespace {
+
+ResponseDescription buildPartialSubmissionResponse() {
+    ResponseDescription description;
+    description.m_operation_status = RenderingProtocol::m_operation_status_not_ready;
+    description.m_request_sequence = 2u;
+    description.m_runtime_token = 11u;
+    description.m_subject_token = 44u;
+    description.m_error_code = 0u;
+    description.m_execution_state = 1u;
+    description.m_last_receipt_sequence = 2u;
+    description.m_flags = 1u;
+    description.m_operation_name = "pollExecution";
+    description.m_detail = "ready";
+
+    ExecutionProgressDescription progress;
+    progress.m_state = 1u;
+    progress.m_recorded_task_count = 2u;
+    progress.m_terminal_task_count = 0u;
+    progress.m_total_task_count = 2u;
+    progress.m_first_available_receipt_sequence = 1u;
+    progress.m_last_available_receipt_sequence = 2u;
+    progress.m_returned_receipt_count = 2u;
+    progress.m_required_response_byte_count = 696u;
+    progress.m_flags = 1u;
+    description.m_progress = progress;
+
+    SubmissionReceiptDescription firstReceipt;
+    firstReceipt.m_receipt_sequence = 1u;
+    firstReceipt.m_batch_identifier = 100u;
+    firstReceipt.m_completion_token.m_device_generation = 7u;
+    firstReceipt.m_completion_token.m_queue_identifier = 1u;
+    firstReceipt.m_completion_token.m_submission_sequence = 11u;
+    firstReceipt.m_execution_identity.m_graph_identifier = 11u;
+    firstReceipt.m_execution_identity.m_definition_revision = 12u;
+    firstReceipt.m_execution_identity.m_execution_sequence = 13u;
+    firstReceipt.m_execution_identity.m_view_identifier = 14u;
+    firstReceipt.m_use_window = PlanWindow{0u, 1u};
+    description.m_submission_receipts.push_back(firstReceipt);
+
+    SubmissionReceiptDescription secondReceipt = firstReceipt;
+    secondReceipt.m_receipt_sequence = 2u;
+    secondReceipt.m_batch_identifier = 101u;
+    secondReceipt.m_completion_token.m_submission_sequence = 12u;
+    secondReceipt.m_use_window = PlanWindow{1u, 1u};
+    description.m_submission_receipts.push_back(secondReceipt);
+
+    SubmittedResourceUseDescription imageUse;
+    imageUse.m_resource_handle.m_registry_identifier = 5u;
+    imageUse.m_resource_handle.m_slot_index = 3u;
+    imageUse.m_resource_handle.m_slot_generation = 9u;
+    imageUse.m_resource_handle.m_resource_kind = Foundation::ResourceKind::IMAGE;
+    imageUse.m_resource_range.m_kind = Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES;
+    imageUse.m_resource_range.m_aspect_mask = 1u;
+    imageUse.m_resource_range.m_mipmap_level_count = 1u;
+    imageUse.m_resource_range.m_array_layer_count = 1u;
+    imageUse.m_access_mode = Foundation::AccessMode::READ;
+    imageUse.m_backing_identifier = 21u;
+    imageUse.m_backing_generation = 22u;
+    description.m_submitted_resource_uses.push_back(imageUse);
+
+    SubmittedResourceUseDescription bufferUse;
+    bufferUse.m_resource_handle.m_registry_identifier = 6u;
+    bufferUse.m_resource_handle.m_slot_index = 1u;
+    bufferUse.m_resource_handle.m_slot_generation = 4u;
+    bufferUse.m_resource_handle.m_resource_kind = Foundation::ResourceKind::BUFFER;
+    bufferUse.m_resource_range.m_kind = Foundation::ResourceRangeKind::BUFFER_BYTES;
+    bufferUse.m_resource_range.m_byte_length = 16u;
+    bufferUse.m_access_mode = Foundation::AccessMode::WRITE;
+    bufferUse.m_backing_identifier = 23u;
+    bufferUse.m_backing_generation = 24u;
+    description.m_submitted_resource_uses.push_back(bufferUse);
+    return description;
+}
+
+} // namespace
+
+TEST_CASE("Committed partial submission response equals the encoder output") {
+    const std::string absoluteFilePath = std::string(BARRIEWW_TEST_DATA_DIRECTORY)
+        + "/RenderingProtocol/PartialSubmissionResponseVersionOne.bin";
+    std::ifstream fileStream(absoluteFilePath, std::ios::binary | std::ios::ate);
+    REQUIRE(fileStream.is_open());
+    const std::streamsize fileByteCount = fileStream.tellg();
+    fileStream.seekg(0);
+    std::vector<std::byte> fixtureBytes(static_cast<std::size_t>(fileByteCount));
+    fileStream.read(reinterpret_cast<char*>(fixtureBytes.data()), fileByteCount);
+
+    const ResponseDescription description = buildPartialSubmissionResponse();
+    REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 696u);
+    std::vector<std::byte> encodedBytes(696u, std::byte{0});
+    const auto written = RenderingResponseEncoder::writeResponse(
+        description, std::span<std::byte>(encodedBytes.data(), encodedBytes.size()));
+    REQUIRE(written.has_value());
+    REQUIRE(encodedBytes.size() == fixtureBytes.size());
+    for (std::size_t byteIndex = 0u; byteIndex < fixtureBytes.size(); ++byteIndex) {
+        REQUIRE(encodedBytes[byteIndex] == fixtureBytes[byteIndex]);
+    }
+}
+
+TEST_CASE("Response encoder rejects incoherent receipt tables") {
+    SECTION("non-increasing receipt sequences") {
+        ResponseDescription description = buildPartialSubmissionResponse();
+        description.m_submission_receipts[1].m_receipt_sequence = 1u;
+        REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 0u);
+    }
+    SECTION("receipt use window leaves the submitted use table") {
+        ResponseDescription description = buildPartialSubmissionResponse();
+        description.m_submission_receipts[1].m_use_window = PlanWindow{2u, 1u};
+        REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 0u);
+    }
+    SECTION("progress cursor differs from the receipts") {
+        ResponseDescription description = buildPartialSubmissionResponse();
+        description.m_progress->m_returned_receipt_count = 1u;
+        REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 0u);
+    }
+}

@@ -4,7 +4,11 @@ import BarriEww.Core.Rendering.Foundation.RenderingErrorCode;
 import BarriEww.Core.Rendering.Foundation.RenderingFailure;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import BarriEww.Core.Rendering.Foundation.ResourceHandle;
+import BarriEww.Core.Rendering.Foundation.AccessMode;
+import BarriEww.Core.Rendering.Foundation.CompletionToken;
+import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
 import BarriEww.Core.Rendering.Foundation.ResourceKind;
+import BarriEww.Core.Rendering.Foundation.ResourceRange;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteBuffer;
@@ -13,6 +17,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * @note ThreadSafety: Stateless; every call validates the borrowed response before decoding it.
@@ -30,6 +35,11 @@ public final class RenderingResponseReader {
 
     private static final int m_execution_progress_stride = 64;
     private static final int m_failure_context_stride = 64;
+    private static final int m_resolved_resource_stride = 112;
+    private static final int m_resolved_material_stride = 48;
+    private static final int m_submission_receipt_stride = 96;
+    private static final int m_submitted_resource_use_stride = 96;
+    private static final int m_presentation_outcome_stride = 32;
     private static final int m_device_capabilities_stride = 128;
     private static final int m_format_capabilities_stride = 32;
     private static final int m_defined_sample_count_bits = 1 | 2 | 4 | 8;
@@ -313,6 +323,252 @@ public final class RenderingResponseReader {
                     filterable == 1, comparisonSampled == 1));
         }
         return List.copyOf(formats);
+    }
+
+    /**
+     * @param RenderingResponseView view Validated response view
+     * @return List<RenderingResolvedResource> Immutable realized resource table; empty when absent
+     * @throws RenderingOperationException When a record is malformed
+     */
+    public static List<RenderingResolvedResource> readResolvedResources(
+            RenderingResponseView view) throws RenderingOperationException {
+        MemorySegment payload = requireTable(view,
+                RenderingResponseView.m_section_resolved_resources, m_resolved_resource_stride);
+        List<RenderingResolvedResource> resources = new ArrayList<>(
+                (int) (payload.byteSize() / m_resolved_resource_stride));
+        for (long rowBase = 0L; rowBase < payload.byteSize();
+             rowBase += m_resolved_resource_stride) {
+            ResourceHandle handle = decodeResourceHandle(payload, rowBase);
+            ResourceRange range = decodeResourceRange(payload, rowBase + 32L);
+            long backingIdentifier = payload.get(m_long_layout, rowBase + 72L);
+            long backingGeneration = payload.get(m_long_layout, rowBase + 80L);
+            long capabilityMask = payload.get(m_long_layout, rowBase + 88L);
+            long tableEntryIdentifier = payload.get(m_long_layout, rowBase + 96L);
+            if (backingIdentifier <= 0L || backingGeneration <= 0L
+                    || payload.get(m_long_layout, rowBase + 104L) != 0L) {
+                throw failure("resolved resource identity or reserved words are invalid");
+            }
+            resources.add(new RenderingResolvedResource(handle, range, backingIdentifier,
+                    backingGeneration, capabilityMask, tableEntryIdentifier));
+        }
+        return List.copyOf(resources);
+    }
+
+    /**
+     * @param RenderingResponseView view Validated response view
+     * @return List<RenderingResolvedMaterial> Immutable material table; empty when absent
+     * @throws RenderingOperationException When a record is malformed or a selection repeats
+     */
+    public static List<RenderingResolvedMaterial> readResolvedMaterials(
+            RenderingResponseView view) throws RenderingOperationException {
+        MemorySegment payload = requireTable(view,
+                RenderingResponseView.m_section_resolved_materials, m_resolved_material_stride);
+        List<RenderingResolvedMaterial> materials = new ArrayList<>(
+                (int) (payload.byteSize() / m_resolved_material_stride));
+        for (long rowBase = 0L; rowBase < payload.byteSize();
+             rowBase += m_resolved_material_stride) {
+            long selectionIdentifier = payload.get(m_long_layout, rowBase);
+            long bindingPlanIdentifier = payload.get(m_long_layout, rowBase + 8L);
+            long pipelineIdentifier = payload.get(m_long_layout, rowBase + 16L);
+            long parameterEntryIdentifier = payload.get(m_long_layout, rowBase + 24L);
+            long interfaceVersion = payload.get(m_long_layout, rowBase + 32L);
+            int bindingIndex = payload.get(m_integer_layout, rowBase + 40L);
+            if (selectionIdentifier <= 0L || bindingPlanIdentifier <= 0L
+                    || pipelineIdentifier <= 0L || interfaceVersion <= 0L || bindingIndex < 0
+                    || payload.get(m_integer_layout, rowBase + 44L) != 0) {
+                throw failure("resolved material identity or reserved words are invalid");
+            }
+            for (RenderingResolvedMaterial earlierMaterial : materials) {
+                if (earlierMaterial.getSelectionIdentifier() == selectionIdentifier) {
+                    throw failure("resolved materials must name each selection once");
+                }
+            }
+            materials.add(new RenderingResolvedMaterial(selectionIdentifier,
+                    bindingPlanIdentifier, pipelineIdentifier, parameterEntryIdentifier,
+                    interfaceVersion, bindingIndex));
+        }
+        return List.copyOf(materials);
+    }
+
+    /**
+     * @param RenderingResponseView view Validated response view
+     * @return List<RenderingSubmissionReceipt> Immutable receipt table; empty when absent
+     * @throws RenderingOperationException When sequences are not strictly increasing or a use
+     *         window leaves the submitted use table
+     */
+    public static List<RenderingSubmissionReceipt> readSubmissionReceipts(
+            RenderingResponseView view) throws RenderingOperationException {
+        MemorySegment payload = requireTable(view,
+                RenderingResponseView.m_section_submission_receipts,
+                m_submission_receipt_stride);
+        long submittedUseCount = 0L;
+        var usesSection = view.findSection(RenderingResponseView.m_section_submitted_resource_uses);
+        if (usesSection.isPresent()) {
+            submittedUseCount = usesSection.get().getElementCount();
+        }
+        List<RenderingSubmissionReceipt> receipts = new ArrayList<>(
+                (int) (payload.byteSize() / m_submission_receipt_stride));
+        long previousSequence = 0L;
+        for (long rowBase = 0L; rowBase < payload.byteSize();
+             rowBase += m_submission_receipt_stride) {
+            long receiptSequence = payload.get(m_long_layout, rowBase);
+            long batchIdentifier = payload.get(m_long_layout, rowBase + 8L);
+            long deviceGeneration = payload.get(m_long_layout, rowBase + 16L);
+            int queueIdentifier = payload.get(m_integer_layout, rowBase + 24L);
+            int tokenReserved = payload.get(m_integer_layout, rowBase + 28L);
+            long submissionSequence = payload.get(m_long_layout, rowBase + 32L);
+            long graphIdentifier = payload.get(m_long_layout, rowBase + 40L);
+            long definitionRevision = payload.get(m_long_layout, rowBase + 48L);
+            long executionSequence = payload.get(m_long_layout, rowBase + 56L);
+            long viewIdentifier = payload.get(m_long_layout, rowBase + 64L);
+            int firstUse = payload.get(m_integer_layout, rowBase + 72L);
+            int useCount = payload.get(m_integer_layout, rowBase + 76L);
+            if (receiptSequence <= previousSequence || batchIdentifier <= 0L || firstUse < 0
+                    || useCount < 0 || tokenReserved != 0
+                    || payload.get(m_long_layout, rowBase + 80L) != 0L
+                    || payload.get(m_long_layout, rowBase + 88L) != 0L) {
+                throw failure("submission receipt identity, order or reserved words are invalid");
+            }
+            if ((long) firstUse + useCount > submittedUseCount) {
+                throw failure("submission receipt use window leaves the submitted use table");
+            }
+            previousSequence = receiptSequence;
+            CompletionToken completionToken;
+            ExecutionIdentity executionIdentity;
+            try {
+                completionToken = new CompletionToken(deviceGeneration, queueIdentifier,
+                        submissionSequence);
+                executionIdentity = new ExecutionIdentity(graphIdentifier, definitionRevision,
+                        executionSequence, viewIdentifier);
+            } catch (IllegalArgumentException invalidValue) {
+                throw failure("submission receipt token or identity is outside its domain");
+            }
+            receipts.add(new RenderingSubmissionReceipt(receiptSequence, batchIdentifier,
+                    completionToken, executionIdentity, firstUse, useCount));
+        }
+        var progressSection = view.findSection(RenderingResponseView.m_section_execution_progress);
+        if (progressSection.isPresent()) {
+            RenderingExecutionProgress progress = readExecutionProgress(view);
+            if (progress.getReturnedReceiptCount() != receipts.size()) {
+                throw failure("returned receipt count differs from the receipt table");
+            }
+            if (!receipts.isEmpty()
+                    && (progress.getFirstAvailableReceiptSequence()
+                                != receipts.get(0).getReceiptSequence()
+                        || progress.getLastAvailableReceiptSequence()
+                                != receipts.get(receipts.size() - 1).getReceiptSequence())) {
+                throw failure("progress receipt cursor differs from the receipt table");
+            }
+        }
+        return List.copyOf(receipts);
+    }
+
+    /**
+     * @param RenderingResponseView view Validated response view
+     * @return List<RenderingSubmittedResourceUse> Immutable submitted use table
+     * @throws RenderingOperationException When a record is malformed
+     */
+    public static List<RenderingSubmittedResourceUse> readSubmittedResourceUses(
+            RenderingResponseView view) throws RenderingOperationException {
+        MemorySegment payload = requireTable(view,
+                RenderingResponseView.m_section_submitted_resource_uses,
+                m_submitted_resource_use_stride);
+        List<RenderingSubmittedResourceUse> uses = new ArrayList<>(
+                (int) (payload.byteSize() / m_submitted_resource_use_stride));
+        for (long rowBase = 0L; rowBase < payload.byteSize();
+             rowBase += m_submitted_resource_use_stride) {
+            ResourceHandle handle = decodeResourceHandle(payload, rowBase);
+            ResourceRange range = decodeResourceRange(payload, rowBase + 32L);
+            int accessModeCode = payload.get(m_integer_layout, rowBase + 72L);
+            long backingIdentifier = payload.get(m_long_layout, rowBase + 80L);
+            long backingGeneration = payload.get(m_long_layout, rowBase + 88L);
+            if (accessModeCode < 1 || accessModeCode > 3
+                    || payload.get(m_integer_layout, rowBase + 76L) != 0
+                    || backingIdentifier <= 0L || backingGeneration <= 0L) {
+                throw failure("submitted resource use is outside its domain");
+            }
+            uses.add(new RenderingSubmittedResourceUse(handle, range,
+                    AccessMode.fromProtocolCode(accessModeCode), backingIdentifier,
+                    backingGeneration));
+        }
+        return List.copyOf(uses);
+    }
+
+    /**
+     * @param RenderingResponseView view Validated response view
+     * @return Optional<RenderingPresentationOutcome> Outcome, or empty when the section is absent
+     * @throws RenderingOperationException When the record is malformed
+     */
+    public static Optional<RenderingPresentationOutcome> readPresentationOutcome(
+            RenderingResponseView view) throws RenderingOperationException {
+        var section = view.findSection(RenderingResponseView.m_section_presentation_outcome);
+        if (section.isEmpty()) {
+            return Optional.empty();
+        }
+        if (section.get().getStride() != m_presentation_outcome_stride
+                || section.get().getElementCount() != 1L) {
+            throw failure("presentation outcome section has an unexpected layout");
+        }
+        MemorySegment payload = view.payloadOf(section.get());
+        int state = payload.get(m_integer_layout, 0L);
+        int submissionAccepted = payload.get(m_integer_layout, 4L);
+        if (state < 0 || state > 7 || (submissionAccepted != 0 && submissionAccepted != 1)) {
+            throw failure("presentation outcome state or flag is outside its domain");
+        }
+        return Optional.of(new RenderingPresentationOutcome(state, submissionAccepted == 1,
+                payload.get(m_integer_layout, 8L), payload.get(m_integer_layout, 12L),
+                payload.get(m_long_layout, 16L), payload.get(m_long_layout, 24L)));
+    }
+
+    private static MemorySegment requireTable(RenderingResponseView view, int sectionType,
+                                             int expectedStride)
+            throws RenderingOperationException {
+        var section = view.findSection(sectionType);
+        if (section.isEmpty()) {
+            return MemorySegment.NULL;
+        }
+        if (section.get().getStride() != expectedStride) {
+            throw failure("response table " + sectionType + " has an unexpected layout");
+        }
+        return view.payloadOf(section.get());
+    }
+
+    private static ResourceHandle decodeResourceHandle(MemorySegment payload, long rowBase)
+            throws RenderingOperationException {
+        long registryIdentifier = payload.get(m_long_layout, rowBase);
+        int slotIndex = payload.get(m_integer_layout, rowBase + 8L);
+        int kindCode = payload.get(m_integer_layout, rowBase + 12L);
+        long slotGeneration = payload.get(m_long_layout, rowBase + 16L);
+        if (payload.get(m_long_layout, rowBase + 24L) != 0L) {
+            throw failure("resource handle reserved words must be zero");
+        }
+        try {
+            return new ResourceHandle(registryIdentifier, slotIndex, slotGeneration,
+                    ResourceKind.fromProtocolCode(kindCode));
+        } catch (IllegalArgumentException invalidHandle) {
+            throw failure("resource handle is outside its domain");
+        }
+    }
+
+    private static ResourceRange decodeResourceRange(MemorySegment payload, long rowBase)
+            throws RenderingOperationException {
+        int kindCode = payload.get(m_integer_layout, rowBase);
+        int aspectMask = payload.get(m_integer_layout, rowBase + 4L);
+        int baseMip = payload.get(m_integer_layout, rowBase + 8L);
+        int mipCount = payload.get(m_integer_layout, rowBase + 12L);
+        int baseLayer = payload.get(m_integer_layout, rowBase + 16L);
+        int layerCount = payload.get(m_integer_layout, rowBase + 20L);
+        long byteOffset = payload.get(m_long_layout, rowBase + 24L);
+        long byteLength = payload.get(m_long_layout, rowBase + 32L);
+        try {
+            if (kindCode == 1) {
+                return ResourceRange.createBufferRange(byteOffset, byteLength);
+            }
+            return ResourceRange.createImageRange(aspectMask, baseMip, mipCount, baseLayer,
+                    layerCount);
+        } catch (IllegalArgumentException invalidRange) {
+            throw failure("resource range is outside its domain");
+        }
     }
 
     private static MemorySegment requireSingleRecord(RenderingResponseView view, int sectionType,

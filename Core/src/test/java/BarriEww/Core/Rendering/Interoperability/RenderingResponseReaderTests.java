@@ -193,6 +193,89 @@ class RenderingResponseReaderTests {
         });
     }
 
+    @Test
+    void committedPartialSubmissionResponseDecodesProgressReceiptsAndUses() throws Exception {
+        MemorySegment response = MemorySegment.ofArray(readTestData(
+                "PartialSubmissionResponseVersionOne.bin"));
+
+        RenderingResponseView view = RenderingResponseReader.decode(response);
+        assertEquals(RenderingResponseView.m_operation_status_not_ready, view.getOperationStatus());
+        assertEquals(2L, view.getRequestSequence());
+        assertEquals(44L, view.getSubjectToken());
+        assertEquals(1, view.getExecutionState());
+        assertEquals(2L, view.getLastReceiptSequence());
+        assertEquals(1L, view.getFlags());
+        assertEquals("pollExecution\nready", RenderingResponseReader.readDetailText(view));
+
+        List<RenderingSubmissionReceipt> receipts =
+                RenderingResponseReader.readSubmissionReceipts(view);
+        assertEquals(2, receipts.size());
+        assertEquals(1L, receipts.get(0).getReceiptSequence());
+        assertEquals(100L, receipts.get(0).getBatchIdentifier());
+        assertEquals(7L, receipts.get(0).getCompletionToken().getDeviceGeneration());
+        assertEquals(1, receipts.get(0).getCompletionToken().getQueueIdentifier());
+        assertEquals(11L, receipts.get(0).getCompletionToken().getSubmissionSequence());
+        assertEquals(11L, receipts.get(0).getExecutionIdentity().getGraphIdentifier());
+        assertEquals(14L, receipts.get(0).getExecutionIdentity().getViewIdentifier());
+        assertEquals(0, receipts.get(0).getFirstUse());
+        assertEquals(1, receipts.get(0).getUseCount());
+        assertEquals(2L, receipts.get(1).getReceiptSequence());
+        assertEquals(1, receipts.get(1).getFirstUse());
+
+        List<RenderingSubmittedResourceUse> uses =
+                RenderingResponseReader.readSubmittedResourceUses(view);
+        assertEquals(2, uses.size());
+        assertEquals(5L, uses.get(0).getResourceHandle().getRegistryIdentifier());
+        assertEquals(ResourceKind.IMAGE, uses.get(0).getResourceHandle().getResourceKind());
+        assertTrue(uses.get(0).getResourceRange().getRangeKind()
+                == BarriEww.Core.Rendering.Foundation.ResourceRangeKind.IMAGE_SUBRESOURCE);
+        assertEquals(BarriEww.Core.Rendering.Foundation.AccessMode.READ,
+                uses.get(0).getAccessMode());
+        assertEquals(21L, uses.get(0).getBackingIdentifier());
+        assertEquals(22L, uses.get(0).getBackingGeneration());
+        assertEquals(ResourceKind.BUFFER, uses.get(1).getResourceHandle().getResourceKind());
+        assertEquals(BarriEww.Core.Rendering.Foundation.AccessMode.WRITE,
+                uses.get(1).getAccessMode());
+        assertEquals(24L, uses.get(1).getBackingGeneration());
+
+        assertTrue(RenderingResponseReader.readResolvedResources(view).isEmpty());
+        assertTrue(RenderingResponseReader.readResolvedMaterials(view).isEmpty());
+        assertTrue(RenderingResponseReader.readPresentationOutcome(view).isEmpty());
+    }
+
+    @Test
+    void readerRejectsIncoherentReceiptTables() throws Exception {
+        byte[] fixtureBytes = readTestData("PartialSubmissionResponseVersionOne.bin");
+        assertThrows(RenderingOperationException.class, () -> {
+            byte[] mutated = fixtureBytes.clone();
+            MemorySegment segment = MemorySegment.ofArray(mutated);
+            segment.set(m_long_layout, 288L, 2L);
+            RenderingResponseReader.readSubmissionReceipts(
+                    RenderingResponseReader.decode(segment));
+        });
+        assertThrows(RenderingOperationException.class, () -> {
+            byte[] mutated = fixtureBytes.clone();
+            MemorySegment segment = MemorySegment.ofArray(mutated);
+            segment.set(m_integer_layout, 384L + 72L, 5);
+            RenderingResponseReader.readSubmissionReceipts(
+                    RenderingResponseReader.decode(segment));
+        });
+        assertThrows(RenderingOperationException.class, () -> {
+            byte[] mutated = fixtureBytes.clone();
+            MemorySegment segment = MemorySegment.ofArray(mutated);
+            segment.set(m_integer_layout, 256L, 1);
+            RenderingResponseReader.readSubmissionReceipts(
+                    RenderingResponseReader.decode(segment));
+        });
+        assertThrows(RenderingOperationException.class, () -> {
+            byte[] mutated = fixtureBytes.clone();
+            MemorySegment segment = MemorySegment.ofArray(mutated);
+            segment.set(m_integer_layout, 480L + 72L, 9);
+            RenderingResponseReader.readSubmittedResourceUses(
+                    RenderingResponseReader.decode(segment));
+        });
+    }
+
     private static byte[] readFixture() throws Exception {
         return readTestData("ExecutionFailureResponseVersionOne.bin");
     }

@@ -1,6 +1,11 @@
 #pragma once
 
+#include "BarriEww/Rendering/Foundation/AccessMode.hpp"
+#include "BarriEww/Rendering/Foundation/CompletionToken.hpp"
+#include "BarriEww/Rendering/Foundation/ExecutionIdentity.hpp"
 #include "BarriEww/Rendering/Foundation/ResourceHandle.hpp"
+#include "BarriEww/Rendering/Foundation/ResourceRange.hpp"
+#include "BarriEww/Rendering/Interoperability/PlanWindow.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingProtocol.hpp"
 
 #include <cstdint>
@@ -74,6 +79,70 @@ struct FormatCapabilitiesDescription {
 
 /**
  * @note ThreadSafety: Immutable value; safe to share across threads.
+ * One realized physical resource, as reported in ResolvedResource112. It carries logical backing
+ * identity only and never a backend handle.
+ */
+struct ResolvedResourceDescription {
+    Foundation::ResourceHandle m_resource_handle;
+    Foundation::ResourceRange m_resource_range;
+    std::uint64_t m_backing_identifier = 0u;
+    std::uint64_t m_backing_generation = 0u;
+    std::uint64_t m_capability_mask = 0u;
+    std::uint64_t m_table_entry_identifier = 0u;
+};
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * One resolved material binding plan, as reported in ResolvedMaterial48.
+ */
+struct ResolvedMaterialDescription {
+    std::uint64_t m_selection_identifier = 0u;
+    std::uint64_t m_binding_plan_identifier = 0u;
+    std::uint64_t m_pipeline_identifier = 0u;
+    std::uint64_t m_parameter_resource_entry_identifier = 0u;
+    std::uint64_t m_interface_version = 0u;
+    std::uint32_t m_material_binding_index = 0u;
+};
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * One accepted submission receipt, as reported in SubmissionReceipt96.
+ */
+struct SubmissionReceiptDescription {
+    std::uint64_t m_receipt_sequence = 0u;
+    std::uint64_t m_batch_identifier = 0u;
+    Foundation::CompletionToken m_completion_token;
+    Foundation::ExecutionIdentity m_execution_identity;
+    PlanWindow m_use_window;
+};
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * One resource use actually submitted, as reported in SubmittedResourceUse96.
+ */
+struct SubmittedResourceUseDescription {
+    Foundation::ResourceHandle m_resource_handle;
+    Foundation::ResourceRange m_resource_range;
+    Foundation::AccessMode m_access_mode = Foundation::AccessMode::READ;
+    std::uint64_t m_backing_identifier = 0u;
+    std::uint64_t m_backing_generation = 0u;
+};
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * Result of one presentation call, as reported in PresentationOutcome32.
+ */
+struct PresentationOutcomeDescription {
+    std::uint32_t m_state = 0u;
+    bool m_was_submission_accepted = false;
+    std::int32_t m_present_result = 0;
+    std::int32_t m_submit_result = 0;
+    std::uint64_t m_host_generation = 0u;
+    std::uint64_t m_frame_sequence = 0u;
+};
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
  * Complete description of one 0.2 response. The detail text is always the operation name, one
  * newline and the detail; it never carries unstructured diagnostics.
  */
@@ -94,6 +163,11 @@ struct ResponseDescription {
     std::string m_detail;
     std::optional<DeviceCapabilitiesDescription> m_device_capabilities;
     std::vector<FormatCapabilitiesDescription> m_format_capabilities;
+    std::vector<ResolvedResourceDescription> m_resolved_resources;
+    std::vector<ResolvedMaterialDescription> m_resolved_materials;
+    std::vector<SubmissionReceiptDescription> m_submission_receipts;
+    std::vector<SubmittedResourceUseDescription> m_submitted_resource_uses;
+    std::optional<PresentationOutcomeDescription> m_presentation_outcome;
 };
 
 /**

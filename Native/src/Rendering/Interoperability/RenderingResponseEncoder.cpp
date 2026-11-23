@@ -40,6 +40,11 @@ void writeUint64(std::span<std::byte> target, std::uint64_t offset,
     }
 }
 
+bool windowFits(const PlanWindow& window, std::size_t itemCount) noexcept {
+    return static_cast<std::uint64_t>(window.m_first_index) + window.m_item_count
+        <= static_cast<std::uint64_t>(itemCount);
+}
+
 struct PlannedSection {
     std::uint32_t m_type = 0u;
     std::uint32_t m_stride = 0u;
@@ -61,13 +66,19 @@ bool isDescriptionEncodable(const ResponseDescription& description) noexcept {
     if (detailByteCount > RenderingProtocol::m_detail_text_maximum_byte_count) {
         return false;
     }
-    const bool hasError =
-        description.m_error_code != 0u;
-    if (hasError != (description.m_operation_status
-                        != RenderingProtocol::m_operation_status_success)) {
-        return false;
-    }
-    if (hasError != description.m_failure.has_value()) {
+    const bool isReportedError =
+        description.m_operation_status != RenderingProtocol::m_operation_status_success
+        && description.m_operation_status != RenderingProtocol::m_operation_status_not_ready
+        && description.m_operation_status != RenderingProtocol::m_operation_status_buffer_too_small;
+    if (description.m_operation_status == RenderingProtocol::m_operation_status_success) {
+        if (description.m_error_code != 0u || description.m_failure.has_value()) {
+            return false;
+        }
+    } else if (isReportedError) {
+        if (description.m_error_code == 0u || !description.m_failure.has_value()) {
+            return false;
+        }
+    } else if (description.m_error_code == 0u && description.m_failure.has_value()) {
         return false;
     }
     if (description.m_device_capabilities.has_value()) {
@@ -91,36 +102,115 @@ bool isDescriptionEncodable(const ResponseDescription& description) noexcept {
     } else if (!description.m_format_capabilities.empty()) {
         return false;
     }
+    for (const ResolvedResourceDescription& resolvedResource :
+         description.m_resolved_resources) {
+        if (!resolvedResource.m_resource_handle.isValid()
+            || !resolvedResource.m_resource_range.isValid()
+            || resolvedResource.m_backing_identifier == 0u
+            || resolvedResource.m_backing_generation == 0u) {
+            return false;
+        }
+    }
+    for (const ResolvedMaterialDescription& resolvedMaterial :
+         description.m_resolved_materials) {
+        if (resolvedMaterial.m_selection_identifier == 0u
+            || resolvedMaterial.m_binding_plan_identifier == 0u
+            || resolvedMaterial.m_pipeline_identifier == 0u
+            || resolvedMaterial.m_interface_version == 0u) {
+            return false;
+        }
+    }
+    std::uint64_t previousReceiptSequence = 0u;
+    for (const SubmissionReceiptDescription& receipt : description.m_submission_receipts) {
+        if (receipt.m_receipt_sequence <= previousReceiptSequence
+            || receipt.m_batch_identifier == 0u
+            || !receipt.m_completion_token.isValid()
+            || !receipt.m_execution_identity.isValid()
+            || !windowFits(receipt.m_use_window,
+                           description.m_submitted_resource_uses.size())) {
+            return false;
+        }
+        previousReceiptSequence = receipt.m_receipt_sequence;
+    }
+    if (description.m_submission_receipts.empty()
+        != description.m_submitted_resource_uses.empty()) {
+        return false;
+    }
+    for (const SubmittedResourceUseDescription& use : description.m_submitted_resource_uses) {
+        const std::uint8_t accessModeCode = Foundation::accessModeProtocolCode(use.m_access_mode);
+        if (!use.m_resource_handle.isValid() || !use.m_resource_range.isValid()
+            || !Foundation::accessModeFromProtocolCode(accessModeCode).has_value()
+            || use.m_backing_generation == 0u) {
+            return false;
+        }
+    }
+    if (description.m_presentation_outcome.has_value()
+        && description.m_presentation_outcome->m_state > 7u) {
+        return false;
+    }
+    if (description.m_progress.has_value()
+        && !description.m_submission_receipts.empty()) {
+        const ExecutionProgressDescription& progress = description.m_progress.value();
+        if (progress.m_returned_receipt_count != description.m_submission_receipts.size()
+            || progress.m_first_available_receipt_sequence
+                != description.m_submission_receipts.front().m_receipt_sequence
+            || progress.m_last_available_receipt_sequence
+                != description.m_submission_receipts.back().m_receipt_sequence) {
+            return false;
+        }
+    }
     return true;
 }
 
 std::vector<PlannedSection> planSections(const ResponseDescription& description,
                                          std::uint64_t detailByteCount) {
     std::vector<PlannedSection> sections;
+    const auto addSection = [&sections](std::uint32_t type, std::uint32_t stride,
+                                        std::uint64_t elementCount) {
+        sections.push_back(PlannedSection{type, stride, 0u, elementCount,
+                                          elementCount * static_cast<std::uint64_t>(stride)});
+    };
+    if (!description.m_resolved_resources.empty()) {
+        addSection(RenderingProtocol::m_section_resolved_resources,
+                   RenderingProtocol::m_resolved_resource_stride,
+                   description.m_resolved_resources.size());
+    }
+    if (!description.m_resolved_materials.empty()) {
+        addSection(RenderingProtocol::m_section_resolved_materials,
+                   RenderingProtocol::m_resolved_material_stride,
+                   description.m_resolved_materials.size());
+    }
     if (description.m_progress.has_value()) {
-        sections.push_back(PlannedSection{RenderingProtocol::m_section_execution_progress,
-                                          RenderingProtocol::m_execution_progress_stride, 0u, 1u,
-                                          RenderingProtocol::m_execution_progress_stride});
+        addSection(RenderingProtocol::m_section_execution_progress,
+                   RenderingProtocol::m_execution_progress_stride, 1u);
+    }
+    if (!description.m_submission_receipts.empty()) {
+        addSection(RenderingProtocol::m_section_submission_receipts,
+                   RenderingProtocol::m_submission_receipt_stride,
+                   description.m_submission_receipts.size());
+    }
+    if (!description.m_submitted_resource_uses.empty()) {
+        addSection(RenderingProtocol::m_section_submitted_resource_uses,
+                   RenderingProtocol::m_submitted_resource_use_stride,
+                   description.m_submitted_resource_uses.size());
     }
     if (description.m_failure.has_value()) {
-        sections.push_back(PlannedSection{RenderingProtocol::m_section_failure_context,
-                                          RenderingProtocol::m_failure_context_stride, 0u, 1u,
-                                          RenderingProtocol::m_failure_context_stride});
+        addSection(RenderingProtocol::m_section_failure_context,
+                   RenderingProtocol::m_failure_context_stride, 1u);
     }
-    sections.push_back(PlannedSection{RenderingProtocol::m_section_detail_text, 1u, 0u,
-                                      detailByteCount, detailByteCount});
+    addSection(RenderingProtocol::m_section_detail_text, 1u, detailByteCount);
+    if (description.m_presentation_outcome.has_value()) {
+        addSection(RenderingProtocol::m_section_presentation_outcome,
+                   RenderingProtocol::m_presentation_outcome_stride, 1u);
+    }
     if (description.m_device_capabilities.has_value()) {
-        sections.push_back(PlannedSection{RenderingProtocol::m_section_device_capabilities,
-                                          RenderingProtocol::m_device_capabilities_stride, 0u, 1u,
-                                          RenderingProtocol::m_device_capabilities_stride});
+        addSection(RenderingProtocol::m_section_device_capabilities,
+                   RenderingProtocol::m_device_capabilities_stride, 1u);
     }
     if (!description.m_format_capabilities.empty()) {
-        sections.push_back(PlannedSection{RenderingProtocol::m_section_format_capabilities,
-                                          RenderingProtocol::m_format_capabilities_stride, 0u,
-                                          description.m_format_capabilities.size(),
-                                          static_cast<std::uint64_t>(
-                                              description.m_format_capabilities.size())
-                                              * RenderingProtocol::m_format_capabilities_stride});
+        addSection(RenderingProtocol::m_section_format_capabilities,
+                   RenderingProtocol::m_format_capabilities_stride,
+                   description.m_format_capabilities.size());
     }
     std::uint64_t cursor = RenderingProtocol::m_response_header_byte_size
         + static_cast<std::uint64_t>(sections.size()) * m_section_entry_byte_size;
@@ -233,6 +323,140 @@ void writeFormatCapabilities(std::span<std::byte> target, std::uint64_t base,
                 format.m_is_filterable ? 1u : 0u);
     writeUint32(target, base + RenderingProtocol::m_format_capabilities_comparison_sampled_offset,
                 format.m_is_comparison_sampled ? 1u : 0u);
+}
+
+void writeResolvedResource(std::span<std::byte> target, std::uint64_t base,
+                           const ResolvedResourceDescription& resolvedResource) noexcept {
+    writeUint64(target, base + RenderingProtocol::m_resolved_resource_handle_offset,
+                resolvedResource.m_resource_handle.m_registry_identifier);
+    writeUint32(target, base + RenderingProtocol::m_resolved_resource_handle_offset + 8u,
+                resolvedResource.m_resource_handle.m_slot_index);
+    writeUint32(target, base + RenderingProtocol::m_resolved_resource_handle_offset + 12u,
+                static_cast<std::uint32_t>(resolvedResource.m_resource_handle.m_resource_kind));
+    writeUint64(target, base + RenderingProtocol::m_resolved_resource_handle_offset + 16u,
+                resolvedResource.m_resource_handle.m_slot_generation);
+    writeUint32(target, base + RenderingProtocol::m_resolved_resource_range_offset,
+                static_cast<std::uint32_t>(resolvedResource.m_resource_range.m_kind));
+    writeUint32(target, base + RenderingProtocol::m_resolved_resource_range_offset + 4u,
+                resolvedResource.m_resource_range.m_aspect_mask);
+    writeUint32(target, base + RenderingProtocol::m_resolved_resource_range_offset + 8u,
+                resolvedResource.m_resource_range.m_base_mipmap_level);
+    writeUint32(target, base + RenderingProtocol::m_resolved_resource_range_offset + 12u,
+                resolvedResource.m_resource_range.m_mipmap_level_count);
+    writeUint32(target, base + RenderingProtocol::m_resolved_resource_range_offset + 16u,
+                resolvedResource.m_resource_range.m_base_array_layer);
+    writeUint32(target, base + RenderingProtocol::m_resolved_resource_range_offset + 20u,
+                resolvedResource.m_resource_range.m_array_layer_count);
+    writeUint64(target, base + RenderingProtocol::m_resolved_resource_range_offset + 24u,
+                resolvedResource.m_resource_range.m_byte_offset);
+    writeUint64(target, base + RenderingProtocol::m_resolved_resource_range_offset + 32u,
+                resolvedResource.m_resource_range.m_byte_length);
+    writeUint64(target, base + RenderingProtocol::m_resolved_resource_backing_identifier_offset,
+                resolvedResource.m_backing_identifier);
+    writeUint64(target, base + RenderingProtocol::m_resolved_resource_backing_generation_offset,
+                resolvedResource.m_backing_generation);
+    writeUint64(target, base + RenderingProtocol::m_resolved_resource_capability_mask_offset,
+                resolvedResource.m_capability_mask);
+    writeUint64(target, base + RenderingProtocol::m_resolved_resource_table_entry_offset,
+                resolvedResource.m_table_entry_identifier);
+}
+
+void writeResolvedMaterial(std::span<std::byte> target, std::uint64_t base,
+                           const ResolvedMaterialDescription& resolvedMaterial) noexcept {
+    writeUint64(target, base + RenderingProtocol::m_resolved_material_selection_offset,
+                resolvedMaterial.m_selection_identifier);
+    writeUint64(target, base + RenderingProtocol::m_resolved_material_binding_plan_offset,
+                resolvedMaterial.m_binding_plan_identifier);
+    writeUint64(target, base + RenderingProtocol::m_resolved_material_pipeline_identifier_offset,
+                resolvedMaterial.m_pipeline_identifier);
+    writeUint64(target, base + RenderingProtocol::m_resolved_material_parameter_entry_offset,
+                resolvedMaterial.m_parameter_resource_entry_identifier);
+    writeUint64(target, base + RenderingProtocol::m_resolved_material_interface_version_offset,
+                resolvedMaterial.m_interface_version);
+    writeUint32(target, base + RenderingProtocol::m_resolved_material_binding_index_offset,
+                resolvedMaterial.m_material_binding_index);
+}
+
+void writeSubmissionReceipt(std::span<std::byte> target, std::uint64_t base,
+                            const SubmissionReceiptDescription& receipt) noexcept {
+    writeUint64(target, base + RenderingProtocol::m_submission_receipt_sequence_offset,
+                receipt.m_receipt_sequence);
+    writeUint64(target, base + RenderingProtocol::m_submission_receipt_batch_identifier_offset,
+                receipt.m_batch_identifier);
+    writeUint64(target, base + RenderingProtocol::m_submission_receipt_completion_token_offset,
+                receipt.m_completion_token.m_device_generation);
+    writeUint32(target,
+                base + RenderingProtocol::m_submission_receipt_completion_token_offset + 8u,
+                receipt.m_completion_token.m_queue_identifier);
+    writeUint64(target,
+                base + RenderingProtocol::m_submission_receipt_completion_token_offset + 16u,
+                receipt.m_completion_token.m_submission_sequence);
+    writeUint64(target, base + RenderingProtocol::m_submission_receipt_execution_identity_offset,
+                receipt.m_execution_identity.m_graph_identifier);
+    writeUint64(target,
+                base + RenderingProtocol::m_submission_receipt_execution_identity_offset + 8u,
+                receipt.m_execution_identity.m_definition_revision);
+    writeUint64(target,
+                base + RenderingProtocol::m_submission_receipt_execution_identity_offset + 16u,
+                receipt.m_execution_identity.m_execution_sequence);
+    writeUint64(target,
+                base + RenderingProtocol::m_submission_receipt_execution_identity_offset + 24u,
+                receipt.m_execution_identity.m_view_identifier);
+    writeUint32(target, base + RenderingProtocol::m_submission_receipt_first_use_offset,
+                receipt.m_use_window.m_first_index);
+    writeUint32(target, base + RenderingProtocol::m_submission_receipt_use_count_offset,
+                receipt.m_use_window.m_item_count);
+}
+
+void writeSubmittedResourceUse(std::span<std::byte> target, std::uint64_t base,
+                               const SubmittedResourceUseDescription& use) noexcept {
+    writeUint64(target, base + RenderingProtocol::m_submitted_use_handle_offset,
+                use.m_resource_handle.m_registry_identifier);
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_handle_offset + 8u,
+                use.m_resource_handle.m_slot_index);
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_handle_offset + 12u,
+                static_cast<std::uint32_t>(use.m_resource_handle.m_resource_kind));
+    writeUint64(target, base + RenderingProtocol::m_submitted_use_handle_offset + 16u,
+                use.m_resource_handle.m_slot_generation);
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_range_offset,
+                static_cast<std::uint32_t>(use.m_resource_range.m_kind));
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_range_offset + 4u,
+                use.m_resource_range.m_aspect_mask);
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_range_offset + 8u,
+                use.m_resource_range.m_base_mipmap_level);
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_range_offset + 12u,
+                use.m_resource_range.m_mipmap_level_count);
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_range_offset + 16u,
+                use.m_resource_range.m_base_array_layer);
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_range_offset + 20u,
+                use.m_resource_range.m_array_layer_count);
+    writeUint64(target, base + RenderingProtocol::m_submitted_use_range_offset + 24u,
+                use.m_resource_range.m_byte_offset);
+    writeUint64(target, base + RenderingProtocol::m_submitted_use_range_offset + 32u,
+                use.m_resource_range.m_byte_length);
+    writeUint32(target, base + RenderingProtocol::m_submitted_use_access_mode_offset,
+                Foundation::accessModeProtocolCode(use.m_access_mode));
+    writeUint64(target, base + RenderingProtocol::m_submitted_use_backing_identifier_offset,
+                use.m_backing_identifier);
+    writeUint64(target, base + RenderingProtocol::m_submitted_use_backing_generation_offset,
+                use.m_backing_generation);
+}
+
+void writePresentationOutcome(std::span<std::byte> target, std::uint64_t base,
+                              const PresentationOutcomeDescription& outcome) noexcept {
+    writeUint32(target, base + RenderingProtocol::m_presentation_outcome_state_offset,
+                outcome.m_state);
+    writeUint32(target,
+                base + RenderingProtocol::m_presentation_outcome_submission_accepted_offset,
+                outcome.m_was_submission_accepted ? 1u : 0u);
+    writeUint32(target, base + RenderingProtocol::m_presentation_outcome_present_result_offset,
+                static_cast<std::uint32_t>(outcome.m_present_result));
+    writeUint32(target, base + RenderingProtocol::m_presentation_outcome_submit_result_offset,
+                static_cast<std::uint32_t>(outcome.m_submit_result));
+    writeUint64(target, base + RenderingProtocol::m_presentation_outcome_host_generation_offset,
+                outcome.m_host_generation);
+    writeUint64(target, base + RenderingProtocol::m_presentation_outcome_frame_sequence_offset,
+                outcome.m_frame_sequence);
 }
 
 } // namespace
@@ -354,6 +578,54 @@ std::expected<std::span<std::byte>, std::string_view> RenderingResponseEncoder::
             case RenderingProtocol::m_section_device_capabilities:
                 writeDeviceCapabilities(target, section.m_byte_offset,
                                         description.m_device_capabilities.value());
+                break;
+            case RenderingProtocol::m_section_resolved_resources:
+                for (std::size_t resourceIndex = 0u;
+                     resourceIndex < description.m_resolved_resources.size(); ++resourceIndex) {
+                    writeResolvedResource(target,
+                                          section.m_byte_offset
+                                              + static_cast<std::uint64_t>(resourceIndex)
+                                                  * RenderingProtocol::
+                                                      m_resolved_resource_stride,
+                                          description.m_resolved_resources[resourceIndex]);
+                }
+                break;
+            case RenderingProtocol::m_section_resolved_materials:
+                for (std::size_t materialIndex = 0u;
+                     materialIndex < description.m_resolved_materials.size(); ++materialIndex) {
+                    writeResolvedMaterial(target,
+                                          section.m_byte_offset
+                                              + static_cast<std::uint64_t>(materialIndex)
+                                                  * RenderingProtocol::
+                                                      m_resolved_material_stride,
+                                          description.m_resolved_materials[materialIndex]);
+                }
+                break;
+            case RenderingProtocol::m_section_submission_receipts:
+                for (std::size_t receiptIndex = 0u;
+                     receiptIndex < description.m_submission_receipts.size(); ++receiptIndex) {
+                    writeSubmissionReceipt(target,
+                                          section.m_byte_offset
+                                              + static_cast<std::uint64_t>(receiptIndex)
+                                                  * RenderingProtocol::
+                                                      m_submission_receipt_stride,
+                                          description.m_submission_receipts[receiptIndex]);
+                }
+                break;
+            case RenderingProtocol::m_section_submitted_resource_uses:
+                for (std::size_t useIndex = 0u;
+                     useIndex < description.m_submitted_resource_uses.size(); ++useIndex) {
+                    writeSubmittedResourceUse(
+                        target,
+                        section.m_byte_offset
+                            + static_cast<std::uint64_t>(useIndex)
+                                * RenderingProtocol::m_submitted_resource_use_stride,
+                        description.m_submitted_resource_uses[useIndex]);
+                }
+                break;
+            case RenderingProtocol::m_section_presentation_outcome:
+                writePresentationOutcome(target, section.m_byte_offset,
+                                         description.m_presentation_outcome.value());
                 break;
             case RenderingProtocol::m_section_format_capabilities:
                 for (std::size_t formatIndex = 0u;
