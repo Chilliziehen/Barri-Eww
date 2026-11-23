@@ -1,12 +1,14 @@
 #pragma once
 
 #include "BarriEww/Rendering/Interoperability/ResourceDriver.hpp"
+#include "BarriEww/Vulkan/VulkanBackingAccess.hpp"
 #include "BarriEww/Vulkan/VulkanBufferAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanImageAllocator.hpp"
 
 #include <cstdint>
 #include <expected>
 #include <string_view>
+#include <optional>
 #include <unordered_map>
 
 namespace BarriEww {
@@ -18,7 +20,8 @@ namespace BarriEww {
  * path; image allocation is not implemented yet and is reported instead of faked.
  */
 class VulkanResourceDriver final
-    : public Rendering::Interoperability::ResourceDriver {
+    : public Rendering::Interoperability::ResourceDriver,
+      public VulkanBackingAccess {
 public:
     explicit VulkanResourceDriver(VulkanBufferAllocator& bufferAllocator)
         : m_buffer_allocator(bufferAllocator), m_image_allocator(nullptr) {
@@ -42,6 +45,12 @@ public:
      * @return bool Whether the backing is a live buffer allocation
      */
     [[nodiscard]] bool containsBacking(std::uint64_t backingIdentifier) const noexcept;
+
+    [[nodiscard]] std::optional<VulkanBufferHandles> getBuffer(
+        std::uint64_t backingIdentifier) const noexcept override;
+
+    [[nodiscard]] std::optional<VulkanImageHandles> getImage(
+        std::uint64_t backingIdentifier) const noexcept override;
 
 private:
     struct BufferBacking {

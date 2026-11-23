@@ -49,6 +49,7 @@ if(BARRIEWW_BACKEND_VULKAN)
         VulkanImageMappingTests.cpp
         VulkanCapabilityMappingTests.cpp
         VulkanCommandPoolTests.cpp
+        VulkanUploadRecorderTests.cpp
         VulkanFrameLoopTests.cpp
         VulkanImageTableTests.cpp
         VulkanPipelineTableTests.cpp

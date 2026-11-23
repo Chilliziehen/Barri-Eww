@@ -42,6 +42,10 @@ std::expected<UploadPlan, std::string_view> buildUploadPlan(
             request->m_resource_handle.m_resource_kind == Foundation::ResourceKind::IMAGE;
         const bool isBuffer = request->m_resource_handle.m_resource_kind
             == Foundation::ResourceKind::BUFFER;
+        std::uint32_t imageWidth = 0u;
+        std::uint32_t imageHeight = 0u;
+        std::uint32_t imageDepth = 0u;
+        std::uint32_t texelByteSize = 0u;
         if (upload.m_upload_kind == Resources::ResourceUploadKind::BUFFER_IMAGE_COPY) {
             if (!isImage) {
                 return std::unexpected("buffer-to-image upload needs an image target");
@@ -49,14 +53,17 @@ std::expected<UploadPlan, std::string_view> buildUploadPlan(
             const ImageDescription& description = resources.m_image_descriptions[
                 static_cast<std::size_t>(request->m_description_index)];
             const auto imageFormat = static_cast<CommandStreamImageFormat>(description.m_format);
-            const std::uint32_t texelByteSize =
-                commandStreamImageFormatTexelByteSize(imageFormat);
+            texelByteSize = commandStreamImageFormatTexelByteSize(imageFormat);
             if (texelByteSize == 0u) {
                 return std::unexpected("upload target format has no texel size");
             }
             const std::uint32_t mipWidth = mipDimension(description.m_width,
                 upload.m_target_range.m_base_mipmap_level);
             const std::uint32_t mipHeight = mipDimension(description.m_height,
+                upload.m_target_range.m_base_mipmap_level);
+            imageWidth = mipWidth;
+            imageHeight = mipHeight;
+            imageDepth = mipDimension(description.m_depth,
                 upload.m_target_range.m_base_mipmap_level);
             const std::uint64_t minimumRowPitch =
                 static_cast<std::uint64_t>(mipWidth) * texelByteSize;
@@ -83,6 +90,10 @@ std::expected<UploadPlan, std::string_view> buildUploadPlan(
         operation.m_row_pitch_bytes = upload.m_row_pitch_bytes;
         operation.m_image_pitch_bytes = upload.m_image_pitch_bytes;
         operation.m_declared_pass_identifier = upload.m_declared_pass_identifier;
+        operation.m_image_width = imageWidth;
+        operation.m_image_height = imageHeight;
+        operation.m_image_depth = imageDepth;
+        operation.m_texel_byte_size = texelByteSize;
         uploadPlan.m_operations.push_back(operation);
     }
     return uploadPlan;

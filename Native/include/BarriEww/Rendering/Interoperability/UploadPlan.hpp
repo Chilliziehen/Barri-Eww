@@ -24,6 +24,10 @@ struct UploadCopyOperation {
     std::uint64_t m_row_pitch_bytes = 0u;
     std::uint64_t m_image_pitch_bytes = 0u;
     std::uint64_t m_declared_pass_identifier = 0u;
+    std::uint32_t m_image_width = 0u;
+    std::uint32_t m_image_height = 0u;
+    std::uint32_t m_image_depth = 0u;
+    std::uint32_t m_texel_byte_size = 0u;
 };
 
 /**

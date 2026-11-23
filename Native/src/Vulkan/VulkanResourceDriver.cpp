@@ -133,6 +133,31 @@ void VulkanResourceDriver::destroyBacking(std::uint64_t backingIdentifier) noexc
     m_image_backings.erase(imageIterator);
 }
 
+std::optional<VulkanBufferHandles> VulkanResourceDriver::getBuffer(
+    std::uint64_t backingIdentifier) const noexcept {
+    const auto backingIterator = m_buffer_backings.find(backingIdentifier);
+    if (backingIterator == m_buffer_backings.end()) {
+        return std::nullopt;
+    }
+    VulkanBufferHandles handles;
+    handles.m_buffer = backingIterator->second.m_buffer;
+    handles.m_memory = backingIterator->second.m_memory;
+    handles.m_byte_size = backingIterator->second.m_byte_size;
+    return handles;
+}
+
+std::optional<VulkanImageHandles> VulkanResourceDriver::getImage(
+    std::uint64_t backingIdentifier) const noexcept {
+    const auto backingIterator = m_image_backings.find(backingIdentifier);
+    if (backingIterator == m_image_backings.end()) {
+        return std::nullopt;
+    }
+    VulkanImageHandles handles;
+    handles.m_image = backingIterator->second.m_image;
+    handles.m_memory = backingIterator->second.m_memory;
+    return handles;
+}
+
 bool VulkanResourceDriver::containsBacking(std::uint64_t backingIdentifier) const noexcept {
     return m_buffer_backings.find(backingIdentifier) != m_buffer_backings.end()
         || m_image_backings.find(backingIdentifier) != m_image_backings.end();
