@@ -42,6 +42,8 @@ if(BARRIEWW_BACKEND_VULKAN)
     list(APPEND BARRIEWW_TEST_SOURCES
         VulkanContextTests.cpp
         VulkanFormatMappingTests.cpp
+        VulkanBufferMappingTests.cpp
+        VulkanResourceDriverCleanupTests.cpp
         VulkanFrameLoopTests.cpp
         VulkanImageTableTests.cpp
         VulkanPipelineTableTests.cpp

@@ -99,6 +99,9 @@ if(BARRIEWW_BACKEND_VULKAN)
     find_package(Vulkan REQUIRED)
     target_sources(BarriEwwNative
         PRIVATE
+            src/Vulkan/VulkanBufferMapping.cpp
+            src/Vulkan/VkDeviceBufferAllocator.cpp
+            src/Vulkan/VulkanResourceDriver.cpp
             src/Vulkan/VulkanContext.cpp
             src/Vulkan/VulkanBufferTable.cpp
             src/Vulkan/CommandBufferRecorder.cpp
