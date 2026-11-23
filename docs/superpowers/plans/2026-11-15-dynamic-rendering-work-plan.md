@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、fedabec readback、b5ed6d0 X02 token/owned 输入） | 0.2 协议面全部落地并有七份共享夹具；X02 起步：NativeObjectRegistry（token 打包/generation/owner runtime/隔离/容量）与 OwnedFrameRealizationInput、OwnedExecutionInput（校验后深复制 DATA_BYTES/COMMAND_BYTES/TABLE_MODULE_BYTES/IDENTIFIERS，span 重定向到自有存储）；Native 128 用例 6075 断言、Core 全量通过、两侧命名 0 违规 | 剩余：X02 的 boundary/runtime 接线与故障注入、X03 任务模型 → Worker/提交协调 → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、b5ed6d0 token/owned、b7b3927 运行时状态机与边界） | 0.2 协议面全部落地并有七份共享夹具；X02 已实现 token 注册表、owned 输入、RuntimeState、RenderingRuntime 与边界入口（create 发布 token、drain 限创建线程、destroy 只消费一次、DEVICE_LOST 可清理不可复活、容量不足只回头+BUTTER_TOO_SMALL）；realize/enqueue 完成解码与深复制后以 OPERATION_FAILED 明确报告管理器未接线；Native 130 用例 6101 断言、Core 全量通过、两侧命名 0 违规 | 剩余：X02 boundary 故障注入补齐、X03 任务模型 → 资源/提交管理器 → G10/G12 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
