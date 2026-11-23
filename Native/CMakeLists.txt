@@ -105,6 +105,8 @@ if(BARRIEWW_BACKEND_VULKAN)
             src/Vulkan/VulkanImageMapping.cpp
             src/Vulkan/VulkanCapabilityMapping.cpp
             src/Vulkan/VulkanDeviceCapabilityProvider.cpp
+            src/Vulkan/VulkanCommandPool.cpp
+            src/Vulkan/VkDeviceCommandBackend.cpp
             src/Vulkan/VkDeviceImageAllocator.cpp
             src/Vulkan/VulkanResourceDriver.cpp
             src/Vulkan/VulkanContext.cpp
