@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、0bf75f9 真实能力 provider、f49d487 命令提交骨架） | 0.2 协议面与七份夹具齐全；缓冲/图像真实分配与逐级清理已通；create 能力链路已通且 provider 为真实实现；一次性命令提交骨架（池/缓冲/begin-end/fence/submit/wait 与 7 条失败回滚）已落地并有 fake backend 测试；Native 161 用例 6498 断言、Core 全量通过、两侧命名 0 违规 | 剩余：copy 录制（staging+barrier）→ 提交协调 → G10/G12；真实 GPU 上执行正确性待硬件验证 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、f49d487 提交骨架、16571fd 上传录制） | 0.2 协议面与七份夹具齐全；缓冲/图像真实分配、能力 provider、命令提交骨架已通；上传录制（staging 写入 + vkCmdCopyBuffer/vkCmdCopyBufferToImage + 两次布局转换 + 失败释放）已落地并有 fake backend 测试；Native 165 用例 6532 断言、Core 全量通过、两侧命名 0 违规 | 剩余：真实 VkDeviceUploadBackend、把上传接入 realize/enqueue 流程、提交协调 → G10/G12
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
