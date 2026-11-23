@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、b7b3927 运行时边界、4de7afd 回滚/卸载注入） | 0.2 协议面全部落地并有七份共享夹具；X02 完成：token 注册表、owned 输入、RuntimeState、边界入口、注册表耗尽回滚与 beginLibraryShutdown 守卫（独立测试二进制隔离不可逆标志）；Native 主套件 131 用例 6170 断言 + shutdown 套件 11 断言、Core 全量通过、两侧命名 0 违规 | 剩余：X02 其余故障注入（异线程 poll/重复 close 已覆盖部分）→ X03 任务模型 → 资源/提交管理器 → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、4de7afd X02 回滚、332f19c X03 任务模型校验） | 0.2 协议面全部落地并有七份共享夹具；X02 完成；X03 补齐任务模型约束：批次稳定序唯一+前驱更早（DAG）、任务顺序键批内唯一且失败不消耗键、图形任务必须引用已冻结 scope、计算/拷贝无 scope、单任务不重复引用 use、upload 标识唯一、finish 要求产出任务的 pass 覆盖其全部计划使用（UNDECLARED_ACCESS）；Core 全量通过、两侧命名 0 违规 | 剩余：资源/提交管理器接线（realize/enqueue 真正执行）→ G10/G12 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
