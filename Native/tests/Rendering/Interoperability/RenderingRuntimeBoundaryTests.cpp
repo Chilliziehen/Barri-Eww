@@ -1,5 +1,6 @@
 #include "BarriEww/Rendering/Interoperability/RenderingProtocol.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingRuntimeBoundary.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeState.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -51,7 +52,65 @@ std::span<const std::byte> asSpan(const std::vector<std::byte>& bytes) {
     return std::span<const std::byte>(bytes.data(), bytes.size());
 }
 
+RuntimeCreate makeTestRuntimeCreate() {
+    RuntimeCreate create;
+    create.m_instance_handle = 1u;
+    create.m_physical_device_handle = 2u;
+    create.m_logical_device_handle = 3u;
+    create.m_graphics_queue_handle = 4u;
+    create.m_device_generation = 7u;
+    create.m_host_owner_generation = 8u;
+    create.m_worker_count = 1u;
+    create.m_queue_capacity = 4u;
+    create.m_maximum_frames_in_flight = 2u;
+    create.m_enabled_api_version = 14u;
+    create.m_maximum_tasks_per_execution = 8u;
+    create.m_maximum_input_bytes = 65536u;
+    create.m_maximum_resource_count = 16u;
+    create.m_shutdown_timeout_nanoseconds = 1000000u;
+    return create;
+}
+
+RuntimeLimits makeTestRuntimeLimits() {
+    RuntimeLimits limits;
+    limits.m_foundation_limits = {4u, 16u, 32u, 2u, 8u, 65536u, 65536u, 2u, 1u, 2u, 1u, 65536u};
+    limits.m_maximum_receipt_count = 8u;
+    limits.m_maximum_descriptor_count = 32u;
+    limits.m_maximum_barrier_count = 16u;
+    return limits;
+}
+
 } // namespace
+
+TEST_CASE("Runtime creation rolls back when the registry is exhausted") {
+    const std::size_t baselineCount = RenderingRuntime::getLiveRuntimeCount();
+    std::vector<std::shared_ptr<RenderingRuntime>> createdRuntimes;
+    const RuntimeCreate create = makeTestRuntimeCreate();
+    const RuntimeLimits limits = makeTestRuntimeLimits();
+
+    for (std::uint32_t attemptIndex = 0u;
+         attemptIndex < RenderingRuntime::m_registry_capacity + 2u; ++attemptIndex) {
+        auto runtime = RenderingRuntime::create(create, limits);
+        if (!runtime.has_value()) {
+            break;
+        }
+        createdRuntimes.push_back(runtime.value());
+    }
+    REQUIRE(createdRuntimes.size()
+            == RenderingRuntime::m_registry_capacity - baselineCount);
+    REQUIRE(RenderingRuntime::getLiveRuntimeCount() == RenderingRuntime::m_registry_capacity);
+
+    auto rejected = RenderingRuntime::create(create, limits);
+    REQUIRE_FALSE(rejected.has_value());
+    REQUIRE(RenderingRuntime::getLiveRuntimeCount() == RenderingRuntime::m_registry_capacity);
+
+    for (const std::shared_ptr<RenderingRuntime>& runtime : createdRuntimes) {
+        REQUIRE(runtime->close());
+    }
+    createdRuntimes.clear();
+    RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
+    REQUIRE(RenderingRuntime::getLiveRuntimeCount() == baselineCount);
+}
 
 TEST_CASE("Runtime boundary creates, drains and destroys one runtime token") {
     const std::vector<std::byte> createRequest = readFixture("RuntimeCreateRequestVersionOne.bin");

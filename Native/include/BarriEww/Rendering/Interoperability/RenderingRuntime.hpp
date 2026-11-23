@@ -6,6 +6,8 @@
 #include "BarriEww/Rendering/Interoperability/RuntimeLimits.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeState.hpp"
 
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -31,6 +33,23 @@ public:
      * @return NativeObjectRegistry<RenderingRuntime>& Process-level runtime registry
      */
     [[nodiscard]] static NativeObjectRegistry<RenderingRuntime>& getRuntimeRegistry();
+
+    /**
+     * @return std::size_t Number of runtime slots the registry still holds
+     */
+    [[nodiscard]] static std::size_t getLiveRuntimeCount();
+
+    /**
+     * @note ThreadSafety: Process-wide flag; irreversible.
+     * Refuses every further runtime creation, so a library can be unloaded safely once live
+     * runtimes were drained and destroyed.
+     */
+    static void beginLibraryShutdown();
+
+    /**
+     * @return bool Whether library shutdown was requested
+     */
+    [[nodiscard]] static bool isLibraryShuttingDown() noexcept;
 
     /**
      * @param RuntimeCreate create Borrowed device bootstrap of the runtime

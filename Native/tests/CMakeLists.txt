@@ -60,6 +60,9 @@ add_executable(BarriEwwNativeTests ${BARRIEWW_TEST_SOURCES})
 add_executable(BarriEwwNativeFfmBoundaryTests
     NativeCommandStreamModuleValidationBoundaryTests.cpp)
 
+add_executable(BarriEwwNativeRuntimeShutdownTests
+    Rendering/Interoperability/RenderingRuntimeShutdownTests.cpp)
+
 target_link_libraries(BarriEwwNativeTests
     PRIVATE
         BarriEwwNative
@@ -68,6 +71,11 @@ target_link_libraries(BarriEwwNativeTests
 target_link_libraries(BarriEwwNativeFfmBoundaryTests
     PRIVATE
         BarriEwwNativeFfm
+        Catch2::Catch2WithMain)
+
+target_link_libraries(BarriEwwNativeRuntimeShutdownTests
+    PRIVATE
+        BarriEwwNative
         Catch2::Catch2WithMain)
 
 if(BARRIEWW_BACKEND_VULKAN)
@@ -154,6 +162,7 @@ if(BARRIEWW_BACKEND_VULKAN)
     catch_discover_tests(BarriEwwVulkanPipelineTableFailureTests)
     catch_discover_tests(BarriEwwNativePresentationRuntimeTests)
 endif()
+catch_discover_tests(BarriEwwNativeRuntimeShutdownTests)
 catch_discover_tests(BarriEwwNativeFfmBoundaryTests
     DL_PATHS
         $<TARGET_FILE_DIR:BarriEwwNativeFfm>)

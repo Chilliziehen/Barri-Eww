@@ -2,9 +2,30 @@
 
 namespace BarriEww::Rendering::Interoperability {
 
+namespace {
+
+std::atomic<bool>& libraryShutdownFlag() {
+    static std::atomic<bool> isShuttingDown{false};
+    return isShuttingDown;
+}
+
+} // namespace
+
 NativeObjectRegistry<RenderingRuntime>& RenderingRuntime::getRuntimeRegistry() {
     static NativeObjectRegistry<RenderingRuntime> registry(m_registry_capacity);
     return registry;
+}
+
+std::size_t RenderingRuntime::getLiveRuntimeCount() {
+    return getRuntimeRegistry().size();
+}
+
+void RenderingRuntime::beginLibraryShutdown() {
+    libraryShutdownFlag().store(true);
+}
+
+bool RenderingRuntime::isLibraryShuttingDown() noexcept {
+    return libraryShutdownFlag().load();
 }
 
 RenderingRuntime::RenderingRuntime(const RuntimeCreate& create, const RuntimeLimits& limits)
@@ -13,6 +34,9 @@ RenderingRuntime::RenderingRuntime(const RuntimeCreate& create, const RuntimeLim
 
 std::expected<std::shared_ptr<RenderingRuntime>, std::string_view> RenderingRuntime::create(
     const RuntimeCreate& create, const RuntimeLimits& limits) {
+    if (isLibraryShuttingDown()) {
+        return std::unexpected("library shutdown already started");
+    }
     if (!create.isValid()) {
         return std::unexpected("runtime bootstrap is outside its domain");
     }
