@@ -44,6 +44,7 @@ if(BARRIEWW_BACKEND_VULKAN)
         VulkanFormatMappingTests.cpp
         VulkanBufferMappingTests.cpp
         VulkanResourceDriverCleanupTests.cpp
+        VulkanImageMappingTests.cpp
         VulkanFrameLoopTests.cpp
         VulkanImageTableTests.cpp
         VulkanPipelineTableTests.cpp

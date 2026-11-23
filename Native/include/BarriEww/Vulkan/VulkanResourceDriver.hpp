@@ -2,6 +2,7 @@
 
 #include "BarriEww/Rendering/Interoperability/ResourceDriver.hpp"
 #include "BarriEww/Vulkan/VulkanBufferAllocator.hpp"
+#include "BarriEww/Vulkan/VulkanImageAllocator.hpp"
 
 #include <cstdint>
 #include <expected>
@@ -20,7 +21,12 @@ class VulkanResourceDriver final
     : public Rendering::Interoperability::ResourceDriver {
 public:
     explicit VulkanResourceDriver(VulkanBufferAllocator& bufferAllocator)
-        : m_buffer_allocator(bufferAllocator) {
+        : m_buffer_allocator(bufferAllocator), m_image_allocator(nullptr) {
+    }
+
+    VulkanResourceDriver(VulkanBufferAllocator& bufferAllocator,
+                         VulkanImageAllocator& imageAllocator)
+        : m_buffer_allocator(bufferAllocator), m_image_allocator(&imageAllocator) {
     }
 
     [[nodiscard]] std::expected<DriverBacking, std::string_view> createBuffer(
@@ -44,7 +50,14 @@ private:
         std::uint64_t m_byte_size = 0u;
     };
 
+    struct ImageBacking {
+        VkImage m_image = VK_NULL_HANDLE;
+        VkDeviceMemory m_memory = VK_NULL_HANDLE;
+    };
+
     VulkanBufferAllocator& m_buffer_allocator;
+    VulkanImageAllocator* m_image_allocator;
+    std::unordered_map<std::uint64_t, ImageBacking> m_image_backings;
     std::unordered_map<std::uint64_t, BufferBacking> m_buffer_backings;
     std::uint64_t m_next_backing_identifier = 1u;
 };

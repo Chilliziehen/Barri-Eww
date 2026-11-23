@@ -101,6 +101,8 @@ if(BARRIEWW_BACKEND_VULKAN)
         PRIVATE
             src/Vulkan/VulkanBufferMapping.cpp
             src/Vulkan/VkDeviceBufferAllocator.cpp
+            src/Vulkan/VulkanImageMapping.cpp
+            src/Vulkan/VkDeviceImageAllocator.cpp
             src/Vulkan/VulkanResourceDriver.cpp
             src/Vulkan/VulkanContext.cpp
             src/Vulkan/VulkanBufferTable.cpp

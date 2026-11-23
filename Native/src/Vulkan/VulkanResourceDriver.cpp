@@ -1,6 +1,7 @@
 #include "BarriEww/Vulkan/VulkanResourceDriver.hpp"
 
 #include "BarriEww/Vulkan/VulkanBufferMapping.hpp"
+#include "BarriEww/Vulkan/VulkanImageMapping.hpp"
 
 namespace BarriEww {
 
@@ -64,22 +65,77 @@ VulkanResourceDriver::createBuffer(const BufferAllocationRequest& request) {
 
 std::expected<Rendering::Interoperability::ResourceDriver::DriverBacking, std::string_view>
 VulkanResourceDriver::createImage(const ImageAllocationRequest& request) {
-    (void) request;
-    return std::unexpected("image allocation is not implemented yet");
+    if (m_image_allocator == nullptr) {
+        return std::unexpected("no image allocator is attached");
+    }
+    const std::optional<VkImageUsageFlags> usageFlags =
+        mapImageUsageMask(request.m_usage_mask);
+    if (!usageFlags.has_value()) {
+        return std::unexpected("image usage mask has no Vulkan equivalent");
+    }
+    const std::optional<VkImageCreateInfo> createInfo =
+        createImageCreateInfo(request, usageFlags.value());
+    if (!createInfo.has_value()) {
+        return std::unexpected("image description has no Vulkan equivalent");
+    }
+    const auto createdImage = m_image_allocator->createImage(createInfo.value());
+    if (!createdImage.has_value()) {
+        return std::unexpected(createdImage.error());
+    }
+    const VkImage image = createdImage.value();
+    const VkMemoryRequirements requirements =
+        m_image_allocator->imageMemoryRequirements(image);
+    const auto memoryTypeIndex = m_image_allocator->selectMemoryType(
+        requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (!memoryTypeIndex.has_value()) {
+        m_image_allocator->destroyImage(image);
+        return std::unexpected(memoryTypeIndex.error());
+    }
+    const auto allocatedMemory =
+        m_image_allocator->allocateMemory(requirements.size, memoryTypeIndex.value());
+    if (!allocatedMemory.has_value()) {
+        m_image_allocator->destroyImage(image);
+        return std::unexpected(allocatedMemory.error());
+    }
+    const VkDeviceMemory memory = allocatedMemory.value();
+    const auto bound = m_image_allocator->bindImageMemory(image, memory, 0u);
+    if (!bound.has_value()) {
+        m_image_allocator->freeMemory(memory);
+        m_image_allocator->destroyImage(image);
+        return std::unexpected(bound.error());
+    }
+    DriverBacking backing;
+    backing.m_backing_identifier = m_next_backing_identifier++;
+    backing.m_backing_generation = 1u;
+    backing.m_capability_mask = 0u;
+    m_image_backings.insert_or_assign(backing.m_backing_identifier,
+                                      ImageBacking{image, memory});
+    return backing;
 }
 
 void VulkanResourceDriver::destroyBacking(std::uint64_t backingIdentifier) noexcept {
-    const auto backingIterator = m_buffer_backings.find(backingIdentifier);
-    if (backingIterator == m_buffer_backings.end()) {
+    const auto bufferIterator = m_buffer_backings.find(backingIdentifier);
+    if (bufferIterator != m_buffer_backings.end()) {
+        m_buffer_allocator.destroyBuffer(bufferIterator->second.m_buffer);
+        m_buffer_allocator.freeMemory(bufferIterator->second.m_memory);
+        m_buffer_backings.erase(bufferIterator);
         return;
     }
-    m_buffer_allocator.destroyBuffer(backingIterator->second.m_buffer);
-    m_buffer_allocator.freeMemory(backingIterator->second.m_memory);
-    m_buffer_backings.erase(backingIterator);
+    if (m_image_allocator == nullptr) {
+        return;
+    }
+    const auto imageIterator = m_image_backings.find(backingIdentifier);
+    if (imageIterator == m_image_backings.end()) {
+        return;
+    }
+    m_image_allocator->destroyImage(imageIterator->second.m_image);
+    m_image_allocator->freeMemory(imageIterator->second.m_memory);
+    m_image_backings.erase(imageIterator);
 }
 
 bool VulkanResourceDriver::containsBacking(std::uint64_t backingIdentifier) const noexcept {
-    return m_buffer_backings.find(backingIdentifier) != m_buffer_backings.end();
+    return m_buffer_backings.find(backingIdentifier) != m_buffer_backings.end()
+        || m_image_backings.find(backingIdentifier) != m_image_backings.end();
 }
 
 } // namespace BarriEww
