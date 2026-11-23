@@ -276,6 +276,41 @@ class RenderingResponseReaderTests {
         });
     }
 
+    @Test
+    void committedReadbackResponseReturnsExactBytes() throws Exception {
+        MemorySegment response = MemorySegment.ofArray(readTestData(
+                "ReadbackResponseVersionOne.bin"));
+
+        RenderingResponseView view = RenderingResponseReader.decode(response);
+        assertTrue(view.isSuccess());
+        assertEquals("readCompletedOutput\nok",
+                RenderingResponseReader.readDetailText(view));
+        assertEquals(2, RenderingResponseReader.readExecutionProgress(view).getState());
+
+        byte[] readbackBytes = RenderingResponseReader.readReadbackBytes(view, 16);
+        assertEquals(16, readbackBytes.length);
+        for (byte readbackByte : readbackBytes) {
+            assertEquals((byte) 0xAB, readbackByte);
+        }
+
+        assertThrows(RenderingOperationException.class,
+                () -> RenderingResponseReader.readReadbackBytes(view, 15));
+        assertThrows(RenderingOperationException.class,
+                () -> RenderingResponseReader.readReadbackBytes(view, 0));
+    }
+
+    @Test
+    void readerRejectsReadbackResponseWithoutDataSection() throws Exception {
+        byte[] fixtureBytes = readTestData("ReadbackResponseVersionOne.bin");
+        MemorySegment segment = MemorySegment.ofArray(fixtureBytes.clone());
+        segment.set(m_integer_layout, 96L, 102);
+        segment.set(m_integer_layout, 128L, 106);
+        segment.set(m_integer_layout, 160L, 108);
+        RenderingResponseView view = RenderingResponseReader.decode(segment);
+        assertThrows(RenderingOperationException.class,
+                () -> RenderingResponseReader.readReadbackBytes(view, 16));
+    }
+
     private static byte[] readFixture() throws Exception {
         return readTestData("ExecutionFailureResponseVersionOne.bin");
     }

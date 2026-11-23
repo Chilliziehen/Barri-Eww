@@ -38,6 +38,8 @@ public final class RenderingResponseView {
     /** No error byte offset was reported. */
     public static final long m_no_error_byte_offset = 0xFFFFFFFFFFFFFFFFL;
 
+    /** Section code of the readback DATA_BYTES payload. */
+    public static final int m_section_data_bytes = 33;
     /** Section code of the ResolvedResource112 table. */
     public static final int m_section_resolved_resources = 100;
     /** Section code of the ResolvedMaterial48 table. */

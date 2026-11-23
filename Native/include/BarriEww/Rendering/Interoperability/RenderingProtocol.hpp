@@ -49,6 +49,7 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_section_binding_slots = 47u;
     static constexpr std::uint32_t m_section_pipeline_slots = 48u;
     static constexpr std::uint32_t m_section_table_module_bytes = 49u;
+    static constexpr std::uint32_t m_section_readback_request = 64u;
     static constexpr std::uint32_t m_section_data_bytes = 33u;
 
     static constexpr std::uint32_t m_runtime_create_stride = 128u;
@@ -81,6 +82,7 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_command_stream_stride = 16u;
     static constexpr std::uint32_t m_resource_slot_stride = 96u;
     static constexpr std::uint32_t m_slot_selection_stride = 16u;
+    static constexpr std::uint32_t m_readback_request_stride = 48u;
 
     static constexpr std::uint32_t m_resource_handle_byte_size = 32u;
     static constexpr std::uint32_t m_resource_range_byte_size = 40u;
@@ -370,6 +372,13 @@ struct RenderingProtocol {
 
     static constexpr std::uint32_t m_slot_selection_identifier_offset = 0u;
     static constexpr std::uint32_t m_slot_plan_identifier_offset = 8u;
+
+    static constexpr std::uint32_t m_readback_request_name_offset_offset = 0u;
+    static constexpr std::uint32_t m_readback_request_name_byte_count_offset = 8u;
+    static constexpr std::uint32_t m_readback_request_name_reserved_offset = 12u;
+    static constexpr std::uint32_t m_readback_request_byte_offset_offset = 16u;
+    static constexpr std::uint32_t m_readback_request_byte_count_offset = 24u;
+    static constexpr std::uint32_t m_readback_request_reserved_offset = 28u;
 
     static constexpr std::uint32_t m_output_name_maximum_byte_count = 256u;
 

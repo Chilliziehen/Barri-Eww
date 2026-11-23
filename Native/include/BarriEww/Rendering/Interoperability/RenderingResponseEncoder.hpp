@@ -168,6 +168,7 @@ struct ResponseDescription {
     std::vector<SubmissionReceiptDescription> m_submission_receipts;
     std::vector<SubmittedResourceUseDescription> m_submitted_resource_uses;
     std::optional<PresentationOutcomeDescription> m_presentation_outcome;
+    std::vector<std::byte> m_readback_bytes;
 };
 
 /**

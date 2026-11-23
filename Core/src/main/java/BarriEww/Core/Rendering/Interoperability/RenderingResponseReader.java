@@ -520,6 +520,34 @@ public final class RenderingResponseReader {
                 payload.get(m_long_layout, 16L), payload.get(m_long_layout, 24L)));
     }
 
+    /**
+     * @param RenderingResponseView view Validated response view
+     * @param int expectedByteCount Exact number of bytes the caller asked for; positive
+     * @return byte[] Owned copy of the readback bytes
+     * @throws RenderingOperationException When the section is absent or its size differs
+     */
+    public static byte[] readReadbackBytes(RenderingResponseView view, int expectedByteCount)
+            throws RenderingOperationException {
+        if (expectedByteCount <= 0) {
+            throw failure("readback byte count must be positive");
+        }
+        var section = view.findSection(RenderingResponseView.m_section_data_bytes);
+        if (section.isEmpty()) {
+            throw failure("readback response has no data section");
+        }
+        var dataSection = section.get();
+        if (dataSection.getStride() != 1
+                || dataSection.getByteSize() != expectedByteCount) {
+            throw failure("readback response data size differs from the requested byte count");
+        }
+        MemorySegment payload = view.payloadOf(dataSection);
+        byte[] bytes = new byte[expectedByteCount];
+        for (int byteIndex = 0; byteIndex < expectedByteCount; byteIndex++) {
+            bytes[byteIndex] = payload.get(ValueLayout.JAVA_BYTE, byteIndex);
+        }
+        return bytes;
+    }
+
     private static MemorySegment requireTable(RenderingResponseView view, int sectionType,
                                              int expectedStride)
             throws RenderingOperationException {

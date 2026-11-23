@@ -535,6 +535,22 @@ public final class RenderingProtocolRecordLayout {
     public static final int m_resource_slot_stride = 96;
     /** Stride of the BINDING_SLOTS section. */
     public static final int m_binding_slot_stride = 16;
+    /** Stride of the READBACK_REQUEST section. */
+    public static final int m_readback_request_stride = 48;
+
+    /** Offset of the output name offset inside a readback request row. */
+    public static final int m_readback_request_name_offset_offset = 0;
+    /** Offset of the output name byte count inside a readback request row. */
+    public static final int m_readback_request_name_byte_count_offset = 8;
+    /** Offset of the reserved words inside a readback request row. */
+    public static final int m_readback_request_name_reserved_offset = 12;
+    /** Offset of the byte offset inside a readback request row. */
+    public static final int m_readback_request_byte_offset_offset = 16;
+    /** Offset of the byte count inside a readback request row. */
+    public static final int m_readback_request_byte_count_offset = 24;
+    /** Offset of the reserved words inside a readback request row. */
+    public static final int m_readback_request_reserved_offset = 28;
+
     /** Stride of the PIPELINE_SLOTS section. */
     public static final int m_pipeline_slot_stride = 16;
 

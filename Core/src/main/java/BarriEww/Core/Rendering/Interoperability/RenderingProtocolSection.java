@@ -40,6 +40,7 @@ public final class RenderingProtocolSection {
     public static final int m_binding_slots = 47;
     public static final int m_pipeline_slots = 48;
     public static final int m_table_module_bytes = 49;
+    public static final int m_readback_request = 64;
 
     private RenderingProtocolSection() {
     }
@@ -59,7 +60,7 @@ public final class RenderingProtocolSection {
                  m_layout_bindings, m_pipelines, m_shader_blobs, m_data_bytes,
                  m_render_tasks, m_submission_batches, m_execution_dependencies, m_use_indices,
                  m_command_streams, m_command_bytes, m_resource_slots, m_binding_slots,
-                 m_pipeline_slots, m_table_module_bytes -> true;
+                 m_pipeline_slots, m_table_module_bytes, m_readback_request -> true;
             default -> false;
         };
     }

@@ -23,6 +23,7 @@
 #include "BarriEww/Rendering/Interoperability/RuntimeCreate.hpp"
 #include "BarriEww/Rendering/Interoperability/CommandStream.hpp"
 #include "BarriEww/Rendering/Interoperability/ExecutionDependency.hpp"
+#include "BarriEww/Rendering/Interoperability/ReadbackRequest.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderTask.hpp"
 #include "BarriEww/Rendering/Interoperability/ResourceSlot.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeLimits.hpp"
@@ -258,6 +259,14 @@ public:
      */
     [[nodiscard]] static std::expected<RenderingEnqueueSections, std::string_view>
     decodeEnqueueSections(const RenderingRequestView& request) noexcept;
+
+    /**
+     * @param RenderingRequestView request Decoded envelope
+     * @return std::expected<ReadbackRequest, std::string_view> Validated readback request, or a
+     *         stable reason when the name or the byte range is invalid
+     */
+    [[nodiscard]] static std::expected<ReadbackRequest, std::string_view> decodeReadbackRequest(
+        const RenderingRequestView& request) noexcept;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

@@ -1602,6 +1602,49 @@ public final class RenderingProtocolRecords {
                 planIdentifier);
     }
 
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long outputNameBlobRelativeOffset Offset of the output name inside DATA_BYTES
+     * @param int outputNameByteCount Byte count of that name; 1..256
+     * @param long readbackByteOffset Offset inside the declared output range
+     * @param int readbackByteCount Bytes to read back; positive
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeReadbackRequest(MemorySegment target, long byteOffset,
+                                            long outputNameBlobRelativeOffset,
+                                            int outputNameByteCount, long readbackByteOffset,
+                                            int readbackByteCount)
+            throws RenderingOperationException {
+        if (outputNameBlobRelativeOffset < 0L || outputNameByteCount <= 0
+                || outputNameByteCount > m_output_name_maximum_byte_count
+                || readbackByteOffset < 0L || readbackByteCount <= 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeReadbackRequest",
+                    "output name and readback byte ranges must be bounded and non-empty");
+        }
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_readback_request_stride, "writeReadbackRequest");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_readback_request_name_offset_offset,
+                outputNameBlobRelativeOffset);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_readback_request_name_byte_count_offset,
+                outputNameByteCount);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_readback_request_name_reserved_offset, 0);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_readback_request_byte_offset_offset,
+                readbackByteOffset);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_readback_request_byte_count_offset,
+                readbackByteCount);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_readback_request_reserved_offset, 0);
+        writeZeroLongs(target, byteOffset
+                + RenderingProtocolRecordLayout.m_readback_request_reserved_offset + 4L, 2);
+    }
+
     private static void writeClearValues(MemorySegment target, long byteOffset,
                                          AttachmentConfiguration attachment) {
         double[] clearValues = attachment.getClearValues();

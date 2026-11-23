@@ -657,6 +657,33 @@ class RenderingProtocolRecordsTests {
     }
 
     @Test
+    void readbackRequestCarriesNameAndByteRanges() throws Exception {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(64L, 8L);
+            target.fill((byte) 0x7F);
+            RenderingProtocolRecords.writeReadbackRequest(target, 8L, 0L, 5, 8L, 16);
+            assertEquals(0L, target.get(m_long_layout, 8L));
+            assertEquals(5, target.get(m_integer_layout, 16L));
+            assertEquals(0, target.get(m_integer_layout, 20L));
+            assertEquals(8L, target.get(m_long_layout, 24L));
+            assertEquals(16, target.get(m_integer_layout, 32L));
+            assertEquals(0, target.get(m_integer_layout, 36L));
+            assertEquals(0L, target.get(m_long_layout, 40L));
+            assertEquals(0L, target.get(m_long_layout, 48L));
+
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writeReadbackRequest(target, 8L, 0L, 0, 0L,
+                            16));
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writeReadbackRequest(target, 8L, 0L, 5, 0L,
+                            0));
+            assertThrows(RenderingOperationException.class,
+                    () -> RenderingProtocolRecords.writeReadbackRequest(target, 8L, 0L, 257,
+                            0L, 16));
+        }
+    }
+
+    @Test
     void recordWritersRejectSlicesThatCannotHoldTheRecord() {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment shortTarget = arena.allocate(32L, 8L);

@@ -2091,4 +2091,48 @@ std::expected<RenderingEnqueueSections, std::string_view> RenderingRequestDecode
     return sections;
 }
 
+
+std::expected<ReadbackRequest, std::string_view> RenderingRequestDecoder::decodeReadbackRequest(
+    const RenderingRequestView& request) noexcept {
+    const auto payload = findPayload(request, RenderingProtocol::m_section_readback_request,
+                                    RenderingProtocol::m_readback_request_stride);
+    if (!payload.has_value()) {
+        return std::unexpected(payload.error());
+    }
+    const auto section = request.findSection(RenderingProtocol::m_section_readback_request);
+    if (!section.has_value() || section->m_element_count != 1u) {
+        return std::unexpected("readback requests need exactly one record");
+    }
+    const std::span<const std::byte> bytes = payload.value();
+    if (readUint32At(bytes, 0u, RenderingProtocol::m_readback_request_name_reserved_offset) != 0u
+        || !isZeroRange(bytes, RenderingProtocol::m_readback_request_reserved_offset, 20u)) {
+        return std::unexpected("readback request reserved words must be zero");
+    }
+    ReadbackRequest readbackRequest;
+    readbackRequest.m_output_name_blob_relative_offset = readUint64At(bytes, 0u,
+        RenderingProtocol::m_readback_request_name_offset_offset);
+    readbackRequest.m_output_name_byte_count = readUint32At(bytes, 0u,
+        RenderingProtocol::m_readback_request_name_byte_count_offset);
+    readbackRequest.m_readback_byte_offset = readUint64At(bytes, 0u,
+        RenderingProtocol::m_readback_request_byte_offset_offset);
+    readbackRequest.m_readback_byte_count = readUint32At(bytes, 0u,
+        RenderingProtocol::m_readback_request_byte_count_offset);
+    if (readbackRequest.m_output_name_blob_relative_offset > m_maximum_positive_long
+        || !readbackRequest.isValid()
+        || !isNonNegativeInt(readbackRequest.m_output_name_byte_count)
+        || !isNonNegativeInt(readbackRequest.m_readback_byte_count)) {
+        return std::unexpected("readback request name or byte range is outside its domain");
+    }
+    const auto dataBytes = findPayload(request, RenderingProtocol::m_section_data_bytes, 1u);
+    if (!dataBytes.has_value()) {
+        return std::unexpected(dataBytes.error());
+    }
+    if (readbackRequest.m_output_name_blob_relative_offset > dataBytes->size()
+        || readbackRequest.m_output_name_byte_count
+            > dataBytes->size() - readbackRequest.m_output_name_blob_relative_offset) {
+        return std::unexpected("readback output name leaves the data section");
+    }
+    return readbackRequest;
+}
+
 } // namespace BarriEww::Rendering::Interoperability

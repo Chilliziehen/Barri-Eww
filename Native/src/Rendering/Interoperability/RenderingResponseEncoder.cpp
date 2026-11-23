@@ -148,6 +148,11 @@ bool isDescriptionEncodable(const ResponseDescription& description) noexcept {
         && description.m_presentation_outcome->m_state > 7u) {
         return false;
     }
+    if (!description.m_readback_bytes.empty()
+        && description.m_readback_bytes.size()
+            > RenderingProtocol::m_detail_text_maximum_byte_count * 64u) {
+        return false;
+    }
     if (description.m_progress.has_value()
         && !description.m_submission_receipts.empty()) {
         const ExecutionProgressDescription& progress = description.m_progress.value();
@@ -170,6 +175,10 @@ std::vector<PlannedSection> planSections(const ResponseDescription& description,
         sections.push_back(PlannedSection{type, stride, 0u, elementCount,
                                           elementCount * static_cast<std::uint64_t>(stride)});
     };
+    if (!description.m_readback_bytes.empty()) {
+        addSection(RenderingProtocol::m_section_data_bytes, 1u,
+                   description.m_readback_bytes.size());
+    }
     if (!description.m_resolved_resources.empty()) {
         addSection(RenderingProtocol::m_section_resolved_resources,
                    RenderingProtocol::m_resolved_resource_stride,
@@ -578,6 +587,13 @@ std::expected<std::span<std::byte>, std::string_view> RenderingResponseEncoder::
             case RenderingProtocol::m_section_device_capabilities:
                 writeDeviceCapabilities(target, section.m_byte_offset,
                                         description.m_device_capabilities.value());
+                break;
+            case RenderingProtocol::m_section_data_bytes:
+                for (std::size_t byteIndex = 0u;
+                     byteIndex < description.m_readback_bytes.size(); ++byteIndex) {
+                    target[static_cast<std::size_t>(section.m_byte_offset + byteIndex)] =
+                        description.m_readback_bytes[byteIndex];
+                }
                 break;
             case RenderingProtocol::m_section_resolved_resources:
                 for (std::size_t resourceIndex = 0u;
