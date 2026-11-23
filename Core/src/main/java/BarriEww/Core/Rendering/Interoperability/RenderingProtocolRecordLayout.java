@@ -519,6 +519,109 @@ public final class RenderingProtocolRecordLayout {
     /** Offset of the reserved words inside a runtime limits row. */
     public static final int m_runtime_limits_reserved_offset = 120;
 
+    /** Stride of the RENDER_TASKS section. */
+    public static final int m_render_task_stride = 96;
+    /** Stride of the SUBMISSION_BATCHES section. */
+    public static final int m_submission_batch_stride = 64;
+    /** Stride of the EXECUTION_DEPENDENCIES section. */
+    public static final int m_execution_dependency_stride = 24;
+    /** Stride of the USE_INDICES section. */
+    public static final int m_use_index_stride = 4;
+    /** Stride of the COMMAND_STREAMS section. */
+    public static final int m_command_stream_stride = 16;
+    /** Stride of the COMMAND_BYTES section. */
+    public static final int m_command_byte_stride = 1;
+    /** Stride of the RESOURCE_SLOTS section. */
+    public static final int m_resource_slot_stride = 96;
+    /** Stride of the BINDING_SLOTS section. */
+    public static final int m_binding_slot_stride = 16;
+    /** Stride of the PIPELINE_SLOTS section. */
+    public static final int m_pipeline_slot_stride = 16;
+
+    /** Offset of the task identity inside a render task row. */
+    public static final int m_render_task_identifier_offset = 0;
+    /** Offset of the pass identity inside a render task row. */
+    public static final int m_render_task_pass_identifier_offset = 8;
+    /** Offset of the batch identity inside a render task row. */
+    public static final int m_render_task_batch_identifier_offset = 16;
+    /** Offset of the execution order key inside a render task row. */
+    public static final int m_render_task_execution_order_key_offset = 24;
+    /** Offset of the rendering scope identity inside a render task row. */
+    public static final int m_render_task_scope_identifier_offset = 32;
+    /** Offset of the command stream index inside a render task row. */
+    public static final int m_render_task_command_stream_index_offset = 40;
+    /** Offset of the task kind inside a render task row. */
+    public static final int m_render_task_kind_offset = 44;
+    /** Offset of the first use index inside a render task row. */
+    public static final int m_render_task_first_use_offset = 48;
+    /** Offset of the use count inside a render task row. */
+    public static final int m_render_task_use_count_offset = 52;
+    /** Offset of the first recording dependency index inside a render task row. */
+    public static final int m_render_task_first_dependency_offset = 56;
+    /** Offset of the recording dependency count inside a render task row. */
+    public static final int m_render_task_dependency_count_offset = 60;
+    /** Offset of the flag word inside a render task row. */
+    public static final int m_render_task_flags_offset = 64;
+    /** Offset of the first upload index inside a render task row. */
+    public static final int m_render_task_first_upload_offset = 68;
+    /** Offset of the upload count inside a render task row. */
+    public static final int m_render_task_upload_count_offset = 72;
+    /** Offset of the reserved words inside a render task row. */
+    public static final int m_render_task_reserved_offset = 76;
+
+    /** Offset of the batch identity inside a submission batch row. */
+    public static final int m_submission_batch_identifier_offset = 0;
+    /** Offset of the pass identity inside a submission batch row. */
+    public static final int m_submission_batch_pass_identifier_offset = 8;
+    /** Offset of the stable order index inside a submission batch row. */
+    public static final int m_submission_batch_stable_order_index_offset = 16;
+    /** Offset of the first task index inside a submission batch row. */
+    public static final int m_submission_batch_first_task_offset = 20;
+    /** Offset of the task count inside a submission batch row. */
+    public static final int m_submission_batch_task_count_offset = 24;
+    /** Offset of the first predecessor index inside a submission batch row. */
+    public static final int m_submission_batch_first_predecessor_offset = 28;
+    /** Offset of the predecessor count inside a submission batch row. */
+    public static final int m_submission_batch_predecessor_count_offset = 32;
+    /** Offset of the first use index inside a submission batch row. */
+    public static final int m_submission_batch_first_use_offset = 36;
+    /** Offset of the use count inside a submission batch row. */
+    public static final int m_submission_batch_use_count_offset = 40;
+    /** Offset of the flag word inside a submission batch row. */
+    public static final int m_submission_batch_flags_offset = 44;
+    /** Offset of the reserved words inside a submission batch row. */
+    public static final int m_submission_batch_reserved_offset = 48;
+
+    /** Offset of the predecessor ticket token inside an execution dependency row. */
+    public static final int m_execution_dependency_ticket_offset = 0;
+    /** Offset of the predecessor batch identity inside an execution dependency row. */
+    public static final int m_execution_dependency_predecessor_batch_offset = 8;
+    /** Offset of the dependent batch identity inside an execution dependency row. */
+    public static final int m_execution_dependency_dependent_batch_offset = 16;
+
+    /** Offset of the blob offset inside a command stream row. */
+    public static final int m_command_stream_blob_offset_offset = 0;
+    /** Offset of the byte count inside a command stream row. */
+    public static final int m_command_stream_byte_count_offset = 8;
+
+    /** Offset of the resource handle inside a resource slot row. */
+    public static final int m_resource_slot_handle_offset = 0;
+    /** Offset of the resource range inside a resource slot row. */
+    public static final int m_resource_slot_range_offset = 32;
+    /** Offset of the view format inside a resource slot row. */
+    public static final int m_resource_slot_view_format_offset = 72;
+    /** Offset of the view kind inside a resource slot row. */
+    public static final int m_resource_slot_view_kind_offset = 76;
+    /** Offset of the table entry identity inside a resource slot row. */
+    public static final int m_resource_slot_table_entry_offset = 80;
+    /** Offset of the reserved words inside a resource slot row. */
+    public static final int m_resource_slot_reserved_offset = 88;
+
+    /** Offset of the selection identity inside a binding or pipeline slot row. */
+    public static final int m_slot_selection_identifier_offset = 0;
+    /** Offset of the plan identity inside a binding or pipeline slot row. */
+    public static final int m_slot_plan_identifier_offset = 8;
+
     private RenderingProtocolRecordLayout() {
     }
 }

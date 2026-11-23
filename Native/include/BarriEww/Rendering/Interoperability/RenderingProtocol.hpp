@@ -39,6 +39,16 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_section_layout_bindings = 30u;
     static constexpr std::uint32_t m_section_pipelines = 31u;
     static constexpr std::uint32_t m_section_shader_blobs = 32u;
+    static constexpr std::uint32_t m_section_render_tasks = 40u;
+    static constexpr std::uint32_t m_section_submission_batches = 41u;
+    static constexpr std::uint32_t m_section_execution_dependencies = 42u;
+    static constexpr std::uint32_t m_section_use_indices = 43u;
+    static constexpr std::uint32_t m_section_command_streams = 44u;
+    static constexpr std::uint32_t m_section_command_bytes = 45u;
+    static constexpr std::uint32_t m_section_resource_slots = 46u;
+    static constexpr std::uint32_t m_section_binding_slots = 47u;
+    static constexpr std::uint32_t m_section_pipeline_slots = 48u;
+    static constexpr std::uint32_t m_section_table_module_bytes = 49u;
     static constexpr std::uint32_t m_section_data_bytes = 33u;
 
     static constexpr std::uint32_t m_runtime_create_stride = 128u;
@@ -64,6 +74,13 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_layout_binding_stride = 32u;
     static constexpr std::uint32_t m_pipeline_stride = 160u;
     static constexpr std::uint32_t m_shader_blob_stride = 32u;
+    static constexpr std::uint32_t m_render_task_stride = 96u;
+    static constexpr std::uint32_t m_submission_batch_stride = 64u;
+    static constexpr std::uint32_t m_execution_dependency_stride = 24u;
+    static constexpr std::uint32_t m_use_index_stride = 4u;
+    static constexpr std::uint32_t m_command_stream_stride = 16u;
+    static constexpr std::uint32_t m_resource_slot_stride = 96u;
+    static constexpr std::uint32_t m_slot_selection_stride = 16u;
 
     static constexpr std::uint32_t m_resource_handle_byte_size = 32u;
     static constexpr std::uint32_t m_resource_range_byte_size = 40u;
@@ -308,6 +325,51 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_runtime_limits_maximum_descriptor_count_offset = 104u;
     static constexpr std::uint32_t m_runtime_limits_maximum_barrier_count_offset = 112u;
     static constexpr std::uint32_t m_runtime_limits_reserved_offset = 120u;
+
+    static constexpr std::uint32_t m_render_task_identifier_offset = 0u;
+    static constexpr std::uint32_t m_render_task_pass_identifier_offset = 8u;
+    static constexpr std::uint32_t m_render_task_batch_identifier_offset = 16u;
+    static constexpr std::uint32_t m_render_task_execution_order_key_offset = 24u;
+    static constexpr std::uint32_t m_render_task_scope_identifier_offset = 32u;
+    static constexpr std::uint32_t m_render_task_command_stream_index_offset = 40u;
+    static constexpr std::uint32_t m_render_task_kind_offset = 44u;
+    static constexpr std::uint32_t m_render_task_first_use_offset = 48u;
+    static constexpr std::uint32_t m_render_task_use_count_offset = 52u;
+    static constexpr std::uint32_t m_render_task_first_dependency_offset = 56u;
+    static constexpr std::uint32_t m_render_task_dependency_count_offset = 60u;
+    static constexpr std::uint32_t m_render_task_flags_offset = 64u;
+    static constexpr std::uint32_t m_render_task_first_upload_offset = 68u;
+    static constexpr std::uint32_t m_render_task_upload_count_offset = 72u;
+    static constexpr std::uint32_t m_render_task_reserved_offset = 76u;
+
+    static constexpr std::uint32_t m_submission_batch_identifier_offset = 0u;
+    static constexpr std::uint32_t m_submission_batch_pass_identifier_offset = 8u;
+    static constexpr std::uint32_t m_submission_batch_stable_order_index_offset = 16u;
+    static constexpr std::uint32_t m_submission_batch_first_task_offset = 20u;
+    static constexpr std::uint32_t m_submission_batch_task_count_offset = 24u;
+    static constexpr std::uint32_t m_submission_batch_first_predecessor_offset = 28u;
+    static constexpr std::uint32_t m_submission_batch_predecessor_count_offset = 32u;
+    static constexpr std::uint32_t m_submission_batch_first_use_offset = 36u;
+    static constexpr std::uint32_t m_submission_batch_use_count_offset = 40u;
+    static constexpr std::uint32_t m_submission_batch_flags_offset = 44u;
+    static constexpr std::uint32_t m_submission_batch_reserved_offset = 48u;
+
+    static constexpr std::uint32_t m_execution_dependency_ticket_offset = 0u;
+    static constexpr std::uint32_t m_execution_dependency_predecessor_batch_offset = 8u;
+    static constexpr std::uint32_t m_execution_dependency_dependent_batch_offset = 16u;
+
+    static constexpr std::uint32_t m_command_stream_blob_offset_offset = 0u;
+    static constexpr std::uint32_t m_command_stream_byte_count_offset = 8u;
+
+    static constexpr std::uint32_t m_resource_slot_handle_offset = 0u;
+    static constexpr std::uint32_t m_resource_slot_range_offset = 32u;
+    static constexpr std::uint32_t m_resource_slot_view_format_offset = 72u;
+    static constexpr std::uint32_t m_resource_slot_view_kind_offset = 76u;
+    static constexpr std::uint32_t m_resource_slot_table_entry_offset = 80u;
+    static constexpr std::uint32_t m_resource_slot_reserved_offset = 88u;
+
+    static constexpr std::uint32_t m_slot_selection_identifier_offset = 0u;
+    static constexpr std::uint32_t m_slot_plan_identifier_offset = 8u;
 
     static constexpr std::uint32_t m_output_name_maximum_byte_count = 256u;
 

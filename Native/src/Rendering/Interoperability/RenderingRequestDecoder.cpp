@@ -1786,4 +1786,309 @@ std::expected<RenderingCreateSections, std::string_view> RenderingRequestDecoder
     return sections;
 }
 
+
+std::expected<RenderingEnqueueSections, std::string_view> RenderingRequestDecoder::
+    decodeEnqueueSections(const RenderingRequestView& request) noexcept {
+    RenderingEnqueueSections sections;
+    const auto tasksPayload = findPayload(
+        request, RenderingProtocol::m_section_render_tasks,
+        RenderingProtocol::m_render_task_stride);
+    if (!tasksPayload.has_value()) {
+        return std::unexpected(tasksPayload.error());
+    }
+    const auto batchesPayload = findPayload(
+        request, RenderingProtocol::m_section_submission_batches,
+        RenderingProtocol::m_submission_batch_stride);
+    if (!batchesPayload.has_value()) {
+        return std::unexpected(batchesPayload.error());
+    }
+    if (!request.findSection(RenderingProtocol::m_section_render_tasks).has_value()
+        || !request.findSection(RenderingProtocol::m_section_submission_batches).has_value()) {
+        return std::unexpected("enqueue requests need render tasks and submission batches");
+    }
+    const auto dependencyPayload = findPayload(
+        request, RenderingProtocol::m_section_execution_dependencies,
+        RenderingProtocol::m_execution_dependency_stride);
+    const auto useIndexPayload = findPayload(
+        request, RenderingProtocol::m_section_use_indices,
+        RenderingProtocol::m_use_index_stride);
+    const auto streamPayload = findPayload(
+        request, RenderingProtocol::m_section_command_streams,
+        RenderingProtocol::m_command_stream_stride);
+    const auto commandBytesPayload = findPayload(
+        request, RenderingProtocol::m_section_command_bytes, 1u);
+    const auto resourceSlotPayload = findPayload(
+        request, RenderingProtocol::m_section_resource_slots,
+        RenderingProtocol::m_resource_slot_stride);
+    const auto bindingSlotPayload = findPayload(
+        request, RenderingProtocol::m_section_binding_slots,
+        RenderingProtocol::m_slot_selection_stride);
+    const auto pipelineSlotPayload = findPayload(
+        request, RenderingProtocol::m_section_pipeline_slots,
+        RenderingProtocol::m_slot_selection_stride);
+    const auto tableModulePayload = findPayload(
+        request, RenderingProtocol::m_section_table_module_bytes, 1u);
+    const auto identifierPayload = findPayload(
+        request, RenderingProtocol::m_section_identifiers,
+        RenderingProtocol::m_identifier_stride);
+    const std::array<std::expected<std::span<const std::byte>, std::string_view>, 7>
+        optionalPayloads{dependencyPayload, useIndexPayload, streamPayload, commandBytesPayload,
+                         resourceSlotPayload, bindingSlotPayload, pipelineSlotPayload};
+    for (const auto& payload : optionalPayloads) {
+        if (!payload.has_value()) {
+            return std::unexpected(payload.error());
+        }
+    }
+    if (!tableModulePayload.has_value()) {
+        return std::unexpected(tableModulePayload.error());
+    }
+    if (!identifierPayload.has_value()) {
+        return std::unexpected(identifierPayload.error());
+    }
+    sections.m_command_bytes = commandBytesPayload.value();
+    sections.m_table_module_bytes = tableModulePayload.value();
+    sections.m_identifiers = identifierPayload.value();
+
+    const std::span<const std::byte> useIndices = useIndexPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < useIndices.size();
+         rowBase += RenderingProtocol::m_use_index_stride) {
+        sections.m_use_indices.push_back(readUint32(useIndices, rowBase));
+    }
+
+    const std::span<const std::byte> tasks = tasksPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < tasks.size();
+         rowBase += RenderingProtocol::m_render_task_stride) {
+        if (!isZeroRange(tasks, rowBase + RenderingProtocol::m_render_task_reserved_offset, 20u)) {
+            return std::unexpected("render task reserved words must be zero");
+        }
+        RenderTask task;
+        task.m_task_identifier = readUint64At(tasks, rowBase,
+            RenderingProtocol::m_render_task_identifier_offset);
+        task.m_pass_identifier = readUint64At(tasks, rowBase,
+            RenderingProtocol::m_render_task_pass_identifier_offset);
+        task.m_batch_identifier = readUint64At(tasks, rowBase,
+            RenderingProtocol::m_render_task_batch_identifier_offset);
+        task.m_execution_order_key = readUint64At(tasks, rowBase,
+            RenderingProtocol::m_render_task_execution_order_key_offset);
+        task.m_scope_identifier = readUint64At(tasks, rowBase,
+            RenderingProtocol::m_render_task_scope_identifier_offset);
+        task.m_command_stream_index = readUint32At(tasks, rowBase,
+            RenderingProtocol::m_render_task_command_stream_index_offset);
+        task.m_task_kind = readUint32At(tasks, rowBase,
+            RenderingProtocol::m_render_task_kind_offset);
+        task.m_flags = readUint32At(tasks, rowBase,
+            RenderingProtocol::m_render_task_flags_offset);
+        const std::optional<PlanWindow> useWindow = readPlanWindow(tasks, rowBase,
+            RenderingProtocol::m_render_task_first_use_offset,
+            RenderingProtocol::m_render_task_use_count_offset);
+        const std::optional<PlanWindow> dependencyWindow = readPlanWindow(tasks, rowBase,
+            RenderingProtocol::m_render_task_first_dependency_offset,
+            RenderingProtocol::m_render_task_dependency_count_offset);
+        const std::optional<PlanWindow> uploadWindow = readPlanWindow(tasks, rowBase,
+            RenderingProtocol::m_render_task_first_upload_offset,
+            RenderingProtocol::m_render_task_upload_count_offset);
+        if (!useWindow.has_value() || !dependencyWindow.has_value()
+            || !uploadWindow.has_value()) {
+            return std::unexpected("render task window leaves the int domain");
+        }
+        task.m_use_window = useWindow.value();
+        task.m_dependency_window = dependencyWindow.value();
+        task.m_upload_window = uploadWindow.value();
+        if (!task.isValid() || !windowFits(task.m_use_window, sections.m_use_indices.size())
+            || !windowFits(task.m_dependency_window, sections.m_identifiers.size() / 8u)
+            || !windowFits(task.m_upload_window, sections.m_identifiers.size() / 8u)) {
+            return std::unexpected("render task carries an invalid kind or window");
+        }
+        sections.m_render_tasks.push_back(task);
+    }
+
+    const std::span<const std::byte> batches = batchesPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < batches.size();
+         rowBase += RenderingProtocol::m_submission_batch_stride) {
+        if (!isZeroRange(batches,
+                         rowBase + RenderingProtocol::m_submission_batch_reserved_offset, 16u)) {
+            return std::unexpected("submission batch reserved words must be zero");
+        }
+        SubmissionBatch batch;
+        batch.m_batch_identifier = readUint64At(batches, rowBase,
+            RenderingProtocol::m_submission_batch_identifier_offset);
+        batch.m_pass_identifier = readUint64At(batches, rowBase,
+            RenderingProtocol::m_submission_batch_pass_identifier_offset);
+        batch.m_stable_order_index = readUint32At(batches, rowBase,
+            RenderingProtocol::m_submission_batch_stable_order_index_offset);
+        batch.m_flags = readUint32At(batches, rowBase,
+            RenderingProtocol::m_submission_batch_flags_offset);
+        const std::optional<PlanWindow> taskWindow = readPlanWindow(batches, rowBase,
+            RenderingProtocol::m_submission_batch_first_task_offset,
+            RenderingProtocol::m_submission_batch_task_count_offset);
+        const std::optional<PlanWindow> predecessorWindow = readPlanWindow(batches, rowBase,
+            RenderingProtocol::m_submission_batch_first_predecessor_offset,
+            RenderingProtocol::m_submission_batch_predecessor_count_offset);
+        const std::optional<PlanWindow> useWindow = readPlanWindow(batches, rowBase,
+            RenderingProtocol::m_submission_batch_first_use_offset,
+            RenderingProtocol::m_submission_batch_use_count_offset);
+        if (!taskWindow.has_value() || !predecessorWindow.has_value()
+            || !useWindow.has_value()) {
+            return std::unexpected("submission batch window leaves the int domain");
+        }
+        batch.m_task_window = taskWindow.value();
+        batch.m_predecessor_window = predecessorWindow.value();
+        batch.m_use_window = useWindow.value();
+        if (!batch.isValid() || !windowFits(batch.m_task_window, sections.m_render_tasks.size())
+            || !windowFits(batch.m_predecessor_window, sections.m_submission_batches.size())
+            || !windowFits(batch.m_use_window, sections.m_use_indices.size())) {
+            return std::unexpected("submission batch carries an invalid window");
+        }
+        sections.m_submission_batches.push_back(batch);
+    }
+
+    const std::span<const std::byte> dependencies = dependencyPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < dependencies.size();
+         rowBase += RenderingProtocol::m_execution_dependency_stride) {
+        ExecutionDependency dependency;
+        dependency.m_predecessor_ticket_token = readUint64At(dependencies, rowBase,
+            RenderingProtocol::m_execution_dependency_ticket_offset);
+        dependency.m_predecessor_batch_identifier = readUint64At(dependencies, rowBase,
+            RenderingProtocol::m_execution_dependency_predecessor_batch_offset);
+        dependency.m_dependent_batch_identifier = readUint64At(dependencies, rowBase,
+            RenderingProtocol::m_execution_dependency_dependent_batch_offset);
+        if (!dependency.isValid()) {
+            return std::unexpected("execution dependency identities must be positive");
+        }
+        sections.m_dependencies.push_back(dependency);
+    }
+
+    const std::span<const std::byte> streams = streamPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < streams.size();
+         rowBase += RenderingProtocol::m_command_stream_stride) {
+        CommandStream stream;
+        stream.m_command_blob_relative_offset = readUint64At(streams, rowBase,
+            RenderingProtocol::m_command_stream_blob_offset_offset);
+        stream.m_byte_count = readUint64At(streams, rowBase,
+            RenderingProtocol::m_command_stream_byte_count_offset);
+        if (!stream.isValid()
+            || stream.m_command_blob_relative_offset > sections.m_command_bytes.size()
+            || stream.m_byte_count
+                > sections.m_command_bytes.size() - stream.m_command_blob_relative_offset) {
+            return std::unexpected("command stream leaves the command byte section");
+        }
+        sections.m_command_streams.push_back(stream);
+    }
+
+    const std::span<const std::byte> resourceSlots = resourceSlotPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < resourceSlots.size();
+         rowBase += RenderingProtocol::m_resource_slot_stride) {
+        if (!isZeroRange(resourceSlots,
+                         rowBase + RenderingProtocol::m_resource_slot_reserved_offset, 8u)) {
+            return std::unexpected("resource slot reserved words must be zero");
+        }
+        ResourceSlot slot;
+        const auto resourceHandle = decodeResourceHandle(
+            resourceSlots, rowBase + RenderingProtocol::m_resource_slot_handle_offset);
+        if (!resourceHandle.has_value()) {
+            return std::unexpected(resourceHandle.error());
+        }
+        slot.m_resource_handle = resourceHandle.value();
+        const auto resourceRange = decodeResourceRange(
+            resourceSlots, rowBase + RenderingProtocol::m_resource_slot_range_offset);
+        if (!resourceRange.has_value()) {
+            return std::unexpected(resourceRange.error());
+        }
+        slot.m_resource_range = resourceRange.value();
+        slot.m_view_format = readUint32At(resourceSlots, rowBase,
+            RenderingProtocol::m_resource_slot_view_format_offset);
+        slot.m_view_kind = readUint32At(resourceSlots, rowBase,
+            RenderingProtocol::m_resource_slot_view_kind_offset);
+        slot.m_table_entry_identifier = readUint64At(resourceSlots, rowBase,
+            RenderingProtocol::m_resource_slot_table_entry_offset);
+        if (slot.m_view_format > 7u || !slot.isValid()) {
+            return std::unexpected("resource slot carries an invalid view or identity");
+        }
+        sections.m_resource_slots.push_back(slot);
+    }
+
+    const std::span<const std::byte> bindingSlots = bindingSlotPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < bindingSlots.size();
+         rowBase += RenderingProtocol::m_slot_selection_stride) {
+        SlotSelection selection;
+        selection.m_selection_identifier = readUint64At(bindingSlots, rowBase,
+            RenderingProtocol::m_slot_selection_identifier_offset);
+        selection.m_plan_identifier = readUint64At(bindingSlots, rowBase,
+            RenderingProtocol::m_slot_plan_identifier_offset);
+        if (!selection.isValid()) {
+            return std::unexpected("binding slot identities must be positive");
+        }
+        sections.m_binding_slots.push_back(selection);
+    }
+
+    const std::span<const std::byte> pipelineSlots = pipelineSlotPayload.value();
+    for (std::size_t rowBase = 0u; rowBase < pipelineSlots.size();
+         rowBase += RenderingProtocol::m_slot_selection_stride) {
+        SlotSelection selection;
+        selection.m_selection_identifier = readUint64At(pipelineSlots, rowBase,
+            RenderingProtocol::m_slot_selection_identifier_offset);
+        selection.m_plan_identifier = readUint64At(pipelineSlots, rowBase,
+            RenderingProtocol::m_slot_plan_identifier_offset);
+        if (!selection.isValid()) {
+            return std::unexpected("pipeline slot identities must be positive");
+        }
+        sections.m_pipeline_slots.push_back(selection);
+    }
+
+    // Cross-table validation: identities, ownership of rows and stream indices.
+    for (std::size_t taskIndex = 0u; taskIndex < sections.m_render_tasks.size(); ++taskIndex) {
+        const RenderTask& task = sections.m_render_tasks[taskIndex];
+        for (std::size_t earlierIndex = 0u; earlierIndex < taskIndex; ++earlierIndex) {
+            if (sections.m_render_tasks[earlierIndex].m_task_identifier
+                == task.m_task_identifier) {
+                return std::unexpected("render task identities must be unique");
+            }
+        }
+        if (task.m_task_kind != RenderTask::m_kind_upload
+            && task.m_command_stream_index >= sections.m_command_streams.size()) {
+            return std::unexpected("render task command stream index leaves its table");
+        }
+    }
+    for (std::size_t batchIndex = 0u; batchIndex < sections.m_submission_batches.size();
+         ++batchIndex) {
+        const SubmissionBatch& batch = sections.m_submission_batches[batchIndex];
+        for (std::size_t earlierIndex = 0u; earlierIndex < batchIndex; ++earlierIndex) {
+            if (sections.m_submission_batches[earlierIndex].m_batch_identifier
+                == batch.m_batch_identifier) {
+                return std::unexpected("submission batch identities must be unique");
+            }
+        }
+        for (std::uint32_t taskOffset = 0u; taskOffset < batch.m_task_window.m_item_count;
+             ++taskOffset) {
+            const RenderTask& task = sections.m_render_tasks[
+                batch.m_task_window.m_first_index + taskOffset];
+            if (task.m_batch_identifier != batch.m_batch_identifier) {
+                return std::unexpected("render task must belong to its submission batch");
+            }
+        }
+    }
+    for (const ExecutionDependency& dependency : sections.m_dependencies) {
+        bool hasPredecessor = false;
+        bool hasDependent = false;
+        for (const SubmissionBatch& batch : sections.m_submission_batches) {
+            hasPredecessor = hasPredecessor
+                || batch.m_batch_identifier == dependency.m_predecessor_batch_identifier;
+            hasDependent = hasDependent
+                || batch.m_batch_identifier == dependency.m_dependent_batch_identifier;
+        }
+        if (!hasPredecessor || !hasDependent) {
+            return std::unexpected("execution dependency names an unknown batch");
+        }
+    }
+    for (std::size_t slotIndex = 0u; slotIndex < sections.m_resource_slots.size(); ++slotIndex) {
+        for (std::size_t earlierIndex = 0u; earlierIndex < slotIndex; ++earlierIndex) {
+            if (sections.m_resource_slots[earlierIndex].m_table_entry_identifier
+                == sections.m_resource_slots[slotIndex].m_table_entry_identifier) {
+                return std::unexpected("resource slot table entries must be unique");
+            }
+        }
+    }
+    return sections;
+}
+
 } // namespace BarriEww::Rendering::Interoperability

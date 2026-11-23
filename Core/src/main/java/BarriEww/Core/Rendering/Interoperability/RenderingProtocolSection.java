@@ -30,6 +30,16 @@ public final class RenderingProtocolSection {
     public static final int m_pipelines = 31;
     public static final int m_shader_blobs = 32;
     public static final int m_data_bytes = 33;
+    public static final int m_render_tasks = 40;
+    public static final int m_submission_batches = 41;
+    public static final int m_execution_dependencies = 42;
+    public static final int m_use_indices = 43;
+    public static final int m_command_streams = 44;
+    public static final int m_command_bytes = 45;
+    public static final int m_resource_slots = 46;
+    public static final int m_binding_slots = 47;
+    public static final int m_pipeline_slots = 48;
+    public static final int m_table_module_bytes = 49;
 
     private RenderingProtocolSection() {
     }
@@ -46,7 +56,10 @@ public final class RenderingProtocolSection {
                  m_resource_requests, m_image_descriptions, m_buffer_descriptions,
                  m_resource_ranges, m_completion_tokens, m_resource_uploads,
                  m_material_requests, m_material_textures, m_samplers, m_binding_layouts,
-                 m_layout_bindings, m_pipelines, m_shader_blobs, m_data_bytes -> true;
+                 m_layout_bindings, m_pipelines, m_shader_blobs, m_data_bytes,
+                 m_render_tasks, m_submission_batches, m_execution_dependencies, m_use_indices,
+                 m_command_streams, m_command_bytes, m_resource_slots, m_binding_slots,
+                 m_pipeline_slots, m_table_module_bytes -> true;
             default -> false;
         };
     }

@@ -247,6 +247,17 @@ public final class RenderingProtocolCode {
     /** View kind of a cube array view. */
     public static final int m_view_kind_cube_array = 7;
 
+    /** Task kind of graphics work. */
+    public static final int m_task_kind_graphics = 1;
+    /** Task kind of compute work. */
+    public static final int m_task_kind_compute = 2;
+    /** Task kind of copy work. */
+    public static final int m_task_kind_copy = 3;
+    /** Task kind of ray tracing work. */
+    public static final int m_task_kind_ray_tracing = 4;
+    /** Task kind of an upload task. */
+    public static final int m_task_kind_upload = 5;
+
     /** Flag bit of an optional layout binding. */
     public static final int m_layout_binding_flag_optional = 1;
 

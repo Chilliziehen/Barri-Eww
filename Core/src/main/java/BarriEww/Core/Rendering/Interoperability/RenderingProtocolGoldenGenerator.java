@@ -98,6 +98,90 @@ public final class RenderingProtocolGoldenGenerator {
         Path createFixture = outputDirectory.resolve("RuntimeCreateRequestVersionOne.bin");
         Files.write(createFixture, buildRuntimeCreateRequest());
         System.out.println("wrote " + createFixture);
+        Path enqueueFixture = outputDirectory.resolve("FrameEnqueueRequestVersionOne.bin");
+        Files.write(enqueueFixture, buildFrameEnqueueRequest());
+        System.out.println("wrote " + enqueueFixture);
+    }
+
+    /**
+     * @return byte[] Canonical enqueue request with tasks, batches, command streams and slots
+     * @throws RenderingOperationException When a record cannot be encoded
+     */
+    public static byte[] buildFrameEnqueueRequest() throws RenderingOperationException {
+        ResourceHandle resourceHandle = new ResourceHandle(5L, 3, 9L, ResourceKind.IMAGE);
+        ResourceRange resourceRange = ResourceRange.createImageRange(1, 0, 1, 0, 1);
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(m_target_byte_capacity, 8L);
+            RenderingRequestWriter writer =
+                    new RenderingRequestWriter(target, m_maximum_section_count);
+            writer.writeHeader(3, 3L, new ExecutionIdentity(11L, 12L, 13L, 14L), 0L);
+
+            MemorySegment tasks = writer.beginSection(
+                    RenderingProtocolSection.m_render_tasks,
+                    RenderingProtocolRecordLayout.m_render_task_stride, 1L);
+            RenderingProtocolRecords.writeRenderTask(tasks, 0L, 1000L, 7L, 200L, 5L, 8L, 0,
+                    RenderingProtocolCode.m_task_kind_graphics,
+                    new RenderingProtocolRecords.IndexWindow(0, 2),
+                    new RenderingProtocolRecords.IndexWindow(0, 0), 0,
+                    new RenderingProtocolRecords.IndexWindow(0, 0));
+
+            MemorySegment batches = writer.beginSection(
+                    RenderingProtocolSection.m_submission_batches,
+                    RenderingProtocolRecordLayout.m_submission_batch_stride, 1L);
+            RenderingProtocolRecords.writeSubmissionBatch(batches, 0L, 200L, 7L, 0,
+                    new RenderingProtocolRecords.IndexWindow(0, 1),
+                    new RenderingProtocolRecords.IndexWindow(0, 0),
+                    new RenderingProtocolRecords.IndexWindow(0, 2), 0);
+
+            MemorySegment dependencies = writer.beginSection(
+                    RenderingProtocolSection.m_execution_dependencies,
+                    RenderingProtocolRecordLayout.m_execution_dependency_stride, 1L);
+            RenderingProtocolRecords.writeExecutionDependency(dependencies, 0L, 900L, 200L,
+                    200L);
+
+            MemorySegment useIndices = writer.beginSection(
+                    RenderingProtocolSection.m_use_indices,
+                    RenderingProtocolRecordLayout.m_use_index_stride, 2L);
+            useIndices.set(ValueLayout.JAVA_INT_UNALIGNED
+                    .withOrder(java.nio.ByteOrder.LITTLE_ENDIAN), 0L, 0);
+            useIndices.set(ValueLayout.JAVA_INT_UNALIGNED
+                    .withOrder(java.nio.ByteOrder.LITTLE_ENDIAN), 4L, 1);
+
+            MemorySegment streams = writer.beginSection(
+                    RenderingProtocolSection.m_command_streams,
+                    RenderingProtocolRecordLayout.m_command_stream_stride, 1L);
+            RenderingProtocolRecords.writeCommandStream(streams, 0L, 0L, 8L);
+
+            MemorySegment commandBytes = writer.beginSection(
+                    RenderingProtocolSection.m_command_bytes, 1, 8L);
+            for (long byteOffset = 0L; byteOffset < 8L; byteOffset++) {
+                commandBytes.set(ValueLayout.JAVA_BYTE, byteOffset, (byte) 0x11);
+            }
+
+            MemorySegment resourceSlots = writer.beginSection(
+                    RenderingProtocolSection.m_resource_slots,
+                    RenderingProtocolRecordLayout.m_resource_slot_stride, 1L);
+            RenderingProtocolRecords.writeResourceSlot(resourceSlots, 0L, resourceHandle,
+                    resourceRange, 1, RenderingProtocolCode.m_view_kind_image_two_dimensional,
+                    300L);
+
+            MemorySegment bindingSlots = writer.beginSection(
+                    RenderingProtocolSection.m_binding_slots,
+                    RenderingProtocolRecordLayout.m_binding_slot_stride, 1L);
+            RenderingProtocolRecords.writeSlotSelection(bindingSlots, 0L, 400L, 401L);
+
+            MemorySegment pipelineSlots = writer.beginSection(
+                    RenderingProtocolSection.m_pipeline_slots,
+                    RenderingProtocolRecordLayout.m_pipeline_slot_stride, 1L);
+            RenderingProtocolRecords.writeSlotSelection(pipelineSlots, 0L, 500L, 501L);
+
+            MemorySegment envelope = writer.finish();
+            byte[] envelopeBytes = new byte[(int) envelope.byteSize()];
+            for (int byteIndex = 0; byteIndex < envelopeBytes.length; byteIndex++) {
+                envelopeBytes[byteIndex] = envelope.get(ValueLayout.JAVA_BYTE, byteIndex);
+            }
+            return envelopeBytes;
+        }
     }
 
     /**

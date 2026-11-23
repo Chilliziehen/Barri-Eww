@@ -21,7 +21,13 @@
 #include "BarriEww/Rendering/Interoperability/ResourceRequest.hpp"
 #include "BarriEww/Rendering/Interoperability/ResourceUpload.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeCreate.hpp"
+#include "BarriEww/Rendering/Interoperability/CommandStream.hpp"
+#include "BarriEww/Rendering/Interoperability/ExecutionDependency.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderTask.hpp"
+#include "BarriEww/Rendering/Interoperability/ResourceSlot.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeLimits.hpp"
+#include "BarriEww/Rendering/Interoperability/SlotSelection.hpp"
+#include "BarriEww/Rendering/Interoperability/SubmissionBatch.hpp"
 #include "BarriEww/Rendering/Interoperability/SynchronizationRequirement.hpp"
 
 #include <cstddef>
@@ -166,6 +172,25 @@ struct RenderingCreateSections {
 
 /**
  * @note ThreadSafety: Immutable value over borrowed request bytes; the caller keeps them alive.
+ * Validated enqueue records of one execution: tasks, batches, dependencies, command streams and
+ * the frame table slots they bind. Every window, index and blob bound has already been checked.
+ */
+struct RenderingEnqueueSections {
+    std::vector<RenderTask> m_render_tasks;
+    std::vector<SubmissionBatch> m_submission_batches;
+    std::vector<ExecutionDependency> m_dependencies;
+    std::vector<std::uint32_t> m_use_indices;
+    std::vector<CommandStream> m_command_streams;
+    std::vector<ResourceSlot> m_resource_slots;
+    std::vector<SlotSelection> m_binding_slots;
+    std::vector<SlotSelection> m_pipeline_slots;
+    std::span<const std::byte> m_command_bytes;
+    std::span<const std::byte> m_table_module_bytes;
+    std::span<const std::byte> m_identifiers;
+};
+
+/**
+ * @note ThreadSafety: Immutable value over borrowed request bytes; the caller keeps them alive.
  * Validated material, binding and pipeline records of one realize request, with their cross-table
  * indices and shader blob bounds already checked.
  */
@@ -225,6 +250,14 @@ public:
      */
     [[nodiscard]] static std::expected<RenderingCreateSections, std::string_view>
     decodeCreateSections(const RenderingRequestView& request) noexcept;
+
+    /**
+     * @param RenderingRequestView request Decoded envelope
+     * @return std::expected<RenderingEnqueueSections, std::string_view> Validated enqueue records,
+     *         or a stable reason when a window, an index or a blob bound is invalid
+     */
+    [[nodiscard]] static std::expected<RenderingEnqueueSections, std::string_view>
+    decodeEnqueueSections(const RenderingRequestView& request) noexcept;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

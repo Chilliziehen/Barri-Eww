@@ -1309,6 +1309,299 @@ public final class RenderingProtocolRecords {
                 + RenderingProtocolRecordLayout.m_runtime_limits_reserved_offset, 0L);
     }
 
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long taskIdentifier Task identity; positive
+     * @param long passIdentifier Owning pass identity; positive
+     * @param long batchIdentifier Submission batch identity; positive
+     * @param long executionOrderKey Execution order key of the task
+     * @param long scopeIdentifier Rendering scope identity, or zero for a non-scoped task
+     * @param int commandStreamIndex Index into COMMAND_STREAMS, or -1 when unused
+     * @param int taskKind Explicit task kind
+     * @param IndexWindow useWindow Slice of USE_INDICES
+     * @param IndexWindow dependencyWindow Slice of IDENTIFIERS for recording dependencies
+     * @param int flags Flag word; only zero is defined
+     * @param IndexWindow uploadWindow Slice of IDENTIFIERS for uploads
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeRenderTask(MemorySegment target, long byteOffset, long taskIdentifier,
+                                       long passIdentifier, long batchIdentifier,
+                                       long executionOrderKey, long scopeIdentifier,
+                                       int commandStreamIndex, int taskKind,
+                                       IndexWindow useWindow, IndexWindow dependencyWindow,
+                                       int flags, IndexWindow uploadWindow)
+            throws RenderingOperationException {
+        Objects.requireNonNull(useWindow, "useWindow");
+        Objects.requireNonNull(dependencyWindow, "dependencyWindow");
+        Objects.requireNonNull(uploadWindow, "uploadWindow");
+        if (taskIdentifier <= 0L || passIdentifier <= 0L || batchIdentifier <= 0L
+                || scopeIdentifier < 0L || flags != 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeRenderTask",
+                    "task, pass and batch identities must be positive and flags zero");
+        }
+        if (taskKind < RenderingProtocolCode.m_task_kind_graphics
+                || taskKind > RenderingProtocolCode.m_task_kind_upload) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeRenderTask",
+                    "unknown task kind " + taskKind);
+        }
+        boolean isUpload = taskKind == RenderingProtocolCode.m_task_kind_upload;
+        if (isUpload) {
+            if (scopeIdentifier != 0L || commandStreamIndex != -1
+                    || uploadWindow.getItemCount() == 0) {
+                throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeRenderTask",
+                        "upload tasks carry no scope or stream and at least one upload");
+            }
+        } else if (commandStreamIndex < 0 || uploadWindow.getItemCount() != 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeRenderTask",
+                    "non-upload tasks need a command stream and no uploads");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_render_task_stride,
+                "writeRenderTask");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_identifier_offset,
+                taskIdentifier);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_pass_identifier_offset,
+                passIdentifier);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_batch_identifier_offset,
+                batchIdentifier);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_execution_order_key_offset,
+                executionOrderKey);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_scope_identifier_offset,
+                scopeIdentifier);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_command_stream_index_offset,
+                commandStreamIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_kind_offset, taskKind);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_first_use_offset,
+                useWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_use_count_offset,
+                useWindow.getItemCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_first_dependency_offset,
+                dependencyWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_dependency_count_offset,
+                dependencyWindow.getItemCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_flags_offset, flags);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_first_upload_offset,
+                uploadWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_render_task_upload_count_offset,
+                uploadWindow.getItemCount());
+        writeZeroLongs(target, byteOffset
+                + RenderingProtocolRecordLayout.m_render_task_reserved_offset, 2);
+        target.set(m_integer_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_render_task_reserved_offset + 16L, 0);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long batchIdentifier Batch identity; positive
+     * @param long passIdentifier Owning pass identity; positive
+     * @param int stableOrderIndex Stable submission order; non-negative
+     * @param IndexWindow taskWindow Slice of RENDER_TASKS owned by this batch
+     * @param IndexWindow predecessorWindow Slice of IDENTIFIERS naming predecessor batches
+     * @param IndexWindow useWindow Slice of USE_INDICES
+     * @param int flags Flag word; only zero is defined
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeSubmissionBatch(MemorySegment target, long byteOffset,
+                                            long batchIdentifier, long passIdentifier,
+                                            int stableOrderIndex, IndexWindow taskWindow,
+                                            IndexWindow predecessorWindow, IndexWindow useWindow,
+                                            int flags)
+            throws RenderingOperationException {
+        Objects.requireNonNull(taskWindow, "taskWindow");
+        Objects.requireNonNull(predecessorWindow, "predecessorWindow");
+        Objects.requireNonNull(useWindow, "useWindow");
+        if (batchIdentifier <= 0L || passIdentifier <= 0L || stableOrderIndex < 0 || flags != 0) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeSubmissionBatch",
+                    "batch and pass identities must be positive and flags zero");
+        }
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_submission_batch_stride, "writeSubmissionBatch");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_submission_batch_identifier_offset,
+                batchIdentifier);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_submission_batch_pass_identifier_offset,
+                passIdentifier);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_submission_batch_stable_order_index_offset,
+                stableOrderIndex);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_submission_batch_first_task_offset,
+                taskWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_submission_batch_task_count_offset,
+                taskWindow.getItemCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_submission_batch_first_predecessor_offset,
+                predecessorWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_submission_batch_predecessor_count_offset,
+                predecessorWindow.getItemCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_submission_batch_first_use_offset,
+                useWindow.getFirstIndex());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_submission_batch_use_count_offset,
+                useWindow.getItemCount());
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_submission_batch_flags_offset, flags);
+        writeZeroLongs(target, byteOffset
+                + RenderingProtocolRecordLayout.m_submission_batch_reserved_offset, 2);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long predecessorTicketToken Token of the earlier accepted ticket; positive
+     * @param long predecessorBatchIdentifier Predecessor batch identity; positive
+     * @param long dependentBatchIdentifier Dependent batch identity; positive
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeExecutionDependency(MemorySegment target, long byteOffset,
+                                                long predecessorTicketToken,
+                                                long predecessorBatchIdentifier,
+                                                long dependentBatchIdentifier)
+            throws RenderingOperationException {
+        if (predecessorTicketToken <= 0L || predecessorBatchIdentifier <= 0L
+                || dependentBatchIdentifier <= 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeExecutionDependency",
+                    "dependency identities must be positive");
+        }
+        requireCapacity(target, byteOffset,
+                RenderingProtocolRecordLayout.m_execution_dependency_stride,
+                "writeExecutionDependency");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_execution_dependency_ticket_offset,
+                predecessorTicketToken);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_execution_dependency_predecessor_batch_offset,
+                predecessorBatchIdentifier);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout
+                                .m_execution_dependency_dependent_batch_offset,
+                dependentBatchIdentifier);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long commandBlobRelativeOffset Offset inside the COMMAND_BYTES section
+     * @param long byteCount Byte count of the stream; positive
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeCommandStream(MemorySegment target, long byteOffset,
+                                          long commandBlobRelativeOffset, long byteCount)
+            throws RenderingOperationException {
+        if (commandBlobRelativeOffset < 0L || byteCount <= 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeCommandStream",
+                    "command blob offset must be non-negative and its size positive");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_command_stream_stride,
+                "writeCommandStream");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_command_stream_blob_offset_offset,
+                commandBlobRelativeOffset);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_command_stream_byte_count_offset,
+                byteCount);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param ResourceHandle resourceHandle Table entry handle
+     * @param ResourceRange resourceRange Range bound to that slot
+     * @param int viewFormat Neutral view format code, or zero for a non-image view
+     * @param int viewKind Explicit view kind
+     * @param long tableEntryIdentifier Table entry identity; positive
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeResourceSlot(MemorySegment target, long byteOffset,
+                                          ResourceHandle resourceHandle,
+                                          ResourceRange resourceRange, int viewFormat,
+                                          int viewKind, long tableEntryIdentifier)
+            throws RenderingOperationException {
+        Objects.requireNonNull(resourceHandle, "resourceHandle");
+        Objects.requireNonNull(resourceRange, "resourceRange");
+        if (viewKind < RenderingProtocolCode.m_view_kind_buffer
+                || viewKind > RenderingProtocolCode.m_view_kind_cube_array) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeResourceSlot",
+                    "unknown view kind " + viewKind);
+        }
+        boolean isBufferView = viewKind == RenderingProtocolCode.m_view_kind_buffer;
+        boolean isBufferHandle = resourceHandle.getResourceKind() == ResourceKind.BUFFER;
+        if (isBufferView != isBufferHandle) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeResourceSlot",
+                    "view kind differs from the handle kind");
+        }
+        if (viewFormat < 0 || viewFormat > 7 || tableEntryIdentifier <= 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeResourceSlot",
+                    "view format or table entry identity is outside its domain");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_resource_slot_stride,
+                "writeResourceSlot");
+        writeResourceHandle(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_slot_handle_offset,
+                resourceHandle);
+        writeResourceRange(target, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_slot_range_offset,
+                resourceRange);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_slot_view_format_offset,
+                viewFormat);
+        target.set(m_integer_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_slot_view_kind_offset,
+                viewKind);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_resource_slot_table_entry_offset,
+                tableEntryIdentifier);
+        target.set(m_long_layout, byteOffset
+                + RenderingProtocolRecordLayout.m_resource_slot_reserved_offset, 0L);
+    }
+
+    /**
+     * @param MemorySegment target Target section slice
+     * @param long byteOffset Offset of the record inside that slice; non-negative
+     * @param long selectionIdentifier Selection identity; positive
+     * @param long planIdentifier Plan identity; positive
+     * @throws RenderingOperationException When the record leaves the slice or a field is invalid
+     */
+    public static void writeSlotSelection(MemorySegment target, long byteOffset,
+                                           long selectionIdentifier, long planIdentifier)
+            throws RenderingOperationException {
+        if (selectionIdentifier <= 0L || planIdentifier <= 0L) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, "writeSlotSelection",
+                    "slot selection and plan identities must be positive");
+        }
+        requireCapacity(target, byteOffset, RenderingProtocolRecordLayout.m_binding_slot_stride,
+                "writeSlotSelection");
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_slot_selection_identifier_offset,
+                selectionIdentifier);
+        target.set(m_long_layout, byteOffset
+                        + RenderingProtocolRecordLayout.m_slot_plan_identifier_offset,
+                planIdentifier);
+    }
+
     private static void writeClearValues(MemorySegment target, long byteOffset,
                                          AttachmentConfiguration attachment) {
         double[] clearValues = attachment.getClearValues();

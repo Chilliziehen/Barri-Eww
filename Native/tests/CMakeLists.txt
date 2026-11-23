@@ -30,7 +30,8 @@ set(BARRIEWW_TEST_SOURCES
     Rendering/Interoperability/RenderingResourceSectionDecoderTests.cpp
     Rendering/Interoperability/RenderingMaterialSectionDecoderTests.cpp
     Rendering/Interoperability/RenderingCreateSectionDecoderTests.cpp
-    Rendering/Interoperability/RenderingResponseEncoderTests.cpp)
+    Rendering/Interoperability/RenderingResponseEncoderTests.cpp
+    Rendering/Interoperability/RenderingEnqueueSectionDecoderTests.cpp)
 if(BARRIEWW_BACKEND_VULKAN)
     list(APPEND BARRIEWW_TEST_SOURCES
         VulkanContextTests.cpp
