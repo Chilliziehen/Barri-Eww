@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、e9425df 能力提供者接缝、0bf75f9 真实 Vulkan provider） | 0.2 协议面与七份夹具齐全；缓冲/图像真实分配与逐级清理已通；create 经 provider 校验能力并携带 108/109；真实 provider 由借用句柄构造 VulkanContext、读 limits/features、探测 1..7 格式与采样数；Native 158 用例 6457 断言、Core 全量通过、两侧命名 0 违规；真实 GPU 上的字段正确性待硬件验证 | 剩余：上传录制/命令提交 → 提交协调 → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、0bf75f9 真实能力 provider、f49d487 命令提交骨架） | 0.2 协议面与七份夹具齐全；缓冲/图像真实分配与逐级清理已通；create 能力链路已通且 provider 为真实实现；一次性命令提交骨架（池/缓冲/begin-end/fence/submit/wait 与 7 条失败回滚）已落地并有 fake backend 测试；Native 161 用例 6498 断言、Core 全量通过、两侧命名 0 违规 | 剩余：copy 录制（staging+barrier）→ 提交协调 → G10/G12；真实 GPU 上执行正确性待硬件验证 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
