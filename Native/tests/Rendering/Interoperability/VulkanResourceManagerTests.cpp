@@ -1,0 +1,224 @@
+#include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingRuntimeBoundary.hpp"
+#include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <memory>
+#include <span>
+#include <string>
+#include <vector>
+
+using namespace BarriEww;
+using namespace BarriEww::Rendering;
+using namespace BarriEww::Rendering::Interoperability;
+
+namespace {
+
+class FakeResourceDriver final : public ResourceDriver {
+public:
+    explicit FakeResourceDriver(std::uint32_t failAtCreationIndex = 0u)
+        : m_fail_at_creation_index(failAtCreationIndex) {
+    }
+
+    std::expected<DriverBacking, std::string_view> createBuffer(
+        const BufferAllocationRequest& request) override {
+        (void) request;
+        ++m_create_buffer_count;
+        return allocate();
+    }
+
+    std::expected<DriverBacking, std::string_view> createImage(
+        const ImageAllocationRequest& request) override {
+        (void) request;
+        ++m_create_image_count;
+        return allocate();
+    }
+
+    void destroyBacking(std::uint64_t backingIdentifier) noexcept override {
+        (void) backingIdentifier;
+        ++m_destroy_count;
+    }
+
+    std::uint32_t m_create_buffer_count = 0u;
+    std::uint32_t m_create_image_count = 0u;
+    std::uint32_t m_destroy_count = 0u;
+
+private:
+    std::expected<DriverBacking, std::string_view> allocate() {
+        const std::uint32_t creationIndex =
+            m_create_buffer_count + m_create_image_count;
+        if (m_fail_at_creation_index != 0u && creationIndex == m_fail_at_creation_index) {
+            return std::unexpected("fake driver refused the allocation");
+        }
+        DriverBacking backing;
+        backing.m_backing_identifier = m_next_backing_identifier++;
+        backing.m_backing_generation = 1u;
+        backing.m_capability_mask = 3u;
+        return backing;
+    }
+
+    std::uint32_t m_fail_at_creation_index = 0u;
+    std::uint64_t m_next_backing_identifier = 1u;
+};
+
+std::vector<std::byte> readFixture(const char* fileName) {
+    const std::string absoluteFilePath =
+        std::string(BARRIEWW_TEST_DATA_DIRECTORY) + "/RenderingProtocol/" + fileName;
+    std::ifstream fileStream(absoluteFilePath, std::ios::binary | std::ios::ate);
+    REQUIRE(fileStream.is_open());
+    const std::streamsize fileByteCount = fileStream.tellg();
+    fileStream.seekg(0);
+    std::vector<std::byte> fileBytes(static_cast<std::size_t>(fileByteCount));
+    fileStream.read(reinterpret_cast<char*>(fileBytes.data()), fileByteCount);
+    return fileBytes;
+}
+
+std::span<const std::byte> asSpan(const std::vector<std::byte>& bytes) {
+    return std::span<const std::byte>(bytes.data(), bytes.size());
+}
+
+std::uint32_t readUint32(std::span<const std::byte> bytes, std::size_t offset) {
+    std::uint32_t value = 0u;
+    for (std::size_t byteIndex = 0u; byteIndex < 4u; ++byteIndex) {
+        value |= std::to_integer<std::uint32_t>(bytes[offset + byteIndex]) << (8u * byteIndex);
+    }
+    return value;
+}
+
+std::uint64_t readUint64(std::span<const std::byte> bytes, std::size_t offset) {
+    std::uint64_t value = 0u;
+    for (std::size_t byteIndex = 0u; byteIndex < 8u; ++byteIndex) {
+        value |= std::to_integer<std::uint64_t>(bytes[offset + byteIndex]) << (8u * byteIndex);
+    }
+    return value;
+}
+
+RenderingResourceSections decodeResources() {
+    const std::vector<std::byte> bytes = readFixture("FrameRealizationRequestVersionOne.bin");
+    const auto view = RenderingRequestDecoder::decode(asSpan(bytes));
+    REQUIRE(view.has_value());
+    const auto resources = RenderingRequestDecoder::decodeResourceSections(view.value());
+    REQUIRE(resources.has_value());
+    return resources.value();
+}
+
+} // namespace
+
+TEST_CASE("Resource manager allocates one backing per request and releases them") {
+    FakeResourceDriver driver;
+    VulkanResourceManager manager(driver);
+    const RenderingResourceSections resources = decodeResources();
+
+    const auto table = manager.realize(resources);
+
+    REQUIRE(table.has_value());
+    REQUIRE(table.value()->getEntries().size() == 2u);
+    REQUIRE(driver.m_create_image_count == 1u);
+    REQUIRE(driver.m_create_buffer_count == 1u);
+    REQUIRE(table.value()->getEntries()[0].m_backing_identifier == 1u);
+    REQUIRE(table.value()->getEntries()[1].m_backing_identifier == 2u);
+    REQUIRE(table.value()->getEntries()[0].m_capability_mask == 3u);
+
+    manager.releaseTable(*table.value());
+    REQUIRE(driver.m_destroy_count == 2u);
+}
+
+TEST_CASE("Resource manager rolls back every backing when an allocation fails") {
+    SECTION("first allocation fails") {
+        FakeResourceDriver driver(1u);
+        VulkanResourceManager manager(driver);
+        const RenderingResourceSections resources = decodeResources();
+        REQUIRE_FALSE(manager.realize(resources).has_value());
+        REQUIRE(driver.m_destroy_count == 0u);
+    }
+    SECTION("second allocation fails") {
+        FakeResourceDriver driver(2u);
+        VulkanResourceManager manager(driver);
+        const RenderingResourceSections resources = decodeResources();
+        REQUIRE_FALSE(manager.realize(resources).has_value());
+        REQUIRE(driver.m_destroy_count == 1u);
+    }
+}
+
+TEST_CASE("Boundary realizes a frame table and releases it exactly once") {
+    const std::vector<std::byte> createRequest = readFixture("RuntimeCreateRequestVersionOne.bin");
+    std::array<std::byte, 1024> createResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::createRenderingRuntime(
+                createRequest.data(), createRequest.size(), createResponseBuffer.data(),
+                createResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+    const std::uint64_t runtimeToken =
+        readUint64(std::span<const std::byte>(createResponseBuffer.data(),
+                                             createResponseBuffer.size()), 32u);
+    REQUIRE(runtimeToken != 0u);
+
+    const auto runtime = RenderingRuntime::getRuntimeRegistry().acquire(
+        runtimeToken, RenderingRuntime::m_library_owner_token);
+    REQUIRE(runtime.has_value());
+    FakeResourceDriver driver;
+    runtime.value()->attachResourceManager(std::make_unique<VulkanResourceManager>(driver));
+
+    const std::vector<std::byte> realizeRequest =
+        readFixture("FrameRealizationRequestVersionOne.bin");
+    std::vector<std::byte> realizeResponse(4096u, std::byte{0});
+    REQUIRE(RenderingRuntimeBoundary::realizeRenderingFrame(
+                runtimeToken, realizeRequest.data(), realizeRequest.size(),
+                realizeResponse.data(), realizeResponse.size())
+            == RenderingProtocol::m_operation_status_success);
+    const std::span<const std::byte> realizeResponseSpan(realizeResponse.data(),
+                                                         realizeResponse.size());
+    const std::uint64_t frameTableToken = readUint64(realizeResponseSpan, 40u);
+    REQUIRE(frameTableToken != 0u);
+    REQUIRE(readUint32(realizeResponseSpan, 96u) == 100u);
+    REQUIRE(driver.m_create_image_count == 1u);
+    REQUIRE(driver.m_create_buffer_count == 1u);
+
+    std::array<std::byte, 512> releaseResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::releaseRenderingFrameResources(
+                runtimeToken, frameTableToken, releaseResponseBuffer.data(),
+                releaseResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+    REQUIRE(driver.m_destroy_count == 2u);
+
+    std::array<std::byte, 512> secondReleaseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::releaseRenderingFrameResources(
+                runtimeToken, frameTableToken, secondReleaseBuffer.data(),
+                secondReleaseBuffer.size())
+            == RenderingProtocol::m_operation_status_stale_handle);
+
+    std::array<std::byte, 512> destroyResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::destroyRenderingRuntime(
+                runtimeToken, destroyResponseBuffer.data(), destroyResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+}
+
+TEST_CASE("Boundary refuses realize without an attached resource driver") {
+    const std::vector<std::byte> createRequest = readFixture("RuntimeCreateRequestVersionOne.bin");
+    std::array<std::byte, 1024> createResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::createRenderingRuntime(
+                createRequest.data(), createRequest.size(), createResponseBuffer.data(),
+                createResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+    const std::uint64_t runtimeToken =
+        readUint64(std::span<const std::byte>(createResponseBuffer.data(),
+                                             createResponseBuffer.size()), 32u);
+
+    const std::vector<std::byte> realizeRequest =
+        readFixture("FrameRealizationRequestVersionOne.bin");
+    std::vector<std::byte> realizeResponse(4096u, std::byte{0});
+    REQUIRE(RenderingRuntimeBoundary::realizeRenderingFrame(
+                runtimeToken, realizeRequest.data(), realizeRequest.size(),
+                realizeResponse.data(), realizeResponse.size())
+            == RenderingProtocol::m_operation_status_operation_failed);
+
+    std::array<std::byte, 512> destroyResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::destroyRenderingRuntime(
+                runtimeToken, destroyResponseBuffer.data(), destroyResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+}

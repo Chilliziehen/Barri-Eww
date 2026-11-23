@@ -16,6 +16,20 @@ NativeObjectRegistry<RenderingRuntime>& RenderingRuntime::getRuntimeRegistry() {
     return registry;
 }
 
+NativeObjectRegistry<FrameResourceTable>& RenderingRuntime::getTableRegistry() {
+    static NativeObjectRegistry<FrameResourceTable> registry(m_registry_capacity * 4u);
+    return registry;
+}
+
+void RenderingRuntime::attachResourceManager(
+    std::unique_ptr<VulkanResourceManager> resourceManager) {
+    m_resource_manager = std::move(resourceManager);
+}
+
+VulkanResourceManager* RenderingRuntime::getResourceManager() const noexcept {
+    return m_resource_manager.get();
+}
+
 std::size_t RenderingRuntime::getLiveRuntimeCount() {
     return getRuntimeRegistry().size();
 }

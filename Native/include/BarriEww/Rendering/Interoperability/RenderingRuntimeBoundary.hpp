@@ -49,6 +49,17 @@ public:
 
     /**
      * @param std::uint64_t runtimeToken Runtime token
+     * @param std::uint64_t frameTableToken Frame table token to release
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t releaseRenderingFrameResources(
+        std::uint64_t runtimeToken, std::uint64_t frameTableToken, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
      * @param std::uint64_t timeoutNanoseconds Bounded wait budget
      * @param void* responseBytes Caller-owned response buffer
      * @param std::uint64_t responseCapacity Response capacity

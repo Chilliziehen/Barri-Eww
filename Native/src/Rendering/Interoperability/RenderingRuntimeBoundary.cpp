@@ -6,6 +6,7 @@
 #include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingResponseEncoder.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
+#include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -16,6 +17,7 @@ namespace BarriEww::Rendering::Interoperability {
 namespace {
 
 constexpr std::uint32_t m_failure_phase_validation = 1u;
+constexpr std::uint32_t m_failure_phase_realization = 2u;
 constexpr std::uint32_t m_failure_phase_shutdown = 8u;
 constexpr std::uint64_t m_default_drain_timeout_nanoseconds = 1000000000u;
 
@@ -186,12 +188,69 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
                                     m_failure_phase_validation, "realizeRenderingFrame",
                                     std::string(consistencyFailure.value()));
     }
-    // The resource manager that turns a validated plan into a frame table lands with X04/X05.
-    return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
-                                view->getRequestSequence(),
-                                RenderingProtocol::m_operation_status_operation_failed,
-                                m_failure_phase_validation, "realizeRenderingFrame",
-                                "resource manager is not wired yet");
+    VulkanResourceManager* resourceManager = runtime->getResourceManager();
+    if (resourceManager == nullptr) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                    view->getRequestSequence(),
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_realization, "realizeRenderingFrame",
+                                    "no resource driver is attached to this runtime");
+    }
+    const auto realizedTable = resourceManager->realize(ownedInput->m_resources);
+    if (!realizedTable.has_value()) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                    view->getRequestSequence(),
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_realization, "realizeRenderingFrame",
+                                    std::string(realizedTable.error()));
+    }
+    std::shared_ptr<FrameResourceTable> table = realizedTable.value();
+    const auto insertedTable = RenderingRuntime::getTableRegistry().insert(table, runtimeToken);
+    if (!insertedTable.has_value()) {
+        table.reset();
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                    view->getRequestSequence(),
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_realization, "realizeRenderingFrame",
+                                    std::string(insertedTable.error()));
+    }
+    if (responseBytes == nullptr) {
+        return RenderingProtocol::m_operation_status_invalid_argument;
+    }
+    ResponseDescription description;
+    description.m_operation_status = RenderingProtocol::m_operation_status_success;
+    description.m_request_sequence = view->getRequestSequence();
+    description.m_runtime_token = runtimeToken;
+    description.m_subject_token = insertedTable.value();
+    description.m_operation_name = "realizeRenderingFrame";
+    description.m_detail = "ok";
+    ExecutionProgressDescription progress;
+    description.m_progress = progress;
+    for (const FrameResourceEntry& entry : table->getEntries()) {
+        ResolvedResourceDescription resolvedResource;
+        resolvedResource.m_resource_handle = entry.m_resource_handle;
+        resolvedResource.m_resource_range = entry.m_resource_range;
+        resolvedResource.m_backing_identifier = entry.m_backing_identifier;
+        resolvedResource.m_backing_generation = entry.m_backing_generation;
+        resolvedResource.m_capability_mask = entry.m_capability_mask;
+        resolvedResource.m_table_entry_identifier = entry.m_table_entry_identifier;
+        description.m_resolved_resources.push_back(resolvedResource);
+    }
+    const std::uint64_t requiredByteCount =
+        RenderingResponseEncoder::requiredResponseBytes(description);
+    if (requiredByteCount > responseCapacity) {
+        RenderingRuntime::getTableRegistry().releaseOwner(insertedTable.value(), runtimeToken);
+        table.reset();
+        RenderingRuntime::getTableRegistry().collectUnreferenced();
+        return RenderingProtocol::m_operation_status_buffer_too_small;
+    }
+    const auto written = RenderingResponseEncoder::writeResponse(
+        description, std::span<std::byte>(static_cast<std::byte*>(responseBytes),
+                                          static_cast<std::size_t>(responseCapacity)));
+    if (!written.has_value()) {
+        return RenderingProtocol::m_operation_status_budget_exceeded;
+    }
+    return RenderingProtocol::m_operation_status_success;
 }
 
 std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
@@ -231,6 +290,36 @@ std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
                                 RenderingProtocol::m_operation_status_operation_failed,
                                 m_failure_phase_validation, "enqueueRenderingFrame",
                                 "submission coordinator is not wired yet");
+}
+
+std::uint32_t RenderingRuntimeBoundary::releaseRenderingFrameResources(
+    std::uint64_t runtimeToken, std::uint64_t frameTableToken, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept {
+    const std::shared_ptr<RenderingRuntime> runtime = acquireRuntime(runtimeToken);
+    if (runtime == nullptr) {
+        return writeStaleRuntime(responseBytes, responseCapacity, runtimeToken,
+                                 "releaseRenderingFrameResources");
+    }
+    auto acquiredTable = RenderingRuntime::getTableRegistry().acquire(frameTableToken,
+                                                                     runtimeToken);
+    if (!acquiredTable.has_value()) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_stale_handle,
+                                    m_failure_phase_realization,
+                                    "releaseRenderingFrameResources",
+                                    "frame table token is stale or unknown");
+    }
+    if (!RenderingRuntime::getTableRegistry().releaseOwner(frameTableToken, runtimeToken)) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_stale_handle,
+                                    m_failure_phase_realization,
+                                    "releaseRenderingFrameResources",
+                                    "frame table owner reference was already consumed");
+    }
+    acquiredTable.value().reset();
+    RenderingRuntime::getTableRegistry().collectUnreferenced();
+    return writeSuccessResponse(responseBytes, responseCapacity, runtimeToken, 0u, 0u, 0u,
+                                "releaseRenderingFrameResources", "ok", 0u);
 }
 
 std::uint32_t RenderingRuntimeBoundary::drainRenderingRuntime(

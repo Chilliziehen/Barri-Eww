@@ -1,7 +1,9 @@
 #pragma once
 
 #include "BarriEww/Rendering/Foundation/RenderingLimits.hpp"
+#include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
 #include "BarriEww/Rendering/Interoperability/NativeObjectRegistry.hpp"
+#include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeCreate.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeLimits.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeState.hpp"
@@ -38,6 +40,25 @@ public:
      * @return std::size_t Number of runtime slots the registry still holds
      */
     [[nodiscard]] static std::size_t getLiveRuntimeCount();
+
+    /**
+     * @return NativeObjectRegistry<FrameResourceTable>& Frame tables published by this process
+     */
+    [[nodiscard]] static NativeObjectRegistry<FrameResourceTable>& getTableRegistry();
+
+    /**
+     * @note ThreadSafety: Owner thread only, before the first realize call.
+     * Attaches the resource manager that realizes frame tables. Without one every realize request
+     * reports OPERATION_FAILED instead of pretending to have allocated backings.
+     *
+     * @param std::unique_ptr<VulkanResourceManager> resourceManager Manager to adopt
+     */
+    void attachResourceManager(std::unique_ptr<VulkanResourceManager> resourceManager);
+
+    /**
+     * @return VulkanResourceManager* Attached manager, or null when the device backend is absent
+     */
+    [[nodiscard]] VulkanResourceManager* getResourceManager() const noexcept;
 
     /**
      * @note ThreadSafety: Process-wide flag; irreversible.
@@ -99,6 +120,7 @@ private:
     RuntimeCreate m_create;
     RuntimeLimits m_limits;
     std::uint64_t m_runtime_token = 0u;
+    std::unique_ptr<VulkanResourceManager> m_resource_manager;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

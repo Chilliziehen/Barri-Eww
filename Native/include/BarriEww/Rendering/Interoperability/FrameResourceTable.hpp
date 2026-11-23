@@ -1,0 +1,65 @@
+#pragma once
+
+#include "BarriEww/Rendering/Foundation/ResourceHandle.hpp"
+#include "BarriEww/Rendering/Foundation/ResourceRange.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <utility>
+#include <vector>
+
+namespace BarriEww::Rendering::Interoperability {
+
+/**
+ * @note ThreadSafety: Immutable after publication; safe to share across threads.
+ * One resolved frame resource: the logical handle, the range it covers and the physical backing
+ * identity the driver assigned. It never exposes a backend handle.
+ */
+struct FrameResourceEntry {
+    Foundation::ResourceHandle m_resource_handle;
+    Foundation::ResourceRange m_resource_range;
+    std::uint64_t m_backing_identifier = 0u;
+    std::uint64_t m_backing_generation = 0u;
+    std::uint64_t m_capability_mask = 0u;
+    std::uint64_t m_table_entry_identifier = 0u;
+};
+
+/**
+ * @note ThreadSafety: Entries are immutable after publication; ownership transfers to the table
+ * registry and the backings are destroyed when the table owner reference is released.
+ * Published frame table: every requested resource resolved to a physical backing, plus the
+ * bookkeeping the release path needs to destroy exactly those backings.
+ */
+class FrameResourceTable {
+public:
+    FrameResourceTable(std::uint64_t tableToken, std::vector<FrameResourceEntry> entries,
+                       std::function<void(FrameResourceTable&)> releaseCallback = {})
+        : m_table_token(tableToken),
+          m_entries(std::move(entries)),
+          m_release_callback(std::move(releaseCallback)) {
+    }
+
+    /**
+     * @note ThreadSafety: Runs when the last reference dies; the runtime must still be alive.
+     */
+    ~FrameResourceTable() {
+        if (m_release_callback) {
+            m_release_callback(*this);
+        }
+    }
+
+    FrameResourceTable(const FrameResourceTable&) = delete;
+    FrameResourceTable& operator=(const FrameResourceTable&) = delete;
+
+    [[nodiscard]] std::uint64_t getTableToken() const noexcept { return m_table_token; }
+    [[nodiscard]] const std::vector<FrameResourceEntry>& getEntries() const noexcept {
+        return m_entries;
+    }
+
+private:
+    std::uint64_t m_table_token;
+    std::vector<FrameResourceEntry> m_entries;
+    std::function<void(FrameResourceTable&)> m_release_callback;
+};
+
+} // namespace BarriEww::Rendering::Interoperability
