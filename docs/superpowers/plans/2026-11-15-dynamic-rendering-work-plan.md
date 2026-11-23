@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、20b1a1f 一致性校验、84c5d6e 资源管理器） | 0.2 协议面与七份夹具齐全；X02/X03 完成；realize 具备完整成功路径：一致性校验→ResourceDriver 逐条分配 backing→发布帧表→返回 RESOLVED_RESOURCES，失败整表回滚，releaseFrameResources 在最后一个内部引用释放后销毁 backing；未挂载 driver 仍拒绝；Native 137 用例 6252 断言、Core 全量通过、两侧命名 0 违规 | 剩余：真实 Vulkan driver（vkCreateBuffer/Image/内存绑定/上传）→ 提交协调 → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、84c5d6e 资源管理器、24fbf98 Vulkan 缓冲分配） | 0.2 协议面与七份夹具齐全；X02/X03 完成；realize 成功路径通；真实 Vulkan 缓冲链路已落地（中性 usage/memoryKind 映射、按 requirements+属性选内存类型、VkBuffer/Memory 创建绑定、四类失败逐级清理）；createImage 仍未实现并明确报错；Native 143 用例 6307 断言、Core 全量通过、两侧命名 0 违规 | 剩余：Vulkan 图像分配/上传、driver 自动挂载 → 提交协调 → G10/G12 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
