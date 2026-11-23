@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、1dfd7fd 资源record、31b0f36 材质/绑定/管线record+golden） | Core 侧链路闭合；0.2 realize 请求的 10–17、20–33 全部 record 已双侧实现，共享夹具 20 section/2576 字节；绑定词汇（descriptor/frequency/stage/sampler/blend/管线状态）协议值首次登记；Java 逐字节+偏移断言、Native 解码同一文件+跨表索引/字对齐/哨兵校验；Native 100 用例 4021 断言、Core 全量通过、两侧命名 0 违规 | 剩余：create/enqueue/响应/readback 的 record 与夹具（随对应实现生成）→ owned 输入与 Worker/提交协调 → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、31b0f36 材质/管线record、f68bcf3 create/limits record+夹具） | Core 侧链路闭合；0.2 请求侧 record 全部落地（create/limits 1–2、图计划 10–17、资源 20–25、材质/绑定/管线 26–33），两份共享夹具（realize 20 section/2576 字节、create 2 section/1120 字节）；Native 104 用例 4068 断言、Core 全量通过、两侧命名 0 违规 | 剩余：响应头/执行进度/receipt/readback 的 reader/encoder 与夹具 → enqueue record → owned 输入与 Worker/提交协调 → G10/G12 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
