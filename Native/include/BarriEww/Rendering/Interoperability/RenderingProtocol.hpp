@@ -310,6 +310,68 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_runtime_limits_reserved_offset = 120u;
 
     static constexpr std::uint32_t m_output_name_maximum_byte_count = 256u;
+
+    static constexpr std::uint32_t m_response_magic = 0x4F524542u; // "BERO" little-endian
+    static constexpr std::uint32_t m_response_header_byte_size = 96u;
+    static constexpr std::uint64_t m_no_error_byte_offset = 0xFFFFFFFFFFFFFFFFull;
+
+    static constexpr std::uint32_t m_operation_status_success = 0u;
+    static constexpr std::uint32_t m_operation_status_invalid_argument = 1u;
+    static constexpr std::uint32_t m_operation_status_unsupported_version = 2u;
+    static constexpr std::uint32_t m_operation_status_stale_handle = 3u;
+    static constexpr std::uint32_t m_operation_status_budget_exceeded = 4u;
+    static constexpr std::uint32_t m_operation_status_operation_failed = 5u;
+    static constexpr std::uint32_t m_operation_status_buffer_too_small = 6u;
+    static constexpr std::uint32_t m_operation_status_not_ready = 7u;
+    static constexpr std::uint32_t m_operation_status_device_lost = 8u;
+    static constexpr std::uint32_t m_operation_status_internal_failure = 9u;
+
+    static constexpr std::uint32_t m_section_execution_progress = 102u;
+    static constexpr std::uint32_t m_section_failure_context = 105u;
+    static constexpr std::uint32_t m_section_detail_text = 106u;
+
+    static constexpr std::uint32_t m_execution_progress_stride = 64u;
+    static constexpr std::uint32_t m_failure_context_stride = 64u;
+
+    static constexpr std::uint32_t m_response_magic_offset = 0u;
+    static constexpr std::uint32_t m_response_major_version_offset = 4u;
+    static constexpr std::uint32_t m_response_minor_version_offset = 6u;
+    static constexpr std::uint32_t m_response_header_byte_size_offset = 8u;
+    static constexpr std::uint32_t m_response_operation_status_offset = 12u;
+    static constexpr std::uint32_t m_response_total_byte_size_offset = 16u;
+    static constexpr std::uint32_t m_response_request_sequence_offset = 24u;
+    static constexpr std::uint32_t m_response_runtime_token_offset = 32u;
+    static constexpr std::uint32_t m_response_subject_token_offset = 40u;
+    static constexpr std::uint32_t m_response_error_code_offset = 48u;
+    static constexpr std::uint32_t m_response_native_result_offset = 52u;
+    static constexpr std::uint32_t m_response_error_byte_offset_offset = 56u;
+    static constexpr std::uint32_t m_response_directory_offset_offset = 64u;
+    static constexpr std::uint32_t m_response_section_count_offset = 72u;
+    static constexpr std::uint32_t m_response_execution_state_offset = 76u;
+    static constexpr std::uint32_t m_response_last_receipt_sequence_offset = 80u;
+    static constexpr std::uint32_t m_response_flags_offset = 88u;
+
+    static constexpr std::uint32_t m_execution_progress_state_offset = 0u;
+    static constexpr std::uint32_t m_execution_progress_recorded_count_offset = 4u;
+    static constexpr std::uint32_t m_execution_progress_terminal_count_offset = 8u;
+    static constexpr std::uint32_t m_execution_progress_total_count_offset = 12u;
+    static constexpr std::uint32_t m_execution_progress_first_receipt_offset = 16u;
+    static constexpr std::uint32_t m_execution_progress_last_receipt_offset = 24u;
+    static constexpr std::uint32_t m_execution_progress_returned_count_offset = 32u;
+    static constexpr std::uint32_t m_execution_progress_required_bytes_offset = 36u;
+    static constexpr std::uint32_t m_execution_progress_flags_offset = 40u;
+    static constexpr std::uint32_t m_execution_progress_reserved_offset = 48u;
+
+    static constexpr std::uint32_t m_failure_context_error_code_offset = 0u;
+    static constexpr std::uint32_t m_failure_context_phase_offset = 4u;
+    static constexpr std::uint32_t m_failure_context_pass_identifier_offset = 8u;
+    static constexpr std::uint32_t m_failure_context_command_index_offset = 16u;
+    static constexpr std::uint32_t m_failure_context_native_result_offset = 24u;
+    static constexpr std::uint32_t m_failure_context_reserved_offset = 28u;
+    static constexpr std::uint32_t m_failure_context_resource_handle_offset = 32u;
+
+    static constexpr std::uint32_t m_detail_text_maximum_byte_count = 4096u;
+    static constexpr std::uint32_t m_operation_name_maximum_byte_count = 128u;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

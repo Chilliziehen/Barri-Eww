@@ -66,7 +66,8 @@ target_sources(BarriEwwNative
         src/CommandStream/CommandStreamRenderingTemplateTableValidator.cpp
         src/CommandStream/CommandStreamGraphicsPipelineTableValidator.cpp
         src/Interoperability/NativeCommandStreamModuleValidationOperation.cpp
-        src/Rendering/Interoperability/RenderingRequestDecoder.cpp)
+        src/Rendering/Interoperability/RenderingRequestDecoder.cpp
+        src/Rendering/Interoperability/RenderingResponseEncoder.cpp)
 
 target_include_directories(BarriEwwNative
     PUBLIC
