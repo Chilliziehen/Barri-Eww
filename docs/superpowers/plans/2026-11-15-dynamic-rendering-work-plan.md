@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、bb66737 响应信封、3790ba5 能力响应record） | Core 侧链路闭合；0.2 请求侧 record 全部落地，响应头与 progress/failure/detail/device·format capabilities 双侧编解码已通，容量不足按契约只写头并报 BUFFER_TOO_SMALL；四份共享夹具（realize 20/2576、create 请求 2/1120、create 响应 400、failure 响应 352）；Native 112 用例 4945 断言、Core 全量通过、两侧命名 0 违规 | 剩余：receipt/submitted-use/resolved/presentation 响应 record 与 PartialSubmission/Readback 夹具 → enqueue record（40–49）→ owned 输入与 Worker/提交协调 → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、3790ba5 能力响应、ced8d07 receipt/resolved/presentation） | Core 侧链路闭合；0.2 请求侧全部 record 与响应侧 100–109 全部 record 已双侧实现（receipt 序列/use 窗口/游标一致、NOT_READY 与 BUFFER_TOO_SMALL 语义、resolved 逻辑 backing、presentation accepted 不替代 receipt）；五份共享夹具（realize 20/2576、create 请求 2/1120、create 响应 400、failure 352、partial submission 696）；Native 114 用例 5648 断言、Core 全量通过、两侧命名 0 违规 | 剩余：enqueue record（40–49）与 FrameEnqueue/Readback 夹具 → owned 输入与 Worker/提交协调 → G10/G12 |
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
