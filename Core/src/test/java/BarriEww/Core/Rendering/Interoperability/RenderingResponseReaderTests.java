@@ -12,6 +12,7 @@ import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Cross-language golden test for the 0.2 failure response fixture. */
@@ -126,10 +127,79 @@ class RenderingResponseReaderTests {
         assertTrue(fixtureBytes.length == 352);
     }
 
+    @Test
+    void committedCreateResponseDecodesDeviceAndFormatCapabilities() throws Exception {
+        MemorySegment response = MemorySegment.ofArray(readTestData(
+                "RuntimeCreateResponseVersionOne.bin"));
+
+        RenderingResponseView view = RenderingResponseReader.decode(response);
+        assertTrue(view.isSuccess());
+        assertEquals(1L, view.getRequestSequence());
+        assertEquals(11L, view.getRuntimeToken());
+        assertEquals(RenderingResponseView.m_no_error_byte_offset,
+                view.getErrorByteOffset());
+        assertEquals("createRuntime\nok", RenderingResponseReader.readDetailText(view));
+
+        RenderingDeviceCapabilities capabilities =
+                RenderingResponseReader.readDeviceCapabilities(view);
+        assertEquals(7L, capabilities.getDeviceGeneration());
+        assertEquals(1, capabilities.getGraphicsQueueIdentifier());
+        assertEquals(16384, capabilities.getMaximumImageDimension());
+        assertEquals(3L, capabilities.getGraphicsQueueOperationBits());
+        assertEquals(8, capabilities.getMaximumColorAttachmentCount());
+        assertEquals(1L << 30, capabilities.getMaximumStorageBufferRange());
+        assertEquals(256L, capabilities.getUniformBufferOffsetAlignment());
+        assertEquals(16L, capabilities.getStorageBufferOffsetAlignment());
+        assertEquals(3L, capabilities.getEnabledFeatureMask());
+        assertEquals(0, capabilities.getFirstFormat());
+        assertEquals(2, capabilities.getFormatCount());
+
+        List<RenderingFormatCapabilities> formats = capabilities.getFormatCapabilities();
+        assertEquals(2, formats.size());
+        assertEquals(1, formats.get(0).getFormatCode());
+        assertEquals(1 | 2 | 4, formats.get(0).getSupportedSampleCountBits());
+        assertEquals(1L | 2L, formats.get(0).getSupportedUsageBits());
+        assertTrue(formats.get(0).isFilterable());
+        assertFalse(formats.get(0).isComparisonSampled());
+        assertEquals(5, formats.get(1).getFormatCode());
+        assertEquals(4L, formats.get(1).getSupportedUsageBits());
+        assertFalse(formats.get(1).isFilterable());
+        assertTrue(formats.get(1).isComparisonSampled());
+    }
+
+    @Test
+    void readerRejectsIncoherentCapabilityRecords() throws Exception {
+        byte[] fixtureBytes = readTestData("RuntimeCreateResponseVersionOne.bin");
+        assertThrows(RenderingOperationException.class, () -> {
+            byte[] mutated = fixtureBytes.clone();
+            MemorySegment segment = MemorySegment.ofArray(mutated);
+            segment.set(m_integer_layout, 276L, 3);
+            RenderingResponseReader.readDeviceCapabilities(
+                    RenderingResponseReader.decode(segment));
+        });
+        assertThrows(RenderingOperationException.class, () -> {
+            byte[] mutated = fixtureBytes.clone();
+            MemorySegment segment = MemorySegment.ofArray(mutated);
+            segment.set(m_integer_layout, 336L, 9);
+            RenderingResponseReader.readDeviceCapabilities(
+                    RenderingResponseReader.decode(segment));
+        });
+        assertThrows(RenderingOperationException.class, () -> {
+            byte[] mutated = fixtureBytes.clone();
+            MemorySegment segment = MemorySegment.ofArray(mutated);
+            segment.set(m_integer_layout, 340L, 16);
+            RenderingResponseReader.readFormatCapabilities(
+                    RenderingResponseReader.decode(segment));
+        });
+    }
+
     private static byte[] readFixture() throws Exception {
+        return readTestData("ExecutionFailureResponseVersionOne.bin");
+    }
+
+    private static byte[] readTestData(String fileName) throws Exception {
         String testDataDirectory = System.getProperty("barrieww.testDataDirectory");
-        Path fixturePath = Path.of(testDataDirectory, "RenderingProtocol",
-                "ExecutionFailureResponseVersionOne.bin");
+        Path fixturePath = Path.of(testDataDirectory, "RenderingProtocol", fileName);
         assertTrue(Files.isRegularFile(fixturePath), "Missing fixture: " + fixturePath);
         return Files.readAllBytes(fixturePath);
     }

@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace BarriEww::Rendering::Interoperability {
 
@@ -43,6 +44,36 @@ struct FailureContextDescription {
 
 /**
  * @note ThreadSafety: Immutable value; safe to share across threads.
+ * Capabilities the Native runtime actually enabled, as reported in DeviceCapabilities128.
+ */
+struct DeviceCapabilitiesDescription {
+    std::uint64_t m_device_generation = 0u;
+    std::uint32_t m_graphics_queue_identifier = 0u;
+    std::uint32_t m_maximum_image_dimension = 0u;
+    std::uint64_t m_graphics_queue_operation_bits = 0u;
+    std::uint32_t m_maximum_color_attachment_count = 0u;
+    std::uint64_t m_maximum_storage_buffer_range = 0u;
+    std::uint64_t m_uniform_buffer_offset_alignment = 0u;
+    std::uint64_t m_storage_buffer_offset_alignment = 0u;
+    std::uint64_t m_enabled_feature_mask = 0u;
+    std::uint32_t m_first_format = 0u;
+    std::uint32_t m_format_count = 0u;
+};
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * Capabilities of one neutral format, as reported in FormatCapabilities32.
+ */
+struct FormatCapabilitiesDescription {
+    std::uint32_t m_format_code = 0u;
+    std::uint32_t m_supported_sample_count_bits = 0u;
+    std::uint64_t m_supported_usage_bits = 0u;
+    bool m_is_filterable = false;
+    bool m_is_comparison_sampled = false;
+};
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
  * Complete description of one 0.2 response. The detail text is always the operation name, one
  * newline and the detail; it never carries unstructured diagnostics.
  */
@@ -61,6 +92,8 @@ struct ResponseDescription {
     std::optional<FailureContextDescription> m_failure;
     std::string m_operation_name;
     std::string m_detail;
+    std::optional<DeviceCapabilitiesDescription> m_device_capabilities;
+    std::vector<FormatCapabilitiesDescription> m_format_capabilities;
 };
 
 /**

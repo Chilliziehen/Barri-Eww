@@ -217,3 +217,154 @@ TEST_CASE("Committed failure response equals the encoder output") {
         REQUIRE(encodedBytes[byteIndex] == fixtureBytes[byteIndex]);
     }
 }
+
+namespace {
+
+ResponseDescription buildCreateResponse() {
+    ResponseDescription description;
+    description.m_operation_status = RenderingProtocol::m_operation_status_success;
+    description.m_request_sequence = 1u;
+    description.m_runtime_token = 11u;
+    description.m_execution_state = 0u;
+    description.m_operation_name = "createRuntime";
+    description.m_detail = "ok";
+
+    DeviceCapabilitiesDescription capabilities;
+    capabilities.m_device_generation = 7u;
+    capabilities.m_graphics_queue_identifier = 1u;
+    capabilities.m_maximum_image_dimension = 16384u;
+    capabilities.m_graphics_queue_operation_bits = 1ull | 2ull;
+    capabilities.m_maximum_color_attachment_count = 8u;
+    capabilities.m_maximum_storage_buffer_range = 1ull << 30u;
+    capabilities.m_uniform_buffer_offset_alignment = 256u;
+    capabilities.m_storage_buffer_offset_alignment = 16u;
+    capabilities.m_enabled_feature_mask = 3u;
+    capabilities.m_first_format = 0u;
+    capabilities.m_format_count = 2u;
+    description.m_device_capabilities = capabilities;
+
+    FormatCapabilitiesDescription colorFormat;
+    colorFormat.m_format_code = 1u;
+    colorFormat.m_supported_sample_count_bits = 1u | 2u | 4u;
+    colorFormat.m_supported_usage_bits = 1u | 2u;
+    colorFormat.m_is_filterable = true;
+    colorFormat.m_is_comparison_sampled = false;
+    description.m_format_capabilities.push_back(colorFormat);
+
+    FormatCapabilitiesDescription depthFormat;
+    depthFormat.m_format_code = 5u;
+    depthFormat.m_supported_sample_count_bits = 1u;
+    depthFormat.m_supported_usage_bits = 4u;
+    depthFormat.m_is_filterable = false;
+    depthFormat.m_is_comparison_sampled = true;
+    description.m_format_capabilities.push_back(depthFormat);
+    return description;
+}
+
+} // namespace
+
+TEST_CASE("Response encoder writes device and format capabilities") {
+    const ResponseDescription description = buildCreateResponse();
+    REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 400u);
+
+    std::vector<std::byte> buffer(400u, std::byte{0});
+    const auto written = RenderingResponseEncoder::writeResponse(
+        description, std::span<std::byte>(buffer.data(), buffer.size()));
+    REQUIRE(written.has_value());
+    const std::span<const std::byte> response = written.value();
+    REQUIRE(response.size() == 400u);
+    REQUIRE(readUint32(response, 72u) == 3u);
+    REQUIRE(readUint32(response, 96u) == RenderingProtocol::m_section_detail_text);
+    REQUIRE(readUint32(response, 128u) == RenderingProtocol::m_section_device_capabilities);
+    REQUIRE(readUint32(response, 160u) == RenderingProtocol::m_section_format_capabilities);
+    REQUIRE(readUint64(response, 168u) == 336u);
+    REQUIRE(readUint64(response, 176u) == 2u);
+    REQUIRE(readUint64(response, 184u) == 64u);
+
+    REQUIRE(readUint64(response, 208u) == 7u);
+    REQUIRE(readUint32(response, 216u) == 1u);
+    REQUIRE(readUint32(response, 220u) == 16384u);
+    REQUIRE(readUint64(response, 224u) == 3u);
+    REQUIRE(readUint32(response, 232u) == 8u);
+    REQUIRE(readUint64(response, 240u) == (1ull << 30u));
+    REQUIRE(readUint64(response, 248u) == 256u);
+    REQUIRE(readUint64(response, 256u) == 16u);
+    REQUIRE(readUint64(response, 264u) == 3u);
+    REQUIRE(readUint32(response, 272u) == 0u);
+    REQUIRE(readUint32(response, 276u) == 2u);
+
+    REQUIRE(readUint32(response, 336u) == 1u);
+    REQUIRE(readUint32(response, 340u) == (1u | 2u | 4u));
+    REQUIRE(readUint64(response, 344u) == 3u);
+    REQUIRE(readUint32(response, 352u) == 1u);
+    REQUIRE(readUint32(response, 356u) == 0u);
+    REQUIRE(readUint32(response, 368u) == 5u);
+    REQUIRE(readUint32(response, 372u) == 1u);
+    REQUIRE(readUint64(response, 376u) == 4u);
+    REQUIRE(readUint32(response, 384u) == 0u);
+    REQUIRE(readUint32(response, 388u) == 1u);
+}
+
+TEST_CASE("Response encoder reports a too-small buffer through the header") {
+    const ResponseDescription description = buildCreateResponse();
+    std::array<std::byte, 96> buffer{};
+    const auto written = RenderingResponseEncoder::writeResponse(
+        description, std::span<std::byte>(buffer.data(), buffer.size()));
+    REQUIRE(written.has_value());
+    const std::span<const std::byte> header = written.value();
+    REQUIRE(header.size() == 96u);
+    REQUIRE(readUint32(header, 12u) == RenderingProtocol::m_operation_status_buffer_too_small);
+    REQUIRE(readUint64(header, 16u) == 400u);
+    REQUIRE(readUint32(header, 72u) == 0u);
+    REQUIRE(readUint64(header, 56u) == RenderingProtocol::m_no_error_byte_offset);
+}
+
+TEST_CASE("Response encoder rejects incoherent capability records") {
+    SECTION("unknown format code") {
+        ResponseDescription description = buildCreateResponse();
+        description.m_format_capabilities[0].m_format_code = 9u;
+        REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 0u);
+    }
+    SECTION("format count differs from the table") {
+        ResponseDescription description = buildCreateResponse();
+        description.m_device_capabilities->m_format_count = 3u;
+        REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 0u);
+    }
+    SECTION("formats without capabilities") {
+        ResponseDescription description = buildCreateResponse();
+        description.m_device_capabilities.reset();
+        REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 0u);
+    }
+    SECTION("unknown sample count bits") {
+        ResponseDescription description = buildCreateResponse();
+        description.m_format_capabilities[1].m_supported_sample_count_bits = 16u;
+        REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 0u);
+    }
+    SECTION("unknown queue operation bits") {
+        ResponseDescription description = buildCreateResponse();
+        description.m_device_capabilities->m_graphics_queue_operation_bits = 8u;
+        REQUIRE(RenderingResponseEncoder::requiredResponseBytes(description) == 0u);
+    }
+}
+
+TEST_CASE("Committed create response equals the encoder output") {
+    const std::string absoluteFilePath = std::string(BARRIEWW_TEST_DATA_DIRECTORY)
+        + "/RenderingProtocol/RuntimeCreateResponseVersionOne.bin";
+    std::ifstream fileStream(absoluteFilePath, std::ios::binary | std::ios::ate);
+    REQUIRE(fileStream.is_open());
+    const std::streamsize fileByteCount = fileStream.tellg();
+    fileStream.seekg(0);
+    std::vector<std::byte> fixtureBytes(static_cast<std::size_t>(fileByteCount));
+    fileStream.read(reinterpret_cast<char*>(fixtureBytes.data()), fileByteCount);
+
+    const ResponseDescription description = buildCreateResponse();
+    std::vector<std::byte> encodedBytes(static_cast<std::size_t>(
+        RenderingResponseEncoder::requiredResponseBytes(description)), std::byte{0});
+    const auto written = RenderingResponseEncoder::writeResponse(
+        description, std::span<std::byte>(encodedBytes.data(), encodedBytes.size()));
+    REQUIRE(written.has_value());
+    REQUIRE(encodedBytes.size() == fixtureBytes.size());
+    for (std::size_t byteIndex = 0u; byteIndex < fixtureBytes.size(); ++byteIndex) {
+        REQUIRE(encodedBytes[byteIndex] == fixtureBytes[byteIndex]);
+    }
+}

@@ -30,6 +30,12 @@ public final class RenderingResponseReader {
 
     private static final int m_execution_progress_stride = 64;
     private static final int m_failure_context_stride = 64;
+    private static final int m_device_capabilities_stride = 128;
+    private static final int m_format_capabilities_stride = 32;
+    private static final int m_defined_sample_count_bits = 1 | 2 | 4 | 8;
+    private static final long m_defined_queue_operation_bits = 1L | 2L | 4L;
+    private static final long m_defined_usage_bits = 1L | 2L | 4L | 8L | 16L | 32L | 64L | 128L
+            | 256L | 512L | 1024L | 2048L | 4096L | 8192L;
     private static final int m_detail_text_maximum_byte_count = 4096;
     private static final int m_operation_name_maximum_byte_count = 128;
 
@@ -205,6 +211,108 @@ public final class RenderingResponseReader {
             throw failure("detail text must start with one bounded operation name");
         }
         return detailText;
+    }
+
+    /**
+     * @param RenderingResponseView view Validated response view
+     * @return RenderingDeviceCapabilities Enabled capabilities with their format table
+     * @throws RenderingOperationException When the record is absent, malformed or disagrees with
+     *         the format table
+     */
+    public static RenderingDeviceCapabilities readDeviceCapabilities(RenderingResponseView view)
+            throws RenderingOperationException {
+        MemorySegment payload = requireSingleRecord(view,
+                RenderingResponseView.m_section_device_capabilities, m_device_capabilities_stride);
+        long deviceGeneration = payload.get(m_long_layout, 0L);
+        int graphicsQueueIdentifier = payload.get(m_integer_layout, 8L);
+        int maximumImageDimension = payload.get(m_integer_layout, 12L);
+        long queueOperationBits = payload.get(m_long_layout, 16L);
+        int maximumColorAttachmentCount = payload.get(m_integer_layout, 24L);
+        int reservedLow = payload.get(m_integer_layout, 28L);
+        long maximumStorageBufferRange = payload.get(m_long_layout, 32L);
+        long uniformBufferOffsetAlignment = payload.get(m_long_layout, 40L);
+        long storageBufferOffsetAlignment = payload.get(m_long_layout, 48L);
+        long enabledFeatureMask = payload.get(m_long_layout, 56L);
+        int firstFormat = payload.get(m_integer_layout, 64L);
+        int formatCount = payload.get(m_integer_layout, 68L);
+        if (deviceGeneration <= 0L || graphicsQueueIdentifier < 0 || maximumImageDimension <= 0
+                || maximumColorAttachmentCount < 0 || reservedLow != 0
+                || maximumStorageBufferRange <= 0L || uniformBufferOffsetAlignment <= 0L
+                || storageBufferOffsetAlignment <= 0L || firstFormat != 0
+                || formatCount < 0) {
+            throw failure("device capabilities are outside their domain");
+        }
+        if ((queueOperationBits & ~m_defined_queue_operation_bits) != 0L) {
+            throw failure("device capabilities carry unknown queue operation bits");
+        }
+        for (long byteOffset = 0L; byteOffset < 56L; byteOffset++) {
+            if (payload.get(ValueLayout.JAVA_BYTE, 72L + byteOffset) != 0) {
+                throw failure("device capabilities reserved words must be zero");
+            }
+        }
+        List<RenderingFormatCapabilities> formats = readFormatCapabilities(view);
+        if (formats.size() != formatCount) {
+            throw failure("device capabilities format count differs from the format table");
+        }
+        return new RenderingDeviceCapabilities(deviceGeneration, graphicsQueueIdentifier,
+                maximumImageDimension, queueOperationBits, maximumColorAttachmentCount,
+                maximumStorageBufferRange, uniformBufferOffsetAlignment,
+                storageBufferOffsetAlignment, enabledFeatureMask, firstFormat, formatCount,
+                formats);
+    }
+
+    /**
+     * @param RenderingResponseView view Validated response view
+     * @return List<RenderingFormatCapabilities> Immutable format table; empty when absent
+     * @throws RenderingOperationException When a format record is malformed or not unique
+     */
+    public static List<RenderingFormatCapabilities> readFormatCapabilities(
+            RenderingResponseView view) throws RenderingOperationException {
+        var section = view.findSection(RenderingResponseView.m_section_format_capabilities);
+        if (section.isEmpty()) {
+            return List.of();
+        }
+        if (section.get().getStride() != m_format_capabilities_stride) {
+            throw failure("format capabilities section has an unexpected layout");
+        }
+        long elementCount = section.get().getElementCount();
+        if (elementCount <= 0L || elementCount > 256L) {
+            throw failure("format capabilities leave their table budget");
+        }
+        MemorySegment payload = view.payloadOf(section.get());
+        List<RenderingFormatCapabilities> formats = new ArrayList<>((int) elementCount);
+        for (int formatIndex = 0; formatIndex < elementCount; formatIndex++) {
+            long rowBase = (long) formatIndex * m_format_capabilities_stride;
+            int formatCode = payload.get(m_integer_layout, rowBase);
+            int sampleCountBits = payload.get(m_integer_layout, rowBase + 4L);
+            long usageBits = payload.get(m_long_layout, rowBase + 8L);
+            int filterable = payload.get(m_integer_layout, rowBase + 16L);
+            int comparisonSampled = payload.get(m_integer_layout, rowBase + 20L);
+            if (formatCode < 1 || formatCode > 7) {
+                throw failure("format capabilities carry an unassigned neutral format");
+            }
+            if ((sampleCountBits & ~m_defined_sample_count_bits) != 0) {
+                throw failure("format capabilities carry unknown sample count bits");
+            }
+            if (usageBits != 0L && (usageBits & ~m_defined_usage_bits) != 0L) {
+                throw failure("format capabilities carry unknown usage bits");
+            }
+            if ((filterable != 0 && filterable != 1)
+                    || (comparisonSampled != 0 && comparisonSampled != 1)) {
+                throw failure("format capabilities booleans must be zero or one");
+            }
+            if (payload.get(m_long_layout, rowBase + 24L) != 0L) {
+                throw failure("format capabilities reserved words must be zero");
+            }
+            for (int earlierIndex = 0; earlierIndex < formatIndex; earlierIndex++) {
+                if (formats.get(earlierIndex).getFormatCode() == formatCode) {
+                    throw failure("format capabilities must name each format once");
+                }
+            }
+            formats.add(new RenderingFormatCapabilities(formatCode, sampleCountBits, usageBits,
+                    filterable == 1, comparisonSampled == 1));
+        }
+        return List.copyOf(formats);
     }
 
     private static MemorySegment requireSingleRecord(RenderingResponseView view, int sectionType,

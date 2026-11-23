@@ -326,12 +326,26 @@ struct RenderingProtocol {
     static constexpr std::uint32_t m_operation_status_device_lost = 8u;
     static constexpr std::uint32_t m_operation_status_internal_failure = 9u;
 
+    static constexpr std::uint32_t m_section_resolved_resources = 100u;
+    static constexpr std::uint32_t m_section_resolved_materials = 101u;
     static constexpr std::uint32_t m_section_execution_progress = 102u;
+    static constexpr std::uint32_t m_section_submission_receipts = 103u;
+    static constexpr std::uint32_t m_section_submitted_resource_uses = 104u;
     static constexpr std::uint32_t m_section_failure_context = 105u;
     static constexpr std::uint32_t m_section_detail_text = 106u;
+    static constexpr std::uint32_t m_section_presentation_outcome = 107u;
+    static constexpr std::uint32_t m_section_device_capabilities = 108u;
+    static constexpr std::uint32_t m_section_format_capabilities = 109u;
 
     static constexpr std::uint32_t m_execution_progress_stride = 64u;
     static constexpr std::uint32_t m_failure_context_stride = 64u;
+    static constexpr std::uint32_t m_resolved_resource_stride = 112u;
+    static constexpr std::uint32_t m_resolved_material_stride = 48u;
+    static constexpr std::uint32_t m_submission_receipt_stride = 96u;
+    static constexpr std::uint32_t m_submitted_resource_use_stride = 96u;
+    static constexpr std::uint32_t m_presentation_outcome_stride = 32u;
+    static constexpr std::uint32_t m_device_capabilities_stride = 128u;
+    static constexpr std::uint32_t m_format_capabilities_stride = 32u;
 
     static constexpr std::uint32_t m_response_magic_offset = 0u;
     static constexpr std::uint32_t m_response_major_version_offset = 4u;
@@ -372,6 +386,27 @@ struct RenderingProtocol {
 
     static constexpr std::uint32_t m_detail_text_maximum_byte_count = 4096u;
     static constexpr std::uint32_t m_operation_name_maximum_byte_count = 128u;
+
+    static constexpr std::uint32_t m_device_capabilities_device_generation_offset = 0u;
+    static constexpr std::uint32_t m_device_capabilities_graphics_queue_offset = 8u;
+    static constexpr std::uint32_t m_device_capabilities_maximum_image_dimension_offset = 12u;
+    static constexpr std::uint32_t m_device_capabilities_queue_operation_bits_offset = 16u;
+    static constexpr std::uint32_t m_device_capabilities_maximum_color_attachments_offset = 24u;
+    static constexpr std::uint32_t m_device_capabilities_reserved_low_offset = 28u;
+    static constexpr std::uint32_t m_device_capabilities_maximum_storage_range_offset = 32u;
+    static constexpr std::uint32_t m_device_capabilities_uniform_alignment_offset = 40u;
+    static constexpr std::uint32_t m_device_capabilities_storage_alignment_offset = 48u;
+    static constexpr std::uint32_t m_device_capabilities_feature_mask_offset = 56u;
+    static constexpr std::uint32_t m_device_capabilities_first_format_offset = 64u;
+    static constexpr std::uint32_t m_device_capabilities_format_count_offset = 68u;
+    static constexpr std::uint32_t m_device_capabilities_reserved_high_offset = 72u;
+
+    static constexpr std::uint32_t m_format_capabilities_format_code_offset = 0u;
+    static constexpr std::uint32_t m_format_capabilities_sample_bits_offset = 4u;
+    static constexpr std::uint32_t m_format_capabilities_usage_bits_offset = 8u;
+    static constexpr std::uint32_t m_format_capabilities_filterable_offset = 16u;
+    static constexpr std::uint32_t m_format_capabilities_comparison_sampled_offset = 20u;
+    static constexpr std::uint32_t m_format_capabilities_reserved_offset = 24u;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

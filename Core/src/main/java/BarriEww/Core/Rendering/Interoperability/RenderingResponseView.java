@@ -44,6 +44,10 @@ public final class RenderingResponseView {
     public static final int m_section_failure_context = 105;
     /** Section code of the detail text. */
     public static final int m_section_detail_text = 106;
+    /** Section code of the DeviceCapabilities128 record. */
+    public static final int m_section_device_capabilities = 108;
+    /** Section code of the FormatCapabilities32 table. */
+    public static final int m_section_format_capabilities = 109;
 
     /** Byte size of the response header. */
     public static final int m_header_byte_size = 96;
