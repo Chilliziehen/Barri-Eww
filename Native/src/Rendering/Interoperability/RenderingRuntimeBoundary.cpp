@@ -2,6 +2,7 @@
 
 #include "BarriEww/Rendering/Interoperability/OwnedExecutionInput.hpp"
 #include "BarriEww/Rendering/Interoperability/OwnedFrameRealizationInput.hpp"
+#include "BarriEww/Rendering/Interoperability/RealizationConsistency.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingResponseEncoder.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
@@ -175,6 +176,15 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
                                     RenderingProtocol::m_operation_status_invalid_argument,
                                     m_failure_phase_validation, "realizeRenderingFrame",
                                     std::string(ownedInput.error()));
+    }
+    const std::optional<std::string_view> consistencyFailure = validateRealizationConsistency(
+        ownedInput->m_plan, ownedInput->m_resources, ownedInput->m_materials);
+    if (consistencyFailure.has_value()) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                    view->getRequestSequence(),
+                                    RenderingProtocol::m_operation_status_invalid_argument,
+                                    m_failure_phase_validation, "realizeRenderingFrame",
+                                    std::string(consistencyFailure.value()));
     }
     // The resource manager that turns a validated plan into a frame table lands with X04/X05.
     return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
