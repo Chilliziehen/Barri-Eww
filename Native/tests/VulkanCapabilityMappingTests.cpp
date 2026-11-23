@@ -1,5 +1,6 @@
 #include "BarriEww/Vulkan/VulkanCapabilityMapping.hpp"
 #include "BarriEww/Rendering/Interoperability/RuntimeCreate.hpp"
+#include "BarriEww/Vulkan/VulkanDeviceCapabilityProvider.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -97,4 +98,14 @@ TEST_CASE("Device capabilities carry limits, features and the format count") {
             == Rendering::Interoperability::RuntimeCreate::m_capability_dynamic_rendering);
     REQUIRE(capabilities.m_first_format == 0u);
     REQUIRE(capabilities.m_format_count == 2u);
+}
+
+TEST_CASE("Vulkan capability provider refuses unusable handles without calling Vulkan") {
+    Rendering::Interoperability::RuntimeCreate create;
+    create.m_device_generation = 7u;
+    VulkanDeviceCapabilityProvider provider;
+
+    const auto facts = provider.query(create);
+
+    REQUIRE_FALSE(facts.has_value());
 }
