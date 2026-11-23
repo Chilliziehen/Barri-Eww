@@ -142,10 +142,34 @@ std::uint32_t RenderingRuntimeBoundary::createRenderingRuntime(
                                     m_failure_phase_validation, "createRenderingRuntime",
                                     std::string(runtime.error()));
     }
-    return writeSuccessResponse(responseBytes, responseCapacity,
-                                runtime.value()->getRuntimeToken(), view->getRequestSequence(),
-                                0u, 0u, "createRenderingRuntime", "ok",
-                                runtime.value()->getRuntimeToken());
+    ResponseDescription description;
+    description.m_operation_status = RenderingProtocol::m_operation_status_success;
+    description.m_request_sequence = view->getRequestSequence();
+    description.m_runtime_token = runtime.value()->getRuntimeToken();
+    description.m_subject_token = runtime.value()->getRuntimeToken();
+    description.m_operation_name = "createRenderingRuntime";
+    description.m_detail = "ok";
+    ExecutionProgressDescription progress;
+    description.m_progress = progress;
+    if (runtime.value()->hasDeviceCapabilities()) {
+        description.m_device_capabilities =
+            runtime.value()->getDeviceCapabilities().m_device;
+        description.m_format_capabilities =
+            runtime.value()->getDeviceCapabilities().m_formats;
+    }
+    const std::uint64_t requiredByteCount =
+        RenderingResponseEncoder::requiredResponseBytes(description);
+    if (requiredByteCount > responseCapacity) {
+        runtime.value()->beginDrain();
+        return RenderingProtocol::m_operation_status_buffer_too_small;
+    }
+    const auto written = RenderingResponseEncoder::writeResponse(
+        description, std::span<std::byte>(static_cast<std::byte*>(responseBytes),
+                                          static_cast<std::size_t>(responseCapacity)));
+    if (!written.has_value()) {
+        return RenderingProtocol::m_operation_status_budget_exceeded;
+    }
+    return RenderingProtocol::m_operation_status_success;
 }
 
 std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(

@@ -1,5 +1,7 @@
 #include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
 
+#include <stdexcept>
+
 namespace BarriEww::Rendering::Interoperability {
 
 namespace {
@@ -7,6 +9,11 @@ namespace {
 std::atomic<bool>& libraryShutdownFlag() {
     static std::atomic<bool> isShuttingDown{false};
     return isShuttingDown;
+}
+
+std::unique_ptr<DeviceCapabilityProvider>& capabilityProviderSlot() {
+    static std::unique_ptr<DeviceCapabilityProvider> provider;
+    return provider;
 }
 
 } // namespace
@@ -42,8 +49,21 @@ bool RenderingRuntime::isLibraryShuttingDown() noexcept {
     return libraryShutdownFlag().load();
 }
 
-RenderingRuntime::RenderingRuntime(const RuntimeCreate& create, const RuntimeLimits& limits)
-    : m_owner_thread(std::this_thread::get_id()), m_create(create), m_limits(limits) {
+RenderingRuntime::RenderingRuntime(const RuntimeCreate& create, const RuntimeLimits& limits,
+                                   std::optional<DeviceCapabilityFacts> capabilities)
+    : m_owner_thread(std::this_thread::get_id()),
+      m_create(create),
+      m_limits(limits),
+      m_capabilities(std::move(capabilities)) {
+}
+
+void RenderingRuntime::installCapabilityProvider(
+    std::unique_ptr<DeviceCapabilityProvider> provider) {
+    capabilityProviderSlot() = std::move(provider);
+}
+
+DeviceCapabilityProvider* RenderingRuntime::getCapabilityProvider() noexcept {
+    return capabilityProviderSlot().get();
 }
 
 std::expected<std::shared_ptr<RenderingRuntime>, std::string_view> RenderingRuntime::create(
@@ -62,7 +82,17 @@ std::expected<std::shared_ptr<RenderingRuntime>, std::string_view> RenderingRunt
         || limits.m_foundation_limits[7] != create.m_maximum_frames_in_flight) {
         return std::unexpected("task, resource and in-flight budgets must be identical");
     }
-    auto runtime = std::shared_ptr<RenderingRuntime>(new RenderingRuntime(create, limits));
+    std::optional<DeviceCapabilityFacts> capabilities;
+    if (getCapabilityProvider() != nullptr) {
+        auto queriedCapabilities = getCapabilityProvider()->query(create);
+        if (!queriedCapabilities.has_value()) {
+            return std::unexpected(queriedCapabilities.error());
+        }
+        capabilities = std::move(queriedCapabilities.value());
+    }
+    auto runtime =
+        std::shared_ptr<RenderingRuntime>(new RenderingRuntime(create, limits,
+                                                              std::move(capabilities)));
     const auto inserted = getRuntimeRegistry().insert(runtime, m_library_owner_token);
     if (!inserted.has_value()) {
         return std::unexpected(inserted.error());
@@ -94,6 +124,17 @@ const RuntimeCreate& RenderingRuntime::getCreate() const noexcept {
 
 const RuntimeLimits& RenderingRuntime::getLimits() const noexcept {
     return m_limits;
+}
+
+bool RenderingRuntime::hasDeviceCapabilities() const noexcept {
+    return m_capabilities.has_value();
+}
+
+const DeviceCapabilityFacts& RenderingRuntime::getDeviceCapabilities() const {
+    if (!m_capabilities.has_value()) {
+        throw std::logic_error("runtime has no verified device capabilities");
+    }
+    return m_capabilities.value();
 }
 
 bool RenderingRuntime::beginDrain() {

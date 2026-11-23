@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BarriEww/Rendering/Foundation/RenderingLimits.hpp"
+#include "BarriEww/Rendering/Interoperability/DeviceCapabilityProvider.hpp"
 #include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
 #include "BarriEww/Rendering/Interoperability/NativeObjectRegistry.hpp"
 #include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
@@ -14,6 +15,7 @@
 #include <expected>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <thread>
 
@@ -68,6 +70,21 @@ public:
     static void beginLibraryShutdown();
 
     /**
+     * @note ThreadSafety: Process-wide; install before creating runtimes.
+     * Installs the backend provider that verifies device capabilities during create. A null
+     * provider removes it and is used by tests to isolate cases.
+     *
+     * @param std::unique_ptr<DeviceCapabilityProvider> provider Provider to adopt
+     */
+    static void installCapabilityProvider(std::unique_ptr<DeviceCapabilityProvider> provider);
+
+    /**
+     * @return DeviceCapabilityProvider* Installed provider, or null when no device backend is
+     *         attached
+     */
+    [[nodiscard]] static DeviceCapabilityProvider* getCapabilityProvider() noexcept;
+
+    /**
      * @return bool Whether library shutdown was requested
      */
     [[nodiscard]] static bool isLibraryShuttingDown() noexcept;
@@ -87,6 +104,17 @@ public:
     [[nodiscard]] bool isOwnerThread() const;
     [[nodiscard]] const RuntimeCreate& getCreate() const noexcept;
     [[nodiscard]] const RuntimeLimits& getLimits() const noexcept;
+
+    /**
+     * @return bool Whether verified device capabilities were attached at creation
+     */
+    [[nodiscard]] bool hasDeviceCapabilities() const noexcept;
+
+    /**
+     * @return const DeviceCapabilityFacts& Verified capabilities captured at creation
+     * @throws std::logic_error When no capabilities were attached
+     */
+    [[nodiscard]] const DeviceCapabilityFacts& getDeviceCapabilities() const;
 
     /**
      * @return bool Whether the runtime entered the draining state from OPEN
@@ -112,7 +140,8 @@ public:
     void markDeviceLost();
 
 private:
-    RenderingRuntime(const RuntimeCreate& create, const RuntimeLimits& limits);
+    RenderingRuntime(const RuntimeCreate& create, const RuntimeLimits& limits,
+                     std::optional<DeviceCapabilityFacts> capabilities);
 
     mutable std::mutex m_state_mutex;
     RuntimeState m_state = RuntimeState::OPEN;
@@ -121,6 +150,7 @@ private:
     RuntimeLimits m_limits;
     std::uint64_t m_runtime_token = 0u;
     std::unique_ptr<VulkanResourceManager> m_resource_manager;
+    std::optional<DeviceCapabilityFacts> m_capabilities;
 };
 
 } // namespace BarriEww::Rendering::Interoperability
