@@ -92,6 +92,27 @@ TEST_CASE("Upload plan rejects copies that contradict their target") {
             resources.m_uploads[0].m_image_pitch_bytes;
         REQUIRE_FALSE(buildUploadPlan(resources).has_value());
     }
+    SECTION("image copy row pitch is not a texel multiple") {
+        RenderingResourceSections resources = decodeResources();
+        resources.m_uploads[0].m_target_handle =
+            resources.m_requests[0].m_resource_handle;
+        resources.m_uploads[0].m_target_range = Foundation::ResourceRange{
+            Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 1u, 0u, 1u, 0u, 1u, 0u, 0u};
+        resources.m_uploads[0].m_upload_kind = Resources::ResourceUploadKind::BUFFER_IMAGE_COPY;
+        resources.m_uploads[0].m_row_pitch_bytes = 320u * 4u + 2u;
+        resources.m_uploads[0].m_image_pitch_bytes = resources.m_uploads[0].m_row_pitch_bytes
+            * 240u;
+        resources.m_uploads[0].m_byte_count =
+            resources.m_uploads[0].m_image_pitch_bytes;
+        static std::vector<std::byte> unalignedRowsData(
+            static_cast<std::size_t>((320u * 4u + 2u) * 240u), std::byte{0x33});
+        resources.m_data_bytes =
+            std::span<const std::byte>(unalignedRowsData.data(), unalignedRowsData.size());
+        resources.m_uploads[0].m_blob_relative_offset = 0u;
+        const auto plan = buildUploadPlan(resources);
+        REQUIRE_FALSE(plan.has_value());
+        REQUIRE(plan.error() == "image upload row pitch is not a texel multiple");
+    }
     SECTION("image copy covers the mip with correct pitches") {
         RenderingResourceSections resources = decodeResources();
         resources.m_uploads[0].m_target_handle =

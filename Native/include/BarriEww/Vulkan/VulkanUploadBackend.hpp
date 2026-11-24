@@ -45,10 +45,16 @@ public:
                                std::uint64_t destinationOffset,
                                std::uint64_t byteCount) noexcept = 0;
 
+    /**
+     * @param std::uint32_t rowPitchBytes Row stride in bytes, as declared by the upload plan
+     * @param std::uint32_t texelByteSize Byte size of one texel of the target format, so the
+     *        backend can express the stride in texels as Vulkan requires
+     */
     virtual void cmdCopyBufferToImage(VkCommandBuffer commandBuffer, VkBuffer source,
                                       VkImage destination, std::uint64_t sourceOffset,
                                       std::uint32_t rowPitchBytes,
-                                      std::uint32_t imageHeight, std::uint32_t width,
+                                      std::uint32_t texelByteSize, std::uint32_t imageHeight,
+                                      std::uint32_t width,
                                       std::uint32_t height, std::uint32_t mipLevel,
                                       std::uint32_t arrayLayer) noexcept = 0;
 

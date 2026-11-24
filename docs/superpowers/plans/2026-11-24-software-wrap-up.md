@@ -57,7 +57,8 @@ Java 逐字节比对写入器输出；Native 解码同一文件并断言原始�
   `VkDeviceCommandBackend`、`VkDeviceUploadBackend` + `VulkanUploadRecorder` + `VulkanUploadExecutor`、
   `VulkanDescriptorAllocator` + `VkDeviceDescriptorBackend`、`VulkanPipelineAllocator` +
   `VkDevicePipelineBackend`、`VulkanBatchCommandRecorder`、`VulkanExecutionBackend` +
-  `VulkanExecutionBackendFactory` + `VulkanRuntimeBinder`、`VkDeviceCommandSink`。
+  `VulkanExecutionBackendFactory` + `VulkanRuntimeBinder` + `VulkanDeviceRuntimeBinding`（真实句柄组合 +
+  `RuntimeBackendAttachment` 适配器）、`VkDeviceCommandSink`。
 - **0.2 命令流**：`RenderingCommandLayout`（0x0005/0x0009/0x0044）、`RenderingCommandStreamParser`、
   `RenderingCommandDispatcher`（Clear 完整派发；Push/Bind 在缺 layout/descriptor 时明确失败）、
   `VulkanSlotResolver`（资源槽解析；绑定/管线槽从物化表解析）。
@@ -76,32 +77,49 @@ Java 逐字节比对写入器输出；Native 解码同一文件并断言原始�
 | `./Core/gradlew -p Core test` | 通过 |
 | `./Core/gradlew -p Core verifyNaming` | 0 违规 |
 | `./Core/gradlew -p Core jacocoTestCoverageVerification -PbarriewwNativeLibraryPath=<abs>` | 通过（≥90% 行覆盖） |
-| `Native/build/tests/BarriEwwNativeTests` | 205 用例 / 6928 断言 |
+| `Native/build/tests/BarriEwwNativeTests` | 210 用例 / 6966 断言 |
 | `BarriEwwNativeRuntimeShutdownTests` | 11 断言 |
 | `python3 Native/scripts/VerifyNaming.py` | 0 违规 |
 | `nativeIntegrationTest -PbarriewwNativeLibraryPath=<abs dylib>` | 通过（含 0.2 FFM 创建/销毁） |
+| `Native/build/tests/BarriEwwVulkanDeviceProbe`（真机） | 退出码 0：create/realize/clear 全通 |
 
-## 4. 未验证（硬件相关，必须显式声明）
+## 4. 硬件证据（2026-11-24 更新）
 
-1. 所有真实 Vulkan 调用路径（分配、能力查询、命令池、上传、描述符、管线、录制、提交）**只在 fake 后端上验证过**，
-   从未在真实设备（本机 MoltenVK）上运行。
-2. `create` 的“真实句柄 → `VulkanContext` → 设备后端 → `VulkanRuntimeBinder`”装配尚未接到边界入口；
-   生产路径需要宿主在确认句柄真实后显式调用 binder。
-3. G10/G12 的 clear→copy→readback 动态图未实现/未运行。
-4. 真实 GPU 上的 `isComplete`（fence 查询）时序、上传后的布局假设（`TRANSFER_DST → GENERAL`）、
-   descriptor/pipeline 兼容性均未在驱动层验证。
+本机 Apple M5 Max（MoltenVK，Vulkan API 1.4.363）上已跑通：
 
-## 5. 已知取舍（软件面）
+1. `Native/tests/VulkanDeviceProbeMain.cpp`（目标 `BarriEwwVulkanDeviceProbe`）：
+   `vkCreateInstance`（带 `VK_KHR_portability_enumeration`）→ `vkCreateDevice` 成功。**注意**：探测早期无条件请求
+   `VK_KHR_portability_subset`，该扩展并不在本机枚举列表里，导致 `VK_ERROR_EXTENSION_NOT_PRESENT`；现在改为先枚举、
+   仅当被声明时才请求。
+2. 真实分配：`VkDeviceBufferAllocator`/`VkDeviceImageAllocator` 经 `VulkanResourceDriver` 创建并销毁 buffer 与 D32 图像。
+3. 真实 runtime 接线：`VulkanDeviceRuntimeBinding`（真实 `VkPhysicalDevice`/`VkDevice`/`VkQueue` + 五个设备后端）经新增的
+   `RenderingRuntime::installBackendAttachment` 钩子在 create 时挂到 runtime；用 golden create/realize 请求跑通
+   boundary create → realize（真实分配 2 个 backing + 真实上传执行）→ `releaseRenderingFrameResources` → drain → destroy。
+   `VulkanDeviceRuntimeBinding` 已是 `RuntimeBackendAttachment` 的适配器（`attachWithContext`），宿主只需持有它并安装钩子。
+4. 真实 clear：`RenderingCommandDispatcher` 的 `ClearDepthStencilImage` 经 `VkDeviceCommandSink` 在真实 D32 图像上执行
+   （barrier → clear → barrier → `vkCmdCopyImageToBuffer`），读回 4096/4096 个 texel = 1.0。
+5. `cmdCopyBufferToImage` 的 `bufferRowLength` 已按 texel 单位换算（新增 `texelByteSize` 参数）；
+   行距不是 texel 整数倍的请求由 `buildUploadPlan` 明确拒绝，不再静默按紧密排列处理。
+
+## 5. 仍未验证（硬件相关，必须显式声明）
+
+1. 真实 GPU 上的 `isComplete`（fence 查询）时序、上传后的布局假设（`TRANSFER_DST → GENERAL`）、
+   descriptor/pipeline 兼容性（绑定+管线物化→真实录制）均未在驱动层验证——目前真机只覆盖 clear 与 upload 两条。
+2. G10/G12 的完整动态图（clear→copy→readback 的协议请求、Java 图接线、readback 响应回填）未实现/未运行；
+   现有 golden 里没有含 clear 命令或图像上传的 enqueue/realize 夹具。
+3. `bufferImageHeight` 仍写 0（紧密堆叠）；当 `image_pitch_bytes > row_pitch_bytes * height` 时 Vulkan 无法表达，
+   目前只校验 `>=`，未收紧为相等。
+
+## 6. 已知取舍（软件面）
 
 - 管线写入器只接受图形管线：`PipelineDescription` 必带附件，计算管线需要独立描述类型。
 - realize 一致性校验**不**校验“计划 use 的 usage ⊆ 描述 usage”：共享夹具中 `SAMPLED|UNIFORM`
   与图像描述不一致，加规则前需先修夹具。
 - 图像上传的 `case` 只覆盖单 mip/单 layer（协议初版限制），多 mip/layer 需拆条目。
-- `VkDeviceUploadBackend::cmdCopyBufferToImage` 目前忽略 row/image pitch 参数（写入 `bufferRowLength=0`），
-  与 `UploadPlan` 的 pitch 校验不同步，真实设备上需补齐。
 
-## 6. 下一步入口
+## 7. 下一步入口
 
-1. 用 MoltenVK 探测设备可用性，再按第 4 节第 2 项把 binder 接到 `create`。
-2. 实现 G10/G12 的最小图（clear→copy→readback）并跑真实设备。
+1. G10/G12：先补两份真机夹具（多一个含 BUFFER_IMAGE_COPY + D32 深度的 realize 请求、一个含 clear 命令的 enqueue 请求），
+   再按任务卡接 Java 图（`RenderingGraphFactory.createClearGraph`）与 `ClearGraphIntegrationTests`。
+2. readback 响应面（image→host-visible buffer + DATA_BYTES 回填）目前只有解码/编码，boundary 尚未消费；G12 验收需要它。
 3. 之后是 X09–X13 的呈现与 Minecraft 宿主接线。

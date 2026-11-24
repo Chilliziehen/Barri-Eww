@@ -72,6 +72,11 @@ std::expected<UploadPlan, std::string_view> buildUploadPlan(
                 || upload.m_byte_count < upload.m_image_pitch_bytes) {
                 return std::unexpected("image upload pitches do not cover the mip level");
             }
+            if (upload.m_row_pitch_bytes % texelByteSize != 0u) {
+                /* Vulkan states the row stride in texels, so a pitch that is not a whole number
+                   of texels cannot be expressed and must be rejected instead of rounded. */
+                return std::unexpected("image upload row pitch is not a texel multiple");
+            }
         } else {
             if (!isBuffer) {
                 return std::unexpected("host or buffer copies need a buffer target");

@@ -82,6 +82,118 @@ RuntimeLimits makeTestRuntimeLimits() {
 
 } // namespace
 
+namespace {
+
+struct AttachmentProbe {
+    std::uint64_t m_call_count = 0u;
+    std::uint64_t m_seen_runtime_token = 0u;
+    bool m_accept = true;
+};
+
+bool probeAttachment(RenderingRuntime& runtime, void* context) {
+    auto* probe = static_cast<AttachmentProbe*>(context);
+    if (probe == nullptr) {
+        return false;
+    }
+    ++probe->m_call_count;
+    probe->m_seen_runtime_token = runtime.getRuntimeToken();
+    return probe->m_accept;
+}
+
+struct BackendAttachmentGuard {
+    BackendAttachmentGuard(RuntimeBackendAttachment attachment, void* context) {
+        RenderingRuntime::installBackendAttachment(attachment, context);
+    }
+
+    ~BackendAttachmentGuard() {
+        RenderingRuntime::installBackendAttachment(nullptr, nullptr);
+    }
+};
+
+std::uint64_t createRuntimeThroughBoundary() {
+    const std::vector<std::byte> createRequest = readFixture("RuntimeCreateRequestVersionOne.bin");
+    std::array<std::byte, 1024> responseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::createRenderingRuntime(
+                createRequest.data(), createRequest.size(), responseBuffer.data(),
+                responseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+    return readUint64(std::span<const std::byte>(responseBuffer.data(), responseBuffer.size()), 32u);
+}
+
+void destroyRuntimeThroughBoundary(std::uint64_t runtimeToken) {
+    std::array<std::byte, 512> responseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::destroyRenderingRuntime(
+                runtimeToken, responseBuffer.data(), responseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+}
+
+} // namespace
+
+TEST_CASE("Runtime creation runs the installed backend attachment") {
+    RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
+    const std::size_t baselineCount = RenderingRuntime::getLiveRuntimeCount();
+    AttachmentProbe probe;
+    BackendAttachmentGuard attachmentGuard(probeAttachment, &probe);
+
+    const std::uint64_t runtimeToken = createRuntimeThroughBoundary();
+    REQUIRE(probe.m_call_count == 1u);
+    REQUIRE(probe.m_seen_runtime_token == runtimeToken);
+    REQUIRE(RenderingRuntime::getRuntimeRegistry()
+                .acquire(runtimeToken, RenderingRuntime::m_library_owner_token)
+                .has_value());
+
+    destroyRuntimeThroughBoundary(runtimeToken);
+    RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
+    REQUIRE(RenderingRuntime::getLiveRuntimeCount() == baselineCount);
+}
+
+TEST_CASE("Rejected backend attachment publishes no runtime") {
+    RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
+    const std::size_t baselineCount = RenderingRuntime::getLiveRuntimeCount();
+    AttachmentProbe probe;
+    probe.m_accept = false;
+    BackendAttachmentGuard attachmentGuard(probeAttachment, &probe);
+
+    const std::vector<std::byte> createRequest = readFixture("RuntimeCreateRequestVersionOne.bin");
+    std::array<std::byte, 1024> responseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::createRenderingRuntime(
+                createRequest.data(), createRequest.size(), responseBuffer.data(),
+                responseBuffer.size())
+            == RenderingProtocol::m_operation_status_operation_failed);
+    REQUIRE(probe.m_call_count == 1u);
+    REQUIRE(probe.m_seen_runtime_token != 0u);
+    REQUIRE(readUint32(std::span<const std::byte>(responseBuffer.data(), responseBuffer.size()),
+                       12u)
+            == RenderingProtocol::m_operation_status_operation_failed);
+
+    RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
+    REQUIRE_FALSE(RenderingRuntime::getRuntimeRegistry()
+                      .acquire(probe.m_seen_runtime_token,
+                               RenderingRuntime::m_library_owner_token)
+                      .has_value());
+    REQUIRE(RenderingRuntime::getLiveRuntimeCount() == baselineCount);
+}
+
+TEST_CASE("Runtime creation without a backend attachment stays device-free") {
+    RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
+    const std::size_t baselineCount = RenderingRuntime::getLiveRuntimeCount();
+    REQUIRE(RenderingRuntime::getBackendAttachment() == nullptr);
+    REQUIRE(RenderingRuntime::getBackendAttachmentContext() == nullptr);
+
+    const std::uint64_t runtimeToken = createRuntimeThroughBoundary();
+    auto acquired = RenderingRuntime::getRuntimeRegistry().acquire(
+        runtimeToken, RenderingRuntime::m_library_owner_token);
+    REQUIRE(acquired.has_value());
+    REQUIRE(acquired.value()->getResourceManager() == nullptr);
+    REQUIRE(acquired.value()->getUploadExecutor() == nullptr);
+    REQUIRE(acquired.value()->getExecutionBackendFactory() == nullptr);
+    acquired.value().reset();
+
+    destroyRuntimeThroughBoundary(runtimeToken);
+    RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
+    REQUIRE(RenderingRuntime::getLiveRuntimeCount() == baselineCount);
+}
+
 TEST_CASE("Runtime creation rolls back when the registry is exhausted") {
     const std::size_t baselineCount = RenderingRuntime::getLiveRuntimeCount();
     std::vector<std::shared_ptr<RenderingRuntime>> createdRuntimes;

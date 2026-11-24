@@ -24,6 +24,22 @@
 
 namespace BarriEww::Rendering::Interoperability {
 
+class RenderingRuntime;
+
+/**
+ * @note ThreadSafety: Runs on the creating thread inside RenderingRuntime::create.
+ * Host hook that attaches the device backends (resource manager, upload executor, execution
+ * backend factory) to a freshly published runtime. The host owns every object the backends refer
+ * to and must keep them alive until this runtime is drained and destroyed; the hook is the only
+ * place where a real device is wired in, so tests that install nothing keep the runtime
+ * backend-free.
+ *
+ * @param RenderingRuntime& runtime Runtime to attach to
+ * @param void* context Host context installed together with the hook
+ * @return bool Whether the runtime accepted every attachment
+ */
+using RuntimeBackendAttachment = bool (*)(RenderingRuntime& runtime, void* context);
+
 /**
  * @note ThreadSafety: Every public method locks the runtime mutex; the object is published through
  * the process registry and never destroyed while a token is live.
@@ -120,6 +136,28 @@ public:
      *         attached
      */
     [[nodiscard]] static DeviceCapabilityProvider* getCapabilityProvider() noexcept;
+
+    /**
+     * @note ThreadSafety: Process-wide; install before creating runtimes.
+     * Installs the hook that attaches device backends to every runtime created afterwards. A null
+     * attachment is removed by installing nullptr and leaves runtimes backend-free, which is what
+     * device-free tests rely on.
+     *
+     * @param RuntimeBackendAttachment attachment Hook to install, or null to remove it
+     * @param void* context Host context handed back to the hook
+     */
+    static void installBackendAttachment(RuntimeBackendAttachment attachment,
+                                         void* context) noexcept;
+
+    /**
+     * @return RuntimeBackendAttachment Installed hook, or null when none is installed
+     */
+    [[nodiscard]] static RuntimeBackendAttachment getBackendAttachment() noexcept;
+
+    /**
+     * @return void* Context installed together with the backend hook
+     */
+    [[nodiscard]] static void* getBackendAttachmentContext() noexcept;
 
     /**
      * @return bool Whether library shutdown was requested

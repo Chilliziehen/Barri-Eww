@@ -115,12 +115,17 @@ void VkDeviceUploadBackend::cmdCopyBuffer(VkCommandBuffer commandBuffer, VkBuffe
 
 void VkDeviceUploadBackend::cmdCopyBufferToImage(
     VkCommandBuffer commandBuffer, VkBuffer source, VkImage destination,
-    std::uint64_t sourceOffset, std::uint32_t rowPitchBytes, std::uint32_t imageHeight,
-    std::uint32_t width, std::uint32_t height, std::uint32_t mipLevel,
-    std::uint32_t arrayLayer) noexcept {
+    std::uint64_t sourceOffset, std::uint32_t rowPitchBytes, std::uint32_t texelByteSize,
+    std::uint32_t imageHeight, std::uint32_t width, std::uint32_t height,
+    std::uint32_t mipLevel, std::uint32_t arrayLayer) noexcept {
     VkBufferImageCopy copyRegion{};
     copyRegion.bufferOffset = sourceOffset;
-    copyRegion.bufferRowLength = 0u;
+    /* Vulkan expresses the row stride in texels, not bytes; zero means tightly packed. The plan
+       guarantees rowPitchBytes is a whole number of texels, so the division is exact. */
+    copyRegion.bufferRowLength =
+        (texelByteSize != 0u && rowPitchBytes % texelByteSize == 0u)
+            ? rowPitchBytes / texelByteSize
+            : 0u;
     copyRegion.bufferImageHeight = 0u;
     copyRegion.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     copyRegion.imageSubresource.mipLevel = mipLevel;
@@ -129,7 +134,6 @@ void VkDeviceUploadBackend::cmdCopyBufferToImage(
     copyRegion.imageExtent.width = width;
     copyRegion.imageExtent.height = height;
     copyRegion.imageExtent.depth = 1u;
-    (void) rowPitchBytes;
     (void) imageHeight;
     vkCmdCopyBufferToImage(commandBuffer, source, destination,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &copyRegion);

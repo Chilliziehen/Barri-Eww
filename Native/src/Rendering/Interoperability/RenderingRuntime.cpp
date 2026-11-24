@@ -16,6 +16,16 @@ std::unique_ptr<DeviceCapabilityProvider>& capabilityProviderSlot() {
     return provider;
 }
 
+struct BackendAttachmentSlot {
+    RuntimeBackendAttachment m_attachment = nullptr;
+    void* m_context = nullptr;
+};
+
+BackendAttachmentSlot& backendAttachmentSlot() {
+    static BackendAttachmentSlot slot;
+    return slot;
+}
+
 } // namespace
 
 NativeObjectRegistry<RenderingRuntime>& RenderingRuntime::getRuntimeRegistry() {
@@ -88,6 +98,20 @@ DeviceCapabilityProvider* RenderingRuntime::getCapabilityProvider() noexcept {
     return capabilityProviderSlot().get();
 }
 
+void RenderingRuntime::installBackendAttachment(RuntimeBackendAttachment attachment,
+                                                void* context) noexcept {
+    backendAttachmentSlot().m_attachment = attachment;
+    backendAttachmentSlot().m_context = attachment == nullptr ? nullptr : context;
+}
+
+RuntimeBackendAttachment RenderingRuntime::getBackendAttachment() noexcept {
+    return backendAttachmentSlot().m_attachment;
+}
+
+void* RenderingRuntime::getBackendAttachmentContext() noexcept {
+    return backendAttachmentSlot().m_context;
+}
+
 std::expected<std::shared_ptr<RenderingRuntime>, std::string_view> RenderingRuntime::create(
     const RuntimeCreate& create, const RuntimeLimits& limits) {
     if (isLibraryShuttingDown()) {
@@ -120,6 +144,13 @@ std::expected<std::shared_ptr<RenderingRuntime>, std::string_view> RenderingRunt
         return std::unexpected(inserted.error());
     }
     runtime->m_runtime_token = inserted.value();
+    const RuntimeBackendAttachment attachment = getBackendAttachment();
+    if (attachment != nullptr && !attachment(*runtime, getBackendAttachmentContext())) {
+        /* A host that cannot complete its device chain must not leave a half-wired runtime
+           published; close the owner reference before reporting the failure. */
+        runtime->close();
+        return std::unexpected("runtime backend attachment rejected the runtime");
+    }
     return runtime;
 }
 

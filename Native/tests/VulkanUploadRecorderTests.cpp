@@ -72,7 +72,8 @@ public:
 
     void cmdCopyBufferToImage(VkCommandBuffer commandBuffer, VkBuffer source,
                               VkImage destination, std::uint64_t sourceOffset,
-                              std::uint32_t rowPitchBytes, std::uint32_t imageHeight,
+                              std::uint32_t rowPitchBytes, std::uint32_t texelByteSize,
+                              std::uint32_t imageHeight,
                               std::uint32_t width, std::uint32_t height,
                               std::uint32_t mipLevel, std::uint32_t arrayLayer) noexcept override {
         (void) commandBuffer;
@@ -80,6 +81,7 @@ public:
         m_last_destination_image = destination;
         m_last_source_offset = sourceOffset;
         m_last_row_pitch = rowPitchBytes;
+        m_last_texel_byte_size = texelByteSize;
         m_last_image_height = imageHeight;
         m_last_copy_width = width;
         m_last_copy_height = height;
@@ -117,6 +119,7 @@ public:
     std::uint64_t m_last_destination_offset = 0u;
     std::uint64_t m_last_copy_byte_count = 0u;
     std::uint32_t m_last_row_pitch = 0u;
+    std::uint32_t m_last_texel_byte_size = 0u;
     std::uint32_t m_last_image_height = 0u;
     std::uint32_t m_last_copy_width = 0u;
     std::uint32_t m_last_copy_height = 0u;
@@ -260,6 +263,7 @@ TEST_CASE("Upload recorder wraps image copies in layout transitions") {
     REQUIRE(backend.m_last_destination_image
             == reinterpret_cast<VkImage>(static_cast<std::uintptr_t>(88u)));
     REQUIRE(backend.m_last_row_pitch == 320u * 4u);
+    REQUIRE(backend.m_last_texel_byte_size == 4u);
     REQUIRE(backend.m_last_copy_width == 320u);
     REQUIRE(backend.m_last_copy_height == 240u);
     REQUIRE(backend.m_image_barrier_count == 2u);

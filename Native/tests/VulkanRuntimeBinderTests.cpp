@@ -167,7 +167,8 @@ public:
     }
     void cmdCopyBufferToImage(VkCommandBuffer commandBuffer, VkBuffer source, VkImage destination,
                               std::uint64_t sourceOffset, std::uint32_t rowPitchBytes,
-                              std::uint32_t imageHeight, std::uint32_t width,
+                              std::uint32_t texelByteSize, std::uint32_t imageHeight,
+                              std::uint32_t width,
                               std::uint32_t height, std::uint32_t mipLevel,
                               std::uint32_t arrayLayer) noexcept override {
         (void) commandBuffer;
@@ -175,6 +176,7 @@ public:
         (void) destination;
         (void) sourceOffset;
         (void) rowPitchBytes;
+        (void) texelByteSize;
         (void) imageHeight;
         (void) width;
         (void) height;

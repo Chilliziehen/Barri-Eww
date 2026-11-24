@@ -62,6 +62,7 @@ if(BARRIEWW_BACKEND_VULKAN)
         VulkanBatchCommandRecorderTests.cpp
         VulkanExecutionBackendFactoryTests.cpp
         VulkanRuntimeBinderTests.cpp
+        VulkanDeviceRuntimeBindingTests.cpp
         VulkanFrameLoopTests.cpp
         VulkanImageTableTests.cpp
         VulkanPipelineTableTests.cpp
@@ -81,6 +82,18 @@ add_executable(BarriEwwNativeTests ${BARRIEWW_TEST_SOURCES})
 
 add_executable(BarriEwwNativeFfmBoundaryTests
     NativeCommandStreamModuleValidationBoundaryTests.cpp)
+
+if(BARRIEWW_BACKEND_VULKAN)
+    add_executable(BarriEwwVulkanDeviceProbe
+        VulkanDeviceProbeMain.cpp)
+    target_link_libraries(BarriEwwVulkanDeviceProbe
+        PRIVATE
+            BarriEwwNative
+            Vulkan::Vulkan)
+    target_compile_definitions(BarriEwwVulkanDeviceProbe
+        PRIVATE
+            BARRIEWW_TEST_DATA_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/../../TestData")
+endif()
 
 add_executable(BarriEwwNativeRuntimeShutdownTests
     Rendering/Interoperability/RenderingRuntimeShutdownTests.cpp)

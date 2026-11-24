@@ -83,6 +83,7 @@ std::expected<void, std::string_view> VulkanUploadRecorder::record(
             m_upload_backend.cmdCopyBufferToImage(
                 commandBuffer, stagingAllocation.m_buffer, imageHandles->m_image, 0u,
                 static_cast<std::uint32_t>(operation.m_row_pitch_bytes),
+                operation.m_texel_byte_size,
                 static_cast<std::uint32_t>(operation.m_image_height), operation.m_image_width,
                 operation.m_image_height, operation.m_target_range.m_base_mipmap_level,
                 operation.m_target_range.m_base_array_layer);
