@@ -28,6 +28,11 @@ enum class CommandStreamOpcode : std::uint16_t {
      * keeps bake artifacts pure data — ADR-0002 D2 slot indirection).
      */
     PushBufferDeviceAddress = 0x0008,
+    /**
+     * Binds one frame resource-binding slot into the bound pipeline layout. Added by the 0.2
+     * candidate protocol; the 0.1 parser must treat it as an unknown opcode.
+     */
+    BindResourceBindings = 0x0009,
 
     // Core range: draws.
     Draw = 0x0010,
