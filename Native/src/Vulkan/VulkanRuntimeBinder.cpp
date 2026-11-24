@@ -11,7 +11,8 @@ VulkanRuntimeBinder::VulkanRuntimeBinder(VulkanBufferAllocator& bufferAllocator,
                                          VulkanDescriptorBackend& descriptorBackend,
                                          VulkanPipelineBackend& pipelineBackend, VkQueue queue,
                                          std::uint32_t queueFamilyIndex,
-                                         std::uint64_t deviceGeneration)
+                                         std::uint64_t deviceGeneration,
+                                         VkDevice logicalDevice)
     : m_buffer_allocator(bufferAllocator),
       m_image_allocator(imageAllocator),
       m_command_backend(commandBackend),
@@ -21,6 +22,7 @@ VulkanRuntimeBinder::VulkanRuntimeBinder(VulkanBufferAllocator& bufferAllocator,
       m_queue(queue),
       m_queue_family_index(queueFamilyIndex),
       m_device_generation(deviceGeneration),
+      m_logical_device(logicalDevice),
       m_resource_driver(std::make_unique<VulkanResourceDriver>(m_buffer_allocator,
                                                                m_image_allocator)),
       m_resource_manager(std::make_unique<Rendering::Interoperability::VulkanResourceManager>(
@@ -30,7 +32,11 @@ VulkanRuntimeBinder::VulkanRuntimeBinder(VulkanBufferAllocator& bufferAllocator,
           m_queue)),
       m_execution_backend_factory(std::make_unique<VulkanExecutionBackendFactory>(
           m_command_backend, *m_resource_driver, m_descriptor_backend, m_pipeline_backend,
-          m_queue, m_queue_family_index, m_device_generation)) {
+          m_queue, m_queue_family_index, m_device_generation)),
+      m_frame_output_reader(m_logical_device == VK_NULL_HANDLE
+                                ? nullptr
+                                : std::make_unique<VulkanFrameOutputReader>(
+                                      m_logical_device, *m_resource_driver)) {
 }
 
 VulkanRuntimeBinder::~VulkanRuntimeBinder() = default;
@@ -45,7 +51,14 @@ bool VulkanRuntimeBinder::bind(Rendering::Interoperability::RenderingRuntime& ru
         return false;
     }
     runtime.attachExecutionBackendFactory(std::move(m_execution_backend_factory));
-    return runtime.getExecutionBackendFactory() != nullptr;
+    if (runtime.getExecutionBackendFactory() == nullptr) {
+        return false;
+    }
+    if (m_frame_output_reader != nullptr) {
+        runtime.attachFrameOutputReader(std::move(m_frame_output_reader));
+        return runtime.getFrameOutputReader() != nullptr;
+    }
+    return true;
 }
 
 VulkanResourceDriver& VulkanRuntimeBinder::getResourceDriver() noexcept {

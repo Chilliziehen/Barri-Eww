@@ -43,6 +43,7 @@ set(BARRIEWW_TEST_SOURCES
     Rendering/Interoperability/RealizeUploadFlowTests.cpp
     Rendering/Interoperability/ExecutionCoordinatorTests.cpp
     Rendering/Interoperability/ExecutionBoundaryTests.cpp
+    Rendering/Interoperability/FrameReadbackTests.cpp
     RenderingCommandStreamTests.cpp)
 if(BARRIEWW_BACKEND_VULKAN)
     list(APPEND BARRIEWW_TEST_SOURCES

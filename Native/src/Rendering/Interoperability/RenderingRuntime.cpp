@@ -65,6 +65,15 @@ void RenderingRuntime::attachExecutionBackendFactory(
     m_execution_backend_factory = std::move(factory);
 }
 
+void RenderingRuntime::attachFrameOutputReader(
+    std::unique_ptr<FrameOutputReader> frameOutputReader) {
+    m_frame_output_reader = std::move(frameOutputReader);
+}
+
+FrameOutputReader* RenderingRuntime::getFrameOutputReader() const noexcept {
+    return m_frame_output_reader.get();
+}
+
 ExecutionBackendFactory* RenderingRuntime::getExecutionBackendFactory() const noexcept {
     return m_execution_backend_factory.get();
 }

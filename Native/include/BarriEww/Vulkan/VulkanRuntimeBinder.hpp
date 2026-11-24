@@ -5,6 +5,7 @@
 #include "BarriEww/Vulkan/VulkanCommandBackend.hpp"
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanExecutionBackendFactory.hpp"
+#include "BarriEww/Vulkan/VulkanFrameOutputReader.hpp"
 #include "BarriEww/Vulkan/VulkanImageAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanResourceDriver.hpp"
@@ -32,7 +33,8 @@ public:
                         VulkanCommandBackend& commandBackend, VulkanUploadBackend& uploadBackend,
                         VulkanDescriptorBackend& descriptorBackend,
                         VulkanPipelineBackend& pipelineBackend, VkQueue queue,
-                        std::uint32_t queueFamilyIndex, std::uint64_t deviceGeneration);
+                        std::uint32_t queueFamilyIndex, std::uint64_t deviceGeneration,
+                        VkDevice logicalDevice = VK_NULL_HANDLE);
 
     ~VulkanRuntimeBinder();
 
@@ -60,11 +62,13 @@ private:
     VkQueue m_queue;
     std::uint32_t m_queue_family_index;
     std::uint64_t m_device_generation;
+    VkDevice m_logical_device;
     // Declaration order matters: the driver outlives the manager, the factory outlives the backend.
     std::unique_ptr<VulkanResourceDriver> m_resource_driver;
     std::unique_ptr<Rendering::Interoperability::VulkanResourceManager> m_resource_manager;
     std::unique_ptr<UploadExecutor> m_upload_executor;
     std::unique_ptr<VulkanExecutionBackendFactory> m_execution_backend_factory;
+    std::unique_ptr<VulkanFrameOutputReader> m_frame_output_reader;
 };
 
 } // namespace BarriEww

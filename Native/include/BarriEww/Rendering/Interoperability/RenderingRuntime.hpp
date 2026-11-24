@@ -3,6 +3,7 @@
 #include "BarriEww/Rendering/Foundation/RenderingLimits.hpp"
 #include "BarriEww/Rendering/Interoperability/DeviceCapabilityProvider.hpp"
 #include "BarriEww/Rendering/Interoperability/ExecutionBackendFactory.hpp"
+#include "BarriEww/Rendering/Interoperability/FrameOutputReader.hpp"
 #include "BarriEww/Rendering/Interoperability/ExecutionTicket.hpp"
 #include "BarriEww/Vulkan/UploadExecutor.hpp"
 #include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
@@ -104,6 +105,20 @@ public:
      * @param std::unique_ptr<ExecutionBackendFactory> factory Factory to adopt
      */
     void attachExecutionBackendFactory(std::unique_ptr<ExecutionBackendFactory> factory);
+
+    /**
+     * @note ThreadSafety: Owner thread only, before the first poll that must return pixels.
+     * Attaches the reader of named frame outputs. Without one, a readback request reports that
+     * readback cannot run instead of returning zero bytes.
+     *
+     * @param std::unique_ptr<FrameOutputReader> frameOutputReader Reader to adopt
+     */
+    void attachFrameOutputReader(std::unique_ptr<FrameOutputReader> frameOutputReader);
+
+    /**
+     * @return FrameOutputReader* Attached reader, or null when readback cannot run
+     */
+    [[nodiscard]] FrameOutputReader* getFrameOutputReader() const noexcept;
 
     /**
      * @return ExecutionBackendFactory* Attached factory, or null when execution cannot run
@@ -228,6 +243,7 @@ private:
     std::optional<DeviceCapabilityFacts> m_capabilities;
     std::unique_ptr<UploadExecutor> m_upload_executor;
     std::unique_ptr<ExecutionBackendFactory> m_execution_backend_factory;
+    std::unique_ptr<FrameOutputReader> m_frame_output_reader;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

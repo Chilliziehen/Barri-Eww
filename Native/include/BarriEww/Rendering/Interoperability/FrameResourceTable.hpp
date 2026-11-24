@@ -2,15 +2,29 @@
 
 #include "BarriEww/Rendering/Foundation/ResourceHandle.hpp"
 #include "BarriEww/Rendering/Foundation/ResourceRange.hpp"
+#include "BarriEww/Rendering/Graph/RenderingVocabulary.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace BarriEww::Rendering::Interoperability {
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * One named graph output of a realized frame: the name a caller uses for a readback, the leaf it
+ * addresses and the hand-off kind. It never exposes a backend handle.
+ */
+struct FrameOutputEntry {
+    std::string m_output_name;
+    Foundation::ResourceHandle m_resource_handle;
+    Foundation::ResourceRange m_resource_range;
+    Graph::GraphOutputKind m_output_kind = Graph::GraphOutputKind::PRESENTATION;
+};
 
 /**
  * @note ThreadSafety: Immutable after publication; safe to share across threads.
@@ -82,12 +96,42 @@ public:
         return m_material_data_bytes;
     }
 
+    /**
+     * @note ThreadSafety: Set once before publication.
+     * Named outputs of the realized plan, so a readback request can resolve its output name to a
+     * frame resource without the realize input.
+     *
+     * @param std::vector<FrameOutputEntry> outputs Resolved named outputs
+     */
+    void retainOutputs(std::vector<FrameOutputEntry> outputs) {
+        m_outputs = std::move(outputs);
+    }
+
+    [[nodiscard]] const std::vector<FrameOutputEntry>& getOutputs() const noexcept {
+        return m_outputs;
+    }
+
+    /**
+     * @param const std::string& outputName Named output to resolve
+     * @return const FrameOutputEntry* Entry, or null when the name is not a realized output
+     */
+    [[nodiscard]] const FrameOutputEntry* findOutput(const std::string& outputName)
+        const noexcept {
+        for (const FrameOutputEntry& output : m_outputs) {
+            if (output.m_output_name == outputName) {
+                return &output;
+            }
+        }
+        return nullptr;
+    }
+
 private:
     std::uint64_t m_table_token;
     std::vector<FrameResourceEntry> m_entries;
     std::function<void(FrameResourceTable&)> m_release_callback;
     std::shared_ptr<const RenderingMaterialSections> m_materials;
     std::vector<std::byte> m_material_data_bytes;
+    std::vector<FrameOutputEntry> m_outputs;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

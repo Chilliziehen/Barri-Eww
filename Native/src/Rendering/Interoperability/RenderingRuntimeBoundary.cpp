@@ -123,7 +123,9 @@ std::uint32_t writeProgressResponse(void* responseBytes, std::uint64_t responseC
                                     std::uint32_t operationStatus,
                                     const ExecutionCoordinator& coordinator,
                                     std::uint64_t afterReceiptSequence,
-                                    std::uint64_t subjectToken) noexcept {
+                                    std::uint64_t subjectToken,
+                                    const std::vector<std::byte>* readbackBytes = nullptr)
+    noexcept {
     if (responseBytes == nullptr) {
         return RenderingProtocol::m_operation_status_invalid_argument;
     }
@@ -157,6 +159,9 @@ std::uint32_t writeProgressResponse(void* responseBytes, std::uint64_t responseC
     progress.m_returned_receipt_count =
         static_cast<std::uint32_t>(description.m_submission_receipts.size());
     description.m_progress = progress;
+    if (readbackBytes != nullptr) {
+        description.m_readback_bytes = *readbackBytes;
+    }
     const std::uint64_t requiredByteCount =
         RenderingResponseEncoder::requiredResponseBytes(description);
     if (requiredByteCount > responseCapacity) {
@@ -336,6 +341,25 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
                                     m_failure_phase_realization, "realizeRenderingFrame",
                                     std::string(insertedTable.error()));
     }
+    {
+        std::vector<FrameOutputEntry> outputEntries;
+        outputEntries.reserve(ownedInput->m_plan.m_graph_outputs.size());
+        for (const GraphOutputDeclaration& output : ownedInput->m_plan.m_graph_outputs) {
+            const std::size_t nameOffset =
+                static_cast<std::size_t>(output.m_output_name_offset);
+            if (nameOffset > ownedInput->m_plan.m_data_bytes.size()
+                || output.m_output_name_byte_count
+                    > ownedInput->m_plan.m_data_bytes.size() - nameOffset) {
+                continue;
+            }
+            outputEntries.push_back(FrameOutputEntry{
+                std::string(reinterpret_cast<const char*>(
+                                ownedInput->m_plan.m_data_bytes.data() + nameOffset),
+                            output.m_output_name_byte_count),
+                output.m_resource_handle, output.m_resource_range, output.m_output_kind});
+        }
+        table->retainOutputs(std::move(outputEntries));
+    }
     if (!ownedInput->m_resources.m_uploads.empty()) {
         UploadExecutor* uploadExecutor = runtime->getUploadExecutor();
         if (uploadExecutor == nullptr) {
@@ -474,6 +498,71 @@ std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
         }
         frameTable = acquiredTable.value();
     }
+    std::optional<FrameReadbackRequest> readbackRequest;
+    const bool hasReadbackSection =
+        view->findSection(RenderingProtocol::m_section_readback_request).has_value();
+    if (hasReadbackSection) {
+        const auto decodedReadback =
+            RenderingRequestDecoder::decodeReadbackRequest(view.value());
+        if (!decodedReadback.has_value()) {
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_invalid_argument,
+                                        m_failure_phase_validation, "enqueueRenderingFrame",
+                                        std::string(decodedReadback.error()));
+        }
+        if (frameTable == nullptr) {
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_invalid_argument,
+                                        m_failure_phase_validation, "enqueueRenderingFrame",
+                                        "readback needs a realized frame table");
+        }
+        const std::uint64_t nameOffset = decodedReadback->m_output_name_blob_relative_offset;
+        const std::uint32_t nameByteCount = decodedReadback->m_output_name_byte_count;
+        std::span<const std::byte> enqueueDataBytes;
+        const std::optional<RenderingSectionEntry> dataSection =
+            view->findSection(RenderingProtocol::m_section_data_bytes);
+        if (dataSection.has_value()) {
+            enqueueDataBytes = view->payloadOf(dataSection.value());
+        }
+        if (nameOffset > enqueueDataBytes.size()
+            || nameByteCount > enqueueDataBytes.size() - nameOffset) {
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_invalid_argument,
+                                        m_failure_phase_validation, "enqueueRenderingFrame",
+                                        "readback output name leaves the data section");
+        }
+        const std::string outputName(reinterpret_cast<const char*>(
+                                         enqueueDataBytes.data() + nameOffset),
+                                     nameByteCount);
+        const FrameOutputEntry* namedOutput = frameTable->findOutput(outputName);
+        if (namedOutput == nullptr) {
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_invalid_argument,
+                                        m_failure_phase_validation, "enqueueRenderingFrame",
+                                        "readback names an output the frame does not declare");
+        }
+        if (namedOutput->m_output_kind != Graph::GraphOutputKind::READBACK) {
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_invalid_argument,
+                                        m_failure_phase_validation, "enqueueRenderingFrame",
+                                        "readback names an output that is not a readback output");
+        }
+        if (decodedReadback->m_readback_byte_count == 0u) {
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_invalid_argument,
+                                        m_failure_phase_validation, "enqueueRenderingFrame",
+                                        "readback byte count must be positive");
+        }
+        readbackRequest = FrameReadbackRequest{outputName,
+                                               decodedReadback->m_readback_byte_offset,
+                                               decodedReadback->m_readback_byte_count};
+    }
     ExecutionBackendCreateRequest createRequest;
     createRequest.m_batch_identifiers = batchIdentifiers;
     createRequest.m_frame_table = std::move(frameTable);
@@ -492,6 +581,10 @@ std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
         view->getExecutionSequence(), view->getViewIdentifier()};
     auto ticket = std::make_shared<ExecutionTicket>(std::move(backend.value()), identity,
                                                    batchIdentifiers, 0u);
+    ticket->retainFrameTable(frameTable);
+    if (readbackRequest.has_value()) {
+        ticket->setReadbackRequest(readbackRequest.value());
+    }
     const auto insertedTicket = RenderingRuntime::getTicketRegistry().insert(ticket,
                                                                             runtimeToken);
     if (!insertedTicket.has_value()) {
@@ -534,10 +627,44 @@ std::uint32_t RenderingRuntimeBoundary::pollRenderingExecution(
                                     m_failure_phase_recording, "pollRenderingExecution",
                                     "execution ticket is stale or unknown");
     }
-    ticket->getCoordinator().poll();
+    ExecutionCoordinator& coordinator = ticket->getCoordinator();
+    coordinator.poll();
+    if (coordinator.getState() == ExecutionState::COMPLETED
+        && ticket->hasReadbackRequest() && !ticket->isReadbackFetched()) {
+        const FrameReadbackRequest& request = ticket->getReadbackRequest();
+        FrameOutputReader* frameOutputReader = runtime->getFrameOutputReader();
+        const std::shared_ptr<const FrameResourceTable>& frameTable = ticket->getFrameTable();
+        const FrameOutputEntry* output =
+            frameTable == nullptr ? nullptr : frameTable->findOutput(request.m_output_name);
+        if (frameOutputReader == nullptr) {
+            ticket->storeReadbackFailure("no frame output reader is attached to this runtime");
+        } else if (output == nullptr) {
+            ticket->storeReadbackFailure("readback output left the frame table");
+        } else {
+            const auto readbackBytes = frameOutputReader->read(
+                *frameTable, *output, request.m_byte_offset, request.m_byte_count,
+                m_upload_timeout_nanoseconds);
+            if (!readbackBytes.has_value()) {
+                ticket->storeReadbackFailure(readbackBytes.error());
+            } else {
+                ticket->storeReadbackBytes(readbackBytes.value());
+            }
+        }
+    }
+    if (ticket->hasReadbackRequest() && ticket->isReadbackFetched()
+        && !ticket->getReadbackFailure().empty()) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_retirement, "pollRenderingExecution",
+                                    ticket->getReadbackFailure());
+    }
+    const std::vector<std::byte>* readbackBytes = nullptr;
+    if (ticket->hasReadbackRequest() && ticket->isReadbackFetched()) {
+        readbackBytes = &ticket->getReadbackBytes();
+    }
     return writeProgressResponse(responseBytes, responseCapacity, runtimeToken, 0u,
-                                 RenderingProtocol::m_operation_status_success,
-                                 ticket->getCoordinator(), afterReceiptSequence, ticketToken);
+                                 RenderingProtocol::m_operation_status_success, coordinator,
+                                 afterReceiptSequence, ticketToken, readbackBytes);
 }
 
 std::uint32_t RenderingRuntimeBoundary::submitReadyRenderingExecution(
