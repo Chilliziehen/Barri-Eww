@@ -141,7 +141,8 @@ endif()
 
 # ── Java-loadable FFM shared boundary (spec §3.6 / §6.6) ────────────────────────────────
 add_library(BarriEwwNativeFfm SHARED
-    src/Interoperability/NativeCommandStreamModuleValidationBoundary.cpp)
+    src/Interoperability/NativeCommandStreamModuleValidationBoundary.cpp
+    src/Interoperability/NativeRenderingRuntimeBoundary.cpp)
 
 # The presentation runtime FFM boundary is inherently Vulkan/swapchain (ADR-0004), so it is
 # only compiled into the shared library when the Vulkan backend is enabled.
