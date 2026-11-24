@@ -40,7 +40,8 @@ set(BARRIEWW_TEST_SOURCES
     Rendering/Interoperability/VulkanResourceManagerTests.cpp
     UploadPlanTests.cpp
     Rendering/Interoperability/DeviceCapabilityResponseTests.cpp
-    Rendering/Interoperability/RealizeUploadFlowTests.cpp)
+    Rendering/Interoperability/RealizeUploadFlowTests.cpp
+    Rendering/Interoperability/ExecutionCoordinatorTests.cpp)
 if(BARRIEWW_BACKEND_VULKAN)
     list(APPEND BARRIEWW_TEST_SOURCES
         VulkanContextTests.cpp

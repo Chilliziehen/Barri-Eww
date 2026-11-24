@@ -68,6 +68,7 @@ target_sources(BarriEwwNative
         src/Interoperability/NativeCommandStreamModuleValidationOperation.cpp
         src/Rendering/Interoperability/RenderingRequestDecoder.cpp
         src/Rendering/Interoperability/RenderingResponseEncoder.cpp
+        src/Rendering/Interoperability/ExecutionCoordinator.cpp
         src/Rendering/Interoperability/RealizationConsistency.cpp
         src/Rendering/Interoperability/UploadPlan.cpp
         src/Rendering/Interoperability/VulkanResourceManager.cpp
