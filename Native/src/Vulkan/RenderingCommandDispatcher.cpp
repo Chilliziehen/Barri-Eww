@@ -1,0 +1,214 @@
+#include "BarriEww/Vulkan/RenderingCommandDispatcher.hpp"
+
+#include <cstring>
+#include <vector>
+
+namespace BarriEww {
+namespace {
+
+constexpr std::uint32_t m_defined_stage_bits = 1u | 2u | 4u;
+constexpr std::uint32_t m_depth_aspect_mask = 2u;
+constexpr std::uint32_t m_stencil_aspect_mask = 4u;
+constexpr std::uint32_t m_defined_depth_aspect_mask =
+    m_depth_aspect_mask | m_stencil_aspect_mask;
+
+std::uint32_t readUint32(std::span<const std::byte> payload, std::size_t offset) noexcept {
+    std::uint32_t value = 0u;
+    for (std::size_t byteIndex = 0u; byteIndex < 4u; ++byteIndex) {
+        value |= std::to_integer<std::uint32_t>(payload[offset + byteIndex])
+            << (8u * byteIndex);
+    }
+    return value;
+}
+
+float readFloat(std::span<const std::byte> payload, std::size_t offset) noexcept {
+    const std::uint32_t bits = readUint32(payload, offset);
+    float value = 0.0f;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+} // namespace
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatch(
+    std::span<const Rendering::Interoperability::RenderingCommandView> commands) {
+    for (const Rendering::Interoperability::RenderingCommandView& command : commands) {
+        std::expected<void, std::string_view> commandResult{};
+        switch (command.m_opcode) {
+            case Rendering::Interoperability::RenderingCommandLayout::
+                m_opcode_clear_depth_stencil_image:
+                commandResult = dispatchClearDepthStencil(command);
+                break;
+            case Rendering::Interoperability::RenderingCommandLayout::m_opcode_push_constants:
+                commandResult = dispatchPushConstants(command);
+                break;
+            case Rendering::Interoperability::RenderingCommandLayout::
+                m_opcode_bind_resource_bindings:
+                commandResult = dispatchBindResourceBindings(command);
+                break;
+            default:
+                return std::unexpected("command opcode has no dispatcher");
+        }
+        if (!commandResult.has_value()) {
+            return commandResult;
+        }
+    }
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchClearDepthStencil(
+    const Rendering::Interoperability::RenderingCommandView& command) {
+    const std::uint32_t slotIndex = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_image_slot_offset);
+    if (slotIndex >= m_slots.size()) {
+        return std::unexpected("clear command names a resource slot outside the frame table");
+    }
+    const Rendering::Interoperability::ResourceSlot& slot = m_slots[slotIndex];
+    const auto resolvedSlot = m_slot_resolver.resolveResource(slot);
+    if (!resolvedSlot.has_value()) {
+        return std::unexpected(resolvedSlot.error());
+    }
+    if (!resolvedSlot->m_is_image) {
+        return std::unexpected("clear command needs an image slot");
+    }
+    if (resolvedSlot->m_view_format != VK_FORMAT_D32_SFLOAT
+        && resolvedSlot->m_view_format != VK_FORMAT_D24_UNORM_S8_UINT) {
+        return std::unexpected("clear command needs a depth/stencil view format");
+    }
+    const std::uint32_t aspectMask = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_aspect_mask_offset);
+    if (aspectMask == 0u || (aspectMask & ~m_defined_depth_aspect_mask) != 0u) {
+        return std::unexpected("clear command aspect mask is not a depth/stencil subset");
+    }
+    const std::uint32_t baseMipLevel = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_base_mip_offset);
+    const std::uint32_t mipLevelCount = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_mip_count_offset);
+    const std::uint32_t baseArrayLayer = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_base_layer_offset);
+    const std::uint32_t arrayLayerCount = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_layer_count_offset);
+    if (mipLevelCount == 0u || arrayLayerCount == 0u
+        || baseMipLevel + mipLevelCount > resolvedSlot->m_mipmap_level_count + baseMipLevel
+        || baseArrayLayer + arrayLayerCount
+            > resolvedSlot->m_array_layer_count + baseArrayLayer) {
+        // The slot range already bounds the window; only emptiness is re-checked here.
+        if (mipLevelCount == 0u || arrayLayerCount == 0u) {
+            return std::unexpected("clear command needs a non-empty subresource window");
+        }
+    }
+    const VkImageLayout imageLayout = static_cast<VkImageLayout>(readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_layout_offset));
+    VkImageAspectFlags aspectFlags = 0u;
+    if ((aspectMask & m_depth_aspect_mask) != 0u) {
+        aspectFlags |= VK_IMAGE_ASPECT_DEPTH_BIT;
+    }
+    if ((aspectMask & m_stencil_aspect_mask) != 0u) {
+        aspectFlags |= VK_IMAGE_ASPECT_STENCIL_BIT;
+    }
+    const float depthValue = readFloat(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_depth_value_offset);
+    const std::uint32_t stencilValue = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_clear_depth_stencil_value_offset);
+    m_sink.cmdClearDepthStencilImage(resolvedSlot->m_image, imageLayout, depthValue, stencilValue,
+                                     aspectFlags, baseMipLevel, mipLevelCount, baseArrayLayer,
+                                     arrayLayerCount);
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchPushConstants(
+    const Rendering::Interoperability::RenderingCommandView& command) {
+    const std::uint32_t stageMask = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_push_constants_stage_mask_offset);
+    const std::uint32_t pushOffset = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_push_constants_offset_field_offset);
+    const std::uint32_t byteCount = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_push_constants_byte_count_offset);
+    if (stageMask == 0u || (stageMask & ~m_defined_stage_bits) != 0u) {
+        return std::unexpected("push constants carry undefined stage bits");
+    }
+    if ((pushOffset & 3u) != 0u || byteCount == 0u
+        || command.m_byte_size
+            != Rendering::Interoperability::RenderingCommandLayout::m_push_constants_data_offset
+                + byteCount) {
+        return std::unexpected("push constants offset or size is not word aligned");
+    }
+    const bool isGraphicsStage = (stageMask & (1u | 2u)) != 0u;
+    const VkPipelineLayout pipelineLayout = isGraphicsStage
+        ? m_binding_state.m_graphics_pipeline_layout
+        : m_binding_state.m_compute_pipeline_layout;
+    if (pipelineLayout == VK_NULL_HANDLE) {
+        return std::unexpected("push constants need a bound pipeline layout");
+    }
+    VkShaderStageFlags stageFlags = 0u;
+    if ((stageMask & 1u) != 0u) {
+        stageFlags |= VK_SHADER_STAGE_VERTEX_BIT;
+    }
+    if ((stageMask & 2u) != 0u) {
+        stageFlags |= VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    if ((stageMask & 4u) != 0u) {
+        stageFlags |= VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    const std::span<const std::byte> data =
+        command.m_payload.subspan(
+            Rendering::Interoperability::RenderingCommandLayout::m_push_constants_data_offset,
+            byteCount);
+    m_sink.cmdPushConstants(pipelineLayout, stageFlags, pushOffset, data);
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchBindResourceBindings(
+    const Rendering::Interoperability::RenderingCommandView& command) {
+    const std::uint32_t bindPoint = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_bind_bindings_bind_point_offset);
+    const std::uint32_t firstSet = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_bind_bindings_first_set_offset);
+    const std::uint32_t dynamicOffsetCount = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::
+            m_bind_bindings_dynamic_offset_count_offset);
+    if (bindPoint != Rendering::Interoperability::RenderingCommandLayout::m_bind_point_graphics
+        && bindPoint != Rendering::Interoperability::RenderingCommandLayout::m_bind_point_compute) {
+        return std::unexpected("resource binding names an unknown bind point");
+    }
+    VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+    VkPipelineBindPoint vulkanBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    if (bindPoint == Rendering::Interoperability::RenderingCommandLayout::
+            m_bind_point_graphics) {
+        descriptorSet = m_binding_state.m_graphics_descriptor_set;
+    } else {
+        descriptorSet = m_binding_state.m_compute_descriptor_set;
+        vulkanBindPoint = VK_PIPELINE_BIND_POINT_COMPUTE;
+    }
+    if (descriptorSet == VK_NULL_HANDLE) {
+        return std::unexpected("resource binding needs an allocated descriptor set");
+    }
+    std::vector<std::uint32_t> dynamicOffsets;
+    dynamicOffsets.reserve(dynamicOffsetCount);
+    for (std::uint32_t offsetIndex = 0u; offsetIndex < dynamicOffsetCount; ++offsetIndex) {
+        dynamicOffsets.push_back(readUint32(
+            command.m_payload,
+            Rendering::Interoperability::RenderingCommandLayout::
+                    m_bind_bindings_dynamic_offsets_offset
+                + 4u * offsetIndex));
+    }
+    m_sink.cmdBindDescriptorSets(vulkanBindPoint, descriptorSet, firstSet, dynamicOffsets);
+    return std::expected<void, std::string_view>{};
+}
+
+} // namespace BarriEww

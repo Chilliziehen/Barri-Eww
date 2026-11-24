@@ -113,6 +113,7 @@ if(BARRIEWW_BACKEND_VULKAN)
             src/Vulkan/VulkanUploadExecutor.cpp
             src/Vulkan/VulkanExecutionBackend.cpp
             src/Vulkan/VulkanSlotResolver.cpp
+            src/Vulkan/RenderingCommandDispatcher.cpp
             src/Vulkan/VkDeviceCommandBackend.cpp
             src/Vulkan/VkDeviceImageAllocator.cpp
             src/Vulkan/VulkanResourceDriver.cpp

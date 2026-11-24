@@ -1,0 +1,316 @@
+#include "BarriEww/Vulkan/RenderingCommandDispatcher.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+using namespace BarriEww;
+using BarriEww::Rendering::Foundation::ResourceHandle;
+using BarriEww::Rendering::Foundation::ResourceKind;
+using BarriEww::Rendering::Foundation::ResourceRange;
+using BarriEww::Rendering::Interoperability::FrameResourceEntry;
+using BarriEww::Rendering::Interoperability::ImageDescription;
+using BarriEww::RenderingCommandDispatcher;
+using BarriEww::RenderingCommandSink;
+using BarriEww::RenderingCommandBindingState;
+using BarriEww::Rendering::Interoperability::RenderingCommandLayout;
+using BarriEww::Rendering::Interoperability::RenderingCommandStreamParser;
+using BarriEww::Rendering::Interoperability::RenderingCommandView;
+using BarriEww::Rendering::Interoperability::RenderingResourceSections;
+using BarriEww::Rendering::Interoperability::ResourceRequestDescription;
+using BarriEww::Rendering::Interoperability::ResourceSlot;
+
+namespace {
+
+class FakeSlotResolverAccess final : public VulkanBackingAccess {
+public:
+    std::optional<VulkanBufferHandles> getBuffer(
+        std::uint64_t backingIdentifier) const noexcept override {
+        if (backingIdentifier != 1u) {
+            return std::nullopt;
+        }
+        VulkanBufferHandles handles;
+        handles.m_buffer = reinterpret_cast<VkBuffer>(static_cast<std::uintptr_t>(11u));
+        handles.m_byte_size = 4096u;
+        return handles;
+    }
+
+    std::optional<VulkanImageHandles> getImage(
+        std::uint64_t backingIdentifier) const noexcept override {
+        if (backingIdentifier != 2u) {
+            return std::nullopt;
+        }
+        VulkanImageHandles handles;
+        handles.m_image = reinterpret_cast<VkImage>(static_cast<std::uintptr_t>(22u));
+        return handles;
+    }
+};
+
+class FakeCommandSink final : public RenderingCommandSink {
+public:
+    void cmdClearDepthStencilImage(VkImage image, VkImageLayout imageLayout, float depth,
+                                   std::uint32_t stencil, VkImageAspectFlags aspectMask,
+                                   std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,
+                                   std::uint32_t baseArrayLayer,
+                                   std::uint32_t arrayLayerCount) noexcept override {
+        m_clear_count++;
+        m_last_image = image;
+        m_last_layout = imageLayout;
+        m_last_depth = depth;
+        m_last_stencil = stencil;
+        m_last_aspect_mask = aspectMask;
+        m_last_base_mip = baseMipLevel;
+        m_last_mip_count = mipLevelCount;
+        m_last_base_layer = baseArrayLayer;
+        m_last_layer_count = arrayLayerCount;
+    }
+
+    void cmdPushConstants(VkPipelineLayout pipelineLayout, VkShaderStageFlags stageMask,
+                          std::uint32_t offset,
+                          std::span<const std::byte> data) noexcept override {
+        m_push_count++;
+        m_last_pipeline_layout = pipelineLayout;
+        m_last_stage_mask = stageMask;
+        m_last_push_offset = offset;
+        m_last_push_byte_count = data.size();
+    }
+
+    void cmdBindDescriptorSets(VkPipelineBindPoint bindPoint, VkDescriptorSet descriptorSet,
+                               std::uint32_t firstSet,
+                               std::span<const std::uint32_t> dynamicOffsets) noexcept override {
+        m_bind_count++;
+        m_last_bind_point = bindPoint;
+        m_last_descriptor_set = descriptorSet;
+        m_last_first_set = firstSet;
+        m_last_dynamic_offsets.assign(dynamicOffsets.begin(), dynamicOffsets.end());
+    }
+
+    std::uint32_t m_clear_count = 0u;
+    VkImage m_last_image = VK_NULL_HANDLE;
+    VkImageLayout m_last_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    float m_last_depth = 0.0f;
+    std::uint32_t m_last_stencil = 0u;
+    VkImageAspectFlags m_last_aspect_mask = 0u;
+    std::uint32_t m_last_base_mip = 0u;
+    std::uint32_t m_last_mip_count = 0u;
+    std::uint32_t m_last_base_layer = 0u;
+    std::uint32_t m_last_layer_count = 0u;
+    std::uint32_t m_push_count = 0u;
+    VkPipelineLayout m_last_pipeline_layout = VK_NULL_HANDLE;
+    VkShaderStageFlags m_last_stage_mask = 0u;
+    std::uint32_t m_last_push_offset = 0u;
+    std::size_t m_last_push_byte_count = 0u;
+    std::uint32_t m_bind_count = 0u;
+    VkPipelineBindPoint m_last_bind_point = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    VkDescriptorSet m_last_descriptor_set = VK_NULL_HANDLE;
+    std::uint32_t m_last_first_set = 0u;
+    std::vector<std::uint32_t> m_last_dynamic_offsets;
+};
+
+void writeUint16(std::vector<std::byte>& bytes, std::size_t offset, std::uint16_t value) {
+    bytes[offset] = static_cast<std::byte>(value & 0xFFu);
+    bytes[offset + 1u] = static_cast<std::byte>((value >> 8u) & 0xFFu);
+}
+
+void writeUint32(std::vector<std::byte>& bytes, std::size_t offset, std::uint32_t value) {
+    for (std::size_t byteIndex = 0u; byteIndex < 4u; ++byteIndex) {
+        bytes[offset + byteIndex] =
+            static_cast<std::byte>((value >> (8u * byteIndex)) & 0xFFu);
+    }
+}
+
+RenderingResourceSections makeResources() {
+    RenderingResourceSections resources;
+    ResourceRequestDescription imageRequest;
+    imageRequest.m_resource_handle = ResourceHandle{5u, 3u, 9u, ResourceKind::IMAGE};
+    imageRequest.m_description_kind = 1u;
+    imageRequest.m_description_index = 0u;
+    resources.m_requests.push_back(imageRequest);
+    ImageDescription imageDescription;
+    imageDescription.m_format = 5u;
+    imageDescription.m_width = 320u;
+    imageDescription.m_height = 240u;
+    imageDescription.m_depth = 1u;
+    imageDescription.m_mipmap_level_count = 1u;
+    imageDescription.m_layer_count = 1u;
+    imageDescription.m_sample_count = 1u;
+    imageDescription.m_dimension = BarriEww::Rendering::Resources::ImageDimension::TWO_DIMENSIONAL;
+    imageDescription.m_usage_mask = 4u | 256u;
+    resources.m_image_descriptions.push_back(imageDescription);
+    return resources;
+}
+
+ResourceSlot makeDepthSlot(std::uint32_t viewFormat = 5u) {
+    ResourceSlot slot;
+    slot.m_resource_handle = ResourceHandle{5u, 3u, 9u, ResourceKind::IMAGE};
+    slot.m_resource_range = ResourceRange{BarriEww::Rendering::Foundation::ResourceRangeKind::
+                                              IMAGE_SUBRESOURCES,
+                                          2u, 0u, 1u, 0u, 1u, 0u, 0u};
+    slot.m_view_format = viewFormat;
+    slot.m_view_kind = 3u;
+    slot.m_table_entry_identifier = 1u;
+    return slot;
+}
+
+std::vector<RenderingCommandView> parseCommands(const std::vector<std::byte>& stream,
+                                               std::size_t streamByteCount) {
+    const auto commands = RenderingCommandStreamParser::parse(
+        std::span<const std::byte>(stream.data(), streamByteCount));
+    REQUIRE(commands.has_value());
+    return commands.value();
+}
+
+std::vector<std::byte> buildClearCommand(std::uint32_t slotIndex, std::uint32_t aspectMask,
+                                         std::uint32_t mipCount) {
+    std::vector<std::byte> stream(48u, std::byte{0});
+    writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_clear_depth_stencil_image);
+    writeUint32(stream, 4u, 48u);
+    writeUint32(stream, 8u, slotIndex);
+    writeUint32(stream, 12u, 7u);
+    writeUint32(stream, 16u, 0x3F800000u);
+    writeUint32(stream, 20u, 3u);
+    writeUint32(stream, 24u, aspectMask);
+    writeUint32(stream, 32u, mipCount);
+    writeUint32(stream, 40u, 1u);
+    return stream;
+}
+
+} // namespace
+
+TEST_CASE("Clear depth/stencil dispatch resolves the slot and forwards every field") {
+    const FakeSlotResolverAccess backingAccess;
+    const RenderingResourceSections resources = makeResources();
+    const std::vector<FrameResourceEntry> entries{
+        FrameResourceEntry{ResourceHandle{5u, 3u, 9u, ResourceKind::IMAGE},
+                           ResourceRange{BarriEww::Rendering::Foundation::ResourceRangeKind::
+                                             IMAGE_SUBRESOURCES,
+                                         2u, 0u, 1u, 0u, 1u, 0u, 0u},
+                           2u, 1u, 0u, 1u}};
+    const VulkanSlotResolver resolver(backingAccess, entries, resources);
+    const std::vector<ResourceSlot> slots{makeDepthSlot()};
+    FakeCommandSink sink;
+    RenderingCommandBindingState bindingState;
+    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+    const std::vector<std::byte> stream = buildClearCommand(0u, 2u, 1u);
+    const std::vector<RenderingCommandView> commands = parseCommands(stream, 48u);
+
+    REQUIRE(dispatcher.dispatch(commands).has_value());
+    REQUIRE(sink.m_clear_count == 1u);
+    REQUIRE(sink.m_last_image == reinterpret_cast<VkImage>(static_cast<std::uintptr_t>(22u)));
+    REQUIRE(sink.m_last_layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    REQUIRE(sink.m_last_depth == 1.0f);
+    REQUIRE(sink.m_last_stencil == 3u);
+    REQUIRE(sink.m_last_aspect_mask == VK_IMAGE_ASPECT_DEPTH_BIT);
+    REQUIRE(sink.m_last_mip_count == 1u);
+    REQUIRE(sink.m_last_layer_count == 1u);
+}
+
+TEST_CASE("Clear depth/stencil dispatch rejects illegal targets and windows") {
+    const FakeSlotResolverAccess backingAccess;
+    const RenderingResourceSections resources = makeResources();
+    const std::vector<FrameResourceEntry> entries{
+        FrameResourceEntry{ResourceHandle{5u, 3u, 9u, ResourceKind::IMAGE},
+                           ResourceRange{BarriEww::Rendering::Foundation::ResourceRangeKind::
+                                             IMAGE_SUBRESOURCES,
+                                         2u, 0u, 1u, 0u, 1u, 0u, 0u},
+                           2u, 1u, 0u, 1u}};
+    const VulkanSlotResolver resolver(backingAccess, entries, resources);
+    FakeCommandSink sink;
+    RenderingCommandBindingState bindingState;
+    const std::vector<std::byte> stream = buildClearCommand(0u, 2u, 1u);
+    const std::vector<RenderingCommandView> commands = parseCommands(stream, 48u);
+
+    SECTION("slot index outside the table") {
+        const std::vector<ResourceSlot> slots;
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+        REQUIRE_FALSE(dispatcher.dispatch(commands).has_value());
+    }
+    SECTION("color view format") {
+        const std::vector<ResourceSlot> slots{makeDepthSlot(1u)};
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+        REQUIRE_FALSE(dispatcher.dispatch(commands).has_value());
+    }
+    SECTION("empty aspect mask") {
+        const std::vector<ResourceSlot> slots{makeDepthSlot()};
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+        REQUIRE_FALSE(dispatcher.dispatch(parseCommands(buildClearCommand(0u, 0u, 1u), 48u))
+                          .has_value());
+    }
+    SECTION("zero mip count") {
+        const std::vector<ResourceSlot> slots{makeDepthSlot()};
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+        REQUIRE_FALSE(dispatcher.dispatch(parseCommands(buildClearCommand(0u, 2u, 0u), 48u))
+                          .has_value());
+    }
+}
+
+TEST_CASE("Push constants fail explicitly while no pipeline layout is bound") {
+    const FakeSlotResolverAccess backingAccess;
+    const RenderingResourceSections resources;
+    const std::vector<FrameResourceEntry> entries;
+    const VulkanSlotResolver resolver(backingAccess, entries, resources);
+    const std::vector<ResourceSlot> slots;
+    FakeCommandSink sink;
+    RenderingCommandBindingState bindingState;
+    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+
+    std::vector<std::byte> stream(32u, std::byte{0});
+    writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_push_constants);
+    writeUint32(stream, 4u, 32u);
+    writeUint32(stream, 8u, 0u);
+    writeUint32(stream, 12u, 1u);
+    writeUint32(stream, 16u, 8u);
+    const std::vector<RenderingCommandView> commands = parseCommands(stream, 32u);
+
+    REQUIRE_FALSE(dispatcher.dispatch(commands).has_value());
+    REQUIRE(sink.m_push_count == 0u);
+
+    bindingState.m_graphics_pipeline_layout =
+        reinterpret_cast<VkPipelineLayout>(static_cast<std::uintptr_t>(33u));
+    REQUIRE(dispatcher.dispatch(commands).has_value());
+    REQUIRE(sink.m_push_count == 1u);
+    REQUIRE(sink.m_last_pipeline_layout
+            == reinterpret_cast<VkPipelineLayout>(static_cast<std::uintptr_t>(33u)));
+    REQUIRE(sink.m_last_stage_mask == VK_SHADER_STAGE_VERTEX_BIT);
+    REQUIRE(sink.m_last_push_offset == 0u);
+    REQUIRE(sink.m_last_push_byte_count == 8u);
+}
+
+TEST_CASE("Resource binding fails explicitly while no descriptor set is allocated") {
+    const FakeSlotResolverAccess backingAccess;
+    const RenderingResourceSections resources;
+    const std::vector<FrameResourceEntry> entries;
+    const VulkanSlotResolver resolver(backingAccess, entries, resources);
+    const std::vector<ResourceSlot> slots;
+    FakeCommandSink sink;
+    RenderingCommandBindingState bindingState;
+    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+
+    std::vector<std::byte> stream(32u, std::byte{0});
+    writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_bind_resource_bindings);
+    writeUint32(stream, 4u, 32u);
+    writeUint32(stream, 8u, 7u);
+    writeUint32(stream, 12u, RenderingCommandLayout::m_bind_point_graphics);
+    writeUint32(stream, 16u, 0u);
+    writeUint32(stream, 20u, 2u);
+    writeUint32(stream, 24u, 64u);
+    writeUint32(stream, 28u, 128u);
+    const std::vector<RenderingCommandView> commands = parseCommands(stream, 32u);
+
+    REQUIRE_FALSE(dispatcher.dispatch(commands).has_value());
+    REQUIRE(sink.m_bind_count == 0u);
+
+    bindingState.m_graphics_descriptor_set =
+        reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(44u));
+    REQUIRE(dispatcher.dispatch(commands).has_value());
+    REQUIRE(sink.m_bind_count == 1u);
+    REQUIRE(sink.m_last_bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS);
+    REQUIRE(sink.m_last_descriptor_set
+            == reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(44u)));
+    REQUIRE(sink.m_last_dynamic_offsets == std::vector<std::uint32_t>{64u, 128u});
+}
