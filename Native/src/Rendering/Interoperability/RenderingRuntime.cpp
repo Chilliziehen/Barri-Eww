@@ -37,6 +37,14 @@ VulkanResourceManager* RenderingRuntime::getResourceManager() const noexcept {
     return m_resource_manager.get();
 }
 
+void RenderingRuntime::attachUploadExecutor(std::unique_ptr<UploadExecutor> uploadExecutor) {
+    m_upload_executor = std::move(uploadExecutor);
+}
+
+UploadExecutor* RenderingRuntime::getUploadExecutor() const noexcept {
+    return m_upload_executor.get();
+}
+
 std::size_t RenderingRuntime::getLiveRuntimeCount() {
     return getRuntimeRegistry().size();
 }

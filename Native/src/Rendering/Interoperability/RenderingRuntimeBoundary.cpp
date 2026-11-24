@@ -6,7 +6,9 @@
 #include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingResponseEncoder.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
+#include "BarriEww/Rendering/Interoperability/UploadPlan.hpp"
 #include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
+#include "BarriEww/Vulkan/UploadExecutor.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -20,6 +22,7 @@ constexpr std::uint32_t m_failure_phase_validation = 1u;
 constexpr std::uint32_t m_failure_phase_realization = 2u;
 constexpr std::uint32_t m_failure_phase_shutdown = 8u;
 constexpr std::uint64_t m_default_drain_timeout_nanoseconds = 1000000000u;
+constexpr std::uint64_t m_upload_timeout_nanoseconds = 5000000000u;
 
 FailureContextDescription makeFailure(std::uint32_t phase) {
     FailureContextDescription failure;
@@ -220,7 +223,7 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
                                     m_failure_phase_realization, "realizeRenderingFrame",
                                     "no resource driver is attached to this runtime");
     }
-    const auto realizedTable = resourceManager->realize(ownedInput->m_resources);
+    auto realizedTable = resourceManager->realize(ownedInput->m_resources);
     if (!realizedTable.has_value()) {
         return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
                                     view->getRequestSequence(),
@@ -229,6 +232,7 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
                                     std::string(realizedTable.error()));
     }
     std::shared_ptr<FrameResourceTable> table = realizedTable.value();
+    realizedTable->reset();
     const auto insertedTable = RenderingRuntime::getTableRegistry().insert(table, runtimeToken);
     if (!insertedTable.has_value()) {
         table.reset();
@@ -237,6 +241,47 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
                                     RenderingProtocol::m_operation_status_operation_failed,
                                     m_failure_phase_realization, "realizeRenderingFrame",
                                     std::string(insertedTable.error()));
+    }
+    if (!ownedInput->m_resources.m_uploads.empty()) {
+        UploadExecutor* uploadExecutor = runtime->getUploadExecutor();
+        if (uploadExecutor == nullptr) {
+            RenderingRuntime::getTableRegistry().releaseOwner(insertedTable.value(),
+                                                              runtimeToken);
+            table.reset();
+            RenderingRuntime::getTableRegistry().collectUnreferenced();
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_operation_failed,
+                                        m_failure_phase_realization, "realizeRenderingFrame",
+                                        "no upload executor is attached to this runtime");
+        }
+        const auto uploadPlan = buildUploadPlan(ownedInput->m_resources);
+        if (!uploadPlan.has_value()) {
+            RenderingRuntime::getTableRegistry().releaseOwner(insertedTable.value(),
+                                                              runtimeToken);
+            table.reset();
+            RenderingRuntime::getTableRegistry().collectUnreferenced();
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_invalid_argument,
+                                        m_failure_phase_realization, "realizeRenderingFrame",
+                                        std::string(uploadPlan.error()));
+        }
+        const auto uploadResult = uploadExecutor->execute(
+            uploadPlan.value(), table->getEntries(),
+            std::span<const std::byte>(ownedInput->m_resource_data_bytes),
+            m_upload_timeout_nanoseconds);
+        if (!uploadResult.has_value()) {
+            RenderingRuntime::getTableRegistry().releaseOwner(insertedTable.value(),
+                                                              runtimeToken);
+            table.reset();
+            RenderingRuntime::getTableRegistry().collectUnreferenced();
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_operation_failed,
+                                        m_failure_phase_realization, "realizeRenderingFrame",
+                                        std::string(uploadResult.error()));
+        }
     }
     if (responseBytes == nullptr) {
         return RenderingProtocol::m_operation_status_invalid_argument;

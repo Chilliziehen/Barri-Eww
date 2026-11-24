@@ -2,6 +2,7 @@
 #include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingRuntimeBoundary.hpp"
 #include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
+#include "BarriEww/Vulkan/UploadExecutor.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -65,6 +66,21 @@ private:
 
     std::uint32_t m_fail_at_creation_index = 0u;
     std::uint64_t m_next_backing_identifier = 1u;
+};
+
+class NoopUploadExecutor final : public UploadExecutor {
+public:
+    std::expected<void, std::string_view> execute(
+        const Rendering::Interoperability::UploadPlan& uploadPlan,
+        std::span<const Rendering::Interoperability::FrameResourceEntry> entries,
+        std::span<const std::byte> dataBytes,
+        std::uint64_t timeoutNanoseconds) override {
+        (void) uploadPlan;
+        (void) entries;
+        (void) dataBytes;
+        (void) timeoutNanoseconds;
+        return std::expected<void, std::string_view>{};
+    }
 };
 
 std::vector<std::byte> readFixture(const char* fileName) {
@@ -163,6 +179,7 @@ TEST_CASE("Boundary realizes a frame table and releases it exactly once") {
     REQUIRE(runtime.has_value());
     FakeResourceDriver driver;
     runtime.value()->attachResourceManager(std::make_unique<VulkanResourceManager>(driver));
+    runtime.value()->attachUploadExecutor(std::make_unique<NoopUploadExecutor>());
 
     const std::vector<std::byte> realizeRequest =
         readFixture("FrameRealizationRequestVersionOne.bin");

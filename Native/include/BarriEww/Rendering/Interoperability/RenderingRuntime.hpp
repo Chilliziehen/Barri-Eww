@@ -2,6 +2,7 @@
 
 #include "BarriEww/Rendering/Foundation/RenderingLimits.hpp"
 #include "BarriEww/Rendering/Interoperability/DeviceCapabilityProvider.hpp"
+#include "BarriEww/Vulkan/UploadExecutor.hpp"
 #include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
 #include "BarriEww/Rendering/Interoperability/NativeObjectRegistry.hpp"
 #include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
@@ -61,6 +62,21 @@ public:
      * @return VulkanResourceManager* Attached manager, or null when the device backend is absent
      */
     [[nodiscard]] VulkanResourceManager* getResourceManager() const noexcept;
+
+    /**
+     * @note ThreadSafety: Owner thread only, before the first realize call.
+     * Attaches the executor that performs the upload work of a realized frame. Without one, a
+     * realize request that declares uploads reports OPERATION_FAILED instead of claiming the bytes
+     * reached the GPU.
+     *
+     * @param std::unique_ptr<UploadExecutor> uploadExecutor Executor to adopt
+     */
+    void attachUploadExecutor(std::unique_ptr<UploadExecutor> uploadExecutor);
+
+    /**
+     * @return UploadExecutor* Attached executor, or null when uploads cannot run
+     */
+    [[nodiscard]] UploadExecutor* getUploadExecutor() const noexcept;
 
     /**
      * @note ThreadSafety: Process-wide flag; irreversible.
@@ -151,6 +167,7 @@ private:
     std::uint64_t m_runtime_token = 0u;
     std::unique_ptr<VulkanResourceManager> m_resource_manager;
     std::optional<DeviceCapabilityFacts> m_capabilities;
+    std::unique_ptr<UploadExecutor> m_upload_executor;
 };
 
 } // namespace BarriEww::Rendering::Interoperability
