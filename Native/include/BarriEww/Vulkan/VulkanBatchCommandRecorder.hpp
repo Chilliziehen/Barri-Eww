@@ -30,7 +30,8 @@ struct VulkanBatchCommandRecorderInput {
     VulkanDescriptorAllocator& m_descriptor_allocator;
     VulkanPipelineAllocator& m_pipeline_allocator;
     VulkanSlotObjects& m_slot_objects;
-    RenderingCommandSink& m_sink;
+    RenderingCommandSink* m_sink = nullptr;
+    RenderingCommandSinkFactory* m_sink_factory = nullptr;
 };
 
 /**

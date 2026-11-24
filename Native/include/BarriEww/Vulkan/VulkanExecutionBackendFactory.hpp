@@ -1,0 +1,54 @@
+#pragma once
+
+#include "BarriEww/Rendering/Interoperability/ExecutionBackendFactory.hpp"
+#include "BarriEww/Vulkan/VulkanBackingAccess.hpp"
+#include "BarriEww/Vulkan/VulkanBatchCommandRecorder.hpp"
+#include "BarriEww/Vulkan/VulkanCommandBackend.hpp"
+#include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
+#include "BarriEww/Vulkan/VulkanExecutionBackend.hpp"
+#include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
+#include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
+
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <string_view>
+
+namespace BarriEww {
+
+/**
+ * @note ThreadSafety: Installed once per runtime; create runs on the owner thread.
+ * Production factory composing the device command path with the batch recorder. The created
+ * backend owns the frame table reference, a deep copy of the enqueue sections, its allocators, its
+ * slot objects and its recorder, so nothing outlives the request buffers. Missing frame table or
+ * enqueue sections are reported instead of accepting work that would be skipped.
+ */
+class VulkanExecutionBackendFactory final
+    : public Rendering::Interoperability::ExecutionBackendFactory,
+      public RenderingCommandSinkFactory {
+public:
+    VulkanExecutionBackendFactory(VulkanCommandBackend& commandBackend,
+                                  const VulkanBackingAccess& backingAccess,
+                                  VulkanDescriptorBackend& descriptorBackend,
+                                  VulkanPipelineBackend& pipelineBackend, VkQueue queue,
+                                  std::uint32_t queueFamilyIndex,
+                                  std::uint64_t deviceGeneration);
+
+    [[nodiscard]] std::expected<std::unique_ptr<Rendering::Interoperability::ExecutionBackend>,
+                                std::string_view>
+    create(const Rendering::Interoperability::ExecutionBackendCreateRequest& request) override;
+
+    [[nodiscard]] std::unique_ptr<RenderingCommandSink> create(
+        VkCommandBuffer commandBuffer) override;
+
+private:
+    VulkanCommandBackend& m_command_backend;
+    const VulkanBackingAccess& m_backing_access;
+    VulkanDescriptorBackend& m_descriptor_backend;
+    VulkanPipelineBackend& m_pipeline_backend;
+    VkQueue m_queue;
+    std::uint32_t m_queue_family_index;
+    std::uint64_t m_device_generation;
+};
+
+} // namespace BarriEww

@@ -210,9 +210,20 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
                 break;
             }
         }
+        std::unique_ptr<RenderingCommandSink> ownedSink;
+        RenderingCommandSink* sink = m_recorder_input.m_sink;
+        if (m_recorder_input.m_sink_factory != nullptr) {
+            ownedSink = m_recorder_input.m_sink_factory->create(commandBuffer);
+            if (!ownedSink) {
+                return std::unexpected("command sink factory returned no sink");
+            }
+            sink = ownedSink.get();
+        }
+        if (sink == nullptr) {
+            return std::unexpected("command recording needs a sink or a sink factory");
+        }
         RenderingCommandDispatcher dispatcher(
-            resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState,
-            m_recorder_input.m_sink);
+            resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState, *sink);
         const auto dispatchResult = dispatcher.dispatch(commands.value());
         if (!dispatchResult.has_value()) {
             return std::unexpected(dispatchResult.error());

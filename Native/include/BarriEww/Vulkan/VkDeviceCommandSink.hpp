@@ -1,0 +1,39 @@
+#pragma once
+
+#include "BarriEww/Vulkan/RenderingCommandSink.hpp"
+
+#include <cstdint>
+#include <span>
+
+namespace BarriEww {
+
+/**
+ * @note ThreadSafety: Borrows one command buffer; the sink is valid only while that buffer is in
+ * the recording state on the owner thread.
+ * Production command sink: forwards the three dispatched 0.2 commands to the real vkCmd* calls.
+ */
+class VkDeviceCommandSink final : public RenderingCommandSink {
+public:
+    explicit VkDeviceCommandSink(VkCommandBuffer commandBuffer)
+        : m_command_buffer(commandBuffer) {
+    }
+
+    void cmdClearDepthStencilImage(VkImage image, VkImageLayout imageLayout, float depth,
+                                   std::uint32_t stencil, VkImageAspectFlags aspectMask,
+                                   std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,
+                                   std::uint32_t baseArrayLayer,
+                                   std::uint32_t arrayLayerCount) noexcept override;
+
+    void cmdPushConstants(VkPipelineLayout pipelineLayout, VkShaderStageFlags stageMask,
+                          std::uint32_t offset,
+                          std::span<const std::byte> data) noexcept override;
+
+    void cmdBindDescriptorSets(VkPipelineBindPoint bindPoint, VkDescriptorSet descriptorSet,
+                               std::uint32_t firstSet,
+                               std::span<const std::uint32_t> dynamicOffsets) noexcept override;
+
+private:
+    VkCommandBuffer m_command_buffer;
+};
+
+} // namespace BarriEww

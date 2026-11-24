@@ -328,7 +328,7 @@ TEST_CASE("Batch recorder materializes sets and pipelines then records commands"
         std::make_shared<const RenderingMaterialSections>(materials), materialDataBytes);
     const VulkanBatchCommandRecorderInput recorderInput{
         table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
-        slotObjects, sink};
+        slotObjects, &sink};
     VulkanBatchCommandRecorder recorder(recorderInput);
 
     const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
@@ -363,7 +363,7 @@ TEST_CASE("Batch recorder reports missing material sections and allocation failu
         FrameResourceTable table(1u, {});
         const VulkanBatchCommandRecorderInput recorderInput{
             table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
-            slotObjects, sink};
+            slotObjects, &sink};
         VulkanBatchCommandRecorder recorder(recorderInput);
         const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
         REQUIRE_FALSE(recordResult.has_value());
@@ -390,7 +390,7 @@ TEST_CASE("Batch recorder reports missing material sections and allocation failu
                                      {});
         const VulkanBatchCommandRecorderInput recorderInput{
             table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
-            slotObjects, sink};
+            slotObjects, &sink};
         VulkanBatchCommandRecorder recorder(recorderInput);
         const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
         REQUIRE_FALSE(recordResult.has_value());

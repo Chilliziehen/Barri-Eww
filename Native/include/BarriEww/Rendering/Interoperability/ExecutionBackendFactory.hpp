@@ -8,7 +8,21 @@
 #include <string_view>
 #include <vector>
 
+#include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
+
 namespace BarriEww::Rendering::Interoperability {
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * Everything the factory may need: the batch identifiers, plus the realized frame table and the
+ * enqueue sections when the caller has them. Null pointers mean the dependency is absent, which the
+ * backend reports instead of recording nothing.
+ */
+struct ExecutionBackendCreateRequest {
+    std::vector<std::uint64_t> m_batch_identifiers;
+    std::shared_ptr<const FrameResourceTable> m_frame_table;
+    std::shared_ptr<const RenderingEnqueueSections> m_enqueue;
+};
 
 /**
  * @note ThreadSafety: Installed once per runtime; create runs on the owner thread.
@@ -21,12 +35,12 @@ public:
     virtual ~ExecutionBackendFactory() = default;
 
     /**
-     * @param std::vector<std::uint64_t> batchIdentifiers Batches of this execution
+     * @param ExecutionBackendCreateRequest& request Batches and optional frame/enqueue records
      * @return std::expected<std::unique_ptr<ExecutionBackend>, std::string_view> Backend, or a
      *         stable reason when this runtime cannot execute
      */
     [[nodiscard]] virtual std::expected<std::unique_ptr<ExecutionBackend>, std::string_view>
-    create(std::vector<std::uint64_t> batchIdentifiers) = 0;
+    create(const ExecutionBackendCreateRequest& request) = 0;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

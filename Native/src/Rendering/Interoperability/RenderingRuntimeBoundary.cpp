@@ -460,7 +460,26 @@ std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
     for (const SubmissionBatch& batch : ownedInput->m_enqueue.m_submission_batches) {
         batchIdentifiers.push_back(batch.m_batch_identifier);
     }
-    auto backend = backendFactory->create(batchIdentifiers);
+    std::shared_ptr<const FrameResourceTable> frameTable;
+    const std::uint64_t frameTableToken = view->getFrameTableToken();
+    if (frameTableToken != 0u) {
+        const auto acquiredTable = RenderingRuntime::getTableRegistry().acquire(
+            frameTableToken, runtimeToken);
+        if (!acquiredTable.has_value()) {
+            return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                        view->getRequestSequence(),
+                                        RenderingProtocol::m_operation_status_invalid_argument,
+                                        m_failure_phase_recording, "enqueueRenderingFrame",
+                                        "frame table token is stale or unknown");
+        }
+        frameTable = acquiredTable.value();
+    }
+    ExecutionBackendCreateRequest createRequest;
+    createRequest.m_batch_identifiers = batchIdentifiers;
+    createRequest.m_frame_table = std::move(frameTable);
+    createRequest.m_enqueue = std::make_shared<const RenderingEnqueueSections>(
+        ownedInput->m_enqueue);
+    auto backend = backendFactory->create(createRequest);
     if (!backend.has_value()) {
         return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
                                     view->getRequestSequence(),

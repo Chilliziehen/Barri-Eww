@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 
 #include <vulkan/vulkan.h>
@@ -32,6 +33,19 @@ public:
     virtual void cmdBindDescriptorSets(VkPipelineBindPoint bindPoint,
                                        VkDescriptorSet descriptorSet, std::uint32_t firstSet,
                                        std::span<const std::uint32_t> dynamicOffsets) noexcept = 0;
+};
+
+/**
+ * @note ThreadSafety: Owned by one recorder; create runs per recorded batch.
+ * Creates the sink of one command buffer. The production factory returns a VkDeviceCommandSink;
+ * tests return a fake sink that records the calls.
+ */
+class RenderingCommandSinkFactory {
+public:
+    virtual ~RenderingCommandSinkFactory() = default;
+
+    [[nodiscard]] virtual std::unique_ptr<RenderingCommandSink> create(
+        VkCommandBuffer commandBuffer) = 0;
 };
 
 } // namespace BarriEww

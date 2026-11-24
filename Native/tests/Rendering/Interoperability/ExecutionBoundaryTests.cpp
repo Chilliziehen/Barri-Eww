@@ -81,9 +81,9 @@ public:
     }
 
     std::expected<std::unique_ptr<ExecutionBackend>, std::string_view> create(
-        std::vector<std::uint64_t> batchIdentifiers) override {
+        const ExecutionBackendCreateRequest& request) override {
         ++m_create_count;
-        m_batch_identifiers = batchIdentifiers;
+        m_batch_identifiers = request.m_batch_identifiers;
         m_lastBackend = new FakeExecutionBackend(m_failure_point);
         return std::unique_ptr<ExecutionBackend>(m_lastBackend);
     }

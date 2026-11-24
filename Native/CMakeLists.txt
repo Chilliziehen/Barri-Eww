@@ -119,6 +119,10 @@ if(BARRIEWW_BACKEND_VULKAN)
             src/Vulkan/VulkanPipelineMapping.cpp
             src/Vulkan/VulkanPipelineAllocator.cpp
             src/Vulkan/VulkanBatchCommandRecorder.cpp
+            src/Vulkan/VkDeviceCommandSink.cpp
+            src/Vulkan/VkDeviceDescriptorBackend.cpp
+            src/Vulkan/VkDevicePipelineBackend.cpp
+            src/Vulkan/VulkanExecutionBackendFactory.cpp
             src/Vulkan/VkDeviceCommandBackend.cpp
             src/Vulkan/VkDeviceImageAllocator.cpp
             src/Vulkan/VulkanResourceDriver.cpp
