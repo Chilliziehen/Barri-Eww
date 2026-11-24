@@ -55,6 +55,7 @@ if(BARRIEWW_BACKEND_VULKAN)
         VulkanCommandPoolTests.cpp
         VulkanUploadRecorderTests.cpp
         VulkanExecutionBackendTests.cpp
+        VulkanSlotResolverTests.cpp
         VulkanFrameLoopTests.cpp
         VulkanImageTableTests.cpp
         VulkanPipelineTableTests.cpp
