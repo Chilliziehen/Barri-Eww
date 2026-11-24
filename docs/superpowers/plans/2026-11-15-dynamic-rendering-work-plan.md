@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、6b02b5a 描述符分配、a6e23be 管线创建） | 0.2 协议面与七份夹具齐全；realize 上传与执行闭环已通；三条指令布局/解析/派发已落地；描述符分配与图形管线创建（状态映射、SPIR-V 校验、动态渲染、逐级回滚）已通，PushConstants 与 BindResourceBindings 的后端依赖均已解除；Native 199 用例 6884 断言 + shutdown 11 断言、Core 全量通过、两侧命名 0 违规 | 剩余：把分配器接进 BatchCommandRecorder（真实录制）→ G10/G12；真实 GPU 未验证
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、a6e23be 管线创建、65f4ebb 帧表保留+槽解析） | 0.2 协议面与七份夹具齐全；realize 上传与执行闭环已通；三条指令布局/解析/派发已落地；描述符与管线分配、帧表保留材质/管线节、绑定/管线槽解析（有物化对象时取句柄，否则稳定报错）已通；Native 200 用例 6896 断言 + shutdown 11 断言、Core 全量通过、两侧命名 0 违规 | 剩余：把分配器接进 BatchCommandRecorder 按 enqueue 的槽批量物化 → G10/G12；真实 GPU 未验证
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
