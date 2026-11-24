@@ -61,6 +61,7 @@ if(BARRIEWW_BACKEND_VULKAN)
         VulkanPipelineAllocatorTests.cpp
         VulkanBatchCommandRecorderTests.cpp
         VulkanExecutionBackendFactoryTests.cpp
+        VulkanRuntimeBinderTests.cpp
         VulkanFrameLoopTests.cpp
         VulkanImageTableTests.cpp
         VulkanPipelineTableTests.cpp
