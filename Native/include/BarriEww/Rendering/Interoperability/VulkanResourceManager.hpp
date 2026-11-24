@@ -33,6 +33,18 @@ public:
         const RenderingResourceSections& resources);
 
     /**
+     * @param RenderingResourceSections resources Validated resource sections
+     * @param std::shared_ptr<const RenderingMaterialSections> materials Retained sections, or null
+     * @param std::span<const std::byte> materialDataBytes DATA_BYTES of those sections
+     * @return std::expected<std::shared_ptr<FrameResourceTable>, std::string_view> Published table
+     *         candidate with the material sections attached
+     */
+    [[nodiscard]] std::expected<std::shared_ptr<FrameResourceTable>, std::string_view> realize(
+        const RenderingResourceSections& resources,
+        std::shared_ptr<const RenderingMaterialSections> materials,
+        std::span<const std::byte> materialDataBytes);
+
+    /**
      * @param FrameResourceTable& table Table whose backings are destroyed
      */
     void releaseTable(FrameResourceTable& table) noexcept;

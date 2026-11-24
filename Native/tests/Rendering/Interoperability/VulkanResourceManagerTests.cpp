@@ -239,3 +239,19 @@ TEST_CASE("Boundary refuses realize without an attached resource driver") {
                 runtimeToken, destroyResponseBuffer.data(), destroyResponseBuffer.size())
             == RenderingProtocol::m_operation_status_success);
 }
+
+TEST_CASE("Frame table retains material sections and their data bytes") {
+    FakeResourceDriver driver;
+    VulkanResourceManager manager(driver);
+    const RenderingResourceSections resources = decodeResources();
+    auto materials = std::make_shared<RenderingMaterialSections>();
+    const std::vector<std::byte> materialDataBytes{std::byte{0x11}, std::byte{0x22}};
+
+    const auto table = manager.realize(resources, materials, materialDataBytes);
+
+    REQUIRE(table.has_value());
+    REQUIRE(table.value()->getMaterials() == materials);
+    REQUIRE(table.value()->getMaterialDataBytes()
+            == std::vector<std::byte>{std::byte{0x11}, std::byte{0x22}});
+    manager.releaseTable(*table.value());
+}

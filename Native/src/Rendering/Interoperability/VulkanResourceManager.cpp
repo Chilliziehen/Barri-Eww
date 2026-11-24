@@ -86,6 +86,21 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources) {
         [this](FrameResourceTable& table) { releaseTable(table); });
 }
 
+std::expected<std::shared_ptr<FrameResourceTable>, std::string_view>
+VulkanResourceManager::realize(const RenderingResourceSections& resources,
+                               std::shared_ptr<const RenderingMaterialSections> materials,
+                               std::span<const std::byte> materialDataBytes) {
+    auto realizedTable = realize(resources);
+    if (!realizedTable.has_value()) {
+        return realizedTable;
+    }
+    std::vector<std::byte> ownedMaterialDataBytes(materialDataBytes.begin(),
+                                                  materialDataBytes.end());
+    realizedTable.value()->retainMaterialSections(std::move(materials),
+                                                  std::move(ownedMaterialDataBytes));
+    return realizedTable;
+}
+
 void VulkanResourceManager::releaseTable(FrameResourceTable& table) noexcept {
     for (const FrameResourceEntry& entry : table.getEntries()) {
         m_driver.destroyBacking(entry.m_backing_identifier);

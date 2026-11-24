@@ -7,8 +7,12 @@ namespace BarriEww {
 VulkanSlotResolver::VulkanSlotResolver(
     const VulkanBackingAccess& backingAccess,
     std::span<const Rendering::Interoperability::FrameResourceEntry> entries,
-    const Rendering::Interoperability::RenderingResourceSections& resources)
-    : m_backing_access(backingAccess), m_entries(entries), m_resources(resources) {
+    const Rendering::Interoperability::RenderingResourceSections& resources,
+    const VulkanSlotObjects* slotObjects)
+    : m_backing_access(backingAccess),
+      m_entries(entries),
+      m_resources(resources),
+      m_slot_objects(slotObjects) {
 }
 
 const Rendering::Interoperability::FrameResourceEntry* VulkanSlotResolver::findEntry(
@@ -77,16 +81,46 @@ VulkanSlotResolver::resolveResource(
     return resolvedSlot;
 }
 
-std::expected<void, std::string_view> VulkanSlotResolver::resolveBinding(
+std::expected<VkDescriptorSet, std::string_view> VulkanSlotResolver::resolveBinding(
     const Rendering::Interoperability::SlotSelection& slot) const noexcept {
-    (void) slot;
-    return std::unexpected("binding slots are not resolvable yet: descriptor allocation is missing");
+    if (m_slot_objects == nullptr) {
+        return std::unexpected("binding slots need a materialized descriptor set table");
+    }
+    const auto setIterator =
+        m_slot_objects->m_descriptor_sets.find(slot.m_selection_identifier);
+    if (setIterator == m_slot_objects->m_descriptor_sets.end()
+        || setIterator->second == VK_NULL_HANDLE) {
+        return std::unexpected("binding slot has no materialized descriptor set");
+    }
+    return setIterator->second;
 }
 
-std::expected<void, std::string_view> VulkanSlotResolver::resolvePipeline(
+std::expected<VkPipeline, std::string_view> VulkanSlotResolver::resolvePipeline(
     const Rendering::Interoperability::SlotSelection& slot) const noexcept {
-    (void) slot;
-    return std::unexpected("pipeline slots are not resolvable yet: pipeline creation is missing");
+    if (m_slot_objects == nullptr) {
+        return std::unexpected("pipeline slots need a materialized pipeline table");
+    }
+    const auto pipelineIterator =
+        m_slot_objects->m_pipelines.find(slot.m_selection_identifier);
+    if (pipelineIterator == m_slot_objects->m_pipelines.end()
+        || pipelineIterator->second == VK_NULL_HANDLE) {
+        return std::unexpected("pipeline slot has no materialized pipeline");
+    }
+    return pipelineIterator->second;
+}
+
+std::expected<VkPipelineLayout, std::string_view> VulkanSlotResolver::resolvePipelineLayout(
+    const Rendering::Interoperability::SlotSelection& slot) const noexcept {
+    if (m_slot_objects == nullptr) {
+        return std::unexpected("pipeline slots need a materialized pipeline table");
+    }
+    const auto layoutIterator =
+        m_slot_objects->m_pipeline_layouts.find(slot.m_selection_identifier);
+    if (layoutIterator == m_slot_objects->m_pipeline_layouts.end()
+        || layoutIterator->second == VK_NULL_HANDLE) {
+        return std::unexpected("pipeline slot has no materialized pipeline layout");
+    }
+    return layoutIterator->second;
 }
 
 } // namespace BarriEww

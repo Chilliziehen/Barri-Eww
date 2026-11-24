@@ -1,4 +1,5 @@
 #include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
+#include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -171,15 +172,40 @@ TEST_CASE("Slot resolver rejects stale handles and missing backings") {
     }
 }
 
-TEST_CASE("Slot resolver reports descriptor and pipeline resolution as unsupported") {
+TEST_CASE("Slot resolver resolves bindings and pipelines from materialized objects") {
     FakeBackingAccess backingAccess;
     const RenderingResourceSections resources = makeResourceSections();
     const std::vector<FrameResourceEntry> entries;
-    const VulkanSlotResolver resolver(backingAccess, entries, resources);
     SlotSelection selection;
     selection.m_selection_identifier = 400u;
     selection.m_plan_identifier = 401u;
 
-    REQUIRE_FALSE(resolver.resolveBinding(selection).has_value());
-    REQUIRE_FALSE(resolver.resolvePipeline(selection).has_value());
+    SECTION("without a materialized table every lookup fails") {
+        const VulkanSlotResolver resolver(backingAccess, entries, resources);
+        REQUIRE_FALSE(resolver.resolveBinding(selection).has_value());
+        REQUIRE_FALSE(resolver.resolvePipeline(selection).has_value());
+        REQUIRE_FALSE(resolver.resolvePipelineLayout(selection).has_value());
+    }
+    SECTION("with materialized objects every lookup succeeds") {
+        VulkanSlotObjects slotObjects;
+        slotObjects.registerBinding(
+            400u, reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(55u)));
+        slotObjects.registerPipeline(
+            400u, reinterpret_cast<VkPipeline>(static_cast<std::uintptr_t>(66u)),
+            reinterpret_cast<VkPipelineLayout>(static_cast<std::uintptr_t>(67u)));
+        const VulkanSlotResolver resolver(backingAccess, entries, resources, &slotObjects);
+
+        REQUIRE(resolver.resolveBinding(selection).value()
+                == reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(55u)));
+        REQUIRE(resolver.resolvePipeline(selection).value()
+                == reinterpret_cast<VkPipeline>(static_cast<std::uintptr_t>(66u)));
+        REQUIRE(resolver.resolvePipelineLayout(selection).value()
+                == reinterpret_cast<VkPipelineLayout>(static_cast<std::uintptr_t>(67u)));
+    }
+    SECTION("unknown identifiers stay unresolved") {
+        VulkanSlotObjects slotObjects;
+        const VulkanSlotResolver resolver(backingAccess, entries, resources, &slotObjects);
+        REQUIRE_FALSE(resolver.resolveBinding(selection).has_value());
+        REQUIRE_FALSE(resolver.resolvePipeline(selection).has_value());
+    }
 }

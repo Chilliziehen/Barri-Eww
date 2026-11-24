@@ -2,9 +2,11 @@
 
 #include "BarriEww/Rendering/Foundation/ResourceHandle.hpp"
 #include "BarriEww/Rendering/Foundation/ResourceRange.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -56,10 +58,36 @@ public:
         return m_entries;
     }
 
+    /**
+     * @note ThreadSafety: Set once before publication.
+     * Material, binding, pipeline and shader records the frame was realized with, plus their owned
+     * data bytes, so enqueue can materialize descriptor sets and pipelines without the realize
+     * input. Null means the frame was realized without material sections.
+     *
+     * @param std::shared_ptr<const RenderingMaterialSections> materials Retained sections
+     * @param std::vector<std::byte> materialDataBytes Owned DATA_BYTES of those sections
+     */
+    void retainMaterialSections(std::shared_ptr<const RenderingMaterialSections> materials,
+                                std::vector<std::byte> materialDataBytes) {
+        m_materials = std::move(materials);
+        m_material_data_bytes = std::move(materialDataBytes);
+    }
+
+    [[nodiscard]] const std::shared_ptr<const RenderingMaterialSections>& getMaterials()
+        const noexcept {
+        return m_materials;
+    }
+
+    [[nodiscard]] const std::vector<std::byte>& getMaterialDataBytes() const noexcept {
+        return m_material_data_bytes;
+    }
+
 private:
     std::uint64_t m_table_token;
     std::vector<FrameResourceEntry> m_entries;
     std::function<void(FrameResourceTable&)> m_release_callback;
+    std::shared_ptr<const RenderingMaterialSections> m_materials;
+    std::vector<std::byte> m_material_data_bytes;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

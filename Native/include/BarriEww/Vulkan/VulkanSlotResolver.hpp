@@ -6,6 +6,8 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
+#include <unordered_map>
 #include <span>
 #include <string_view>
 
@@ -31,6 +33,36 @@ struct VulkanResolvedResourceSlot {
 };
 
 /**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * Objects one execution materialized for its slots: descriptor sets by binding identifier and
+ * pipelines (with their layouts) by pipeline identifier.
+ */
+struct VulkanSlotObjects {
+    std::unordered_map<std::uint64_t, VkDescriptorSet> m_descriptor_sets;
+    std::unordered_map<std::uint64_t, VkPipeline> m_pipelines;
+    std::unordered_map<std::uint64_t, VkPipelineLayout> m_pipeline_layouts;
+
+    /**
+     * @param std::uint64_t selectionIdentifier Binding identifier to register
+     * @param VkDescriptorSet descriptorSet Materialized set
+     */
+    void registerBinding(std::uint64_t selectionIdentifier, VkDescriptorSet descriptorSet) {
+        m_descriptor_sets.insert_or_assign(selectionIdentifier, descriptorSet);
+    }
+
+    /**
+     * @param std::uint64_t selectionIdentifier Pipeline identifier to register
+     * @param VkPipeline pipeline Materialized pipeline
+     * @param VkPipelineLayout pipelineLayout Its layout
+     */
+    void registerPipeline(std::uint64_t selectionIdentifier, VkPipeline pipeline,
+                          VkPipelineLayout pipelineLayout) {
+        m_pipelines.insert_or_assign(selectionIdentifier, pipeline);
+        m_pipeline_layouts.insert_or_assign(selectionIdentifier, pipelineLayout);
+    }
+};
+
+/**
  * @note ThreadSafety: Read-only lookups on the owner thread; the frame table and the backing access
  * must outlive the resolver.
  * Resolves RESOURCE_SLOTS of one execution to the Vulkan objects of its frame table. A slot is
@@ -42,7 +74,8 @@ class VulkanSlotResolver {
 public:
     VulkanSlotResolver(const VulkanBackingAccess& backingAccess,
                        std::span<const Rendering::Interoperability::FrameResourceEntry> entries,
-                       const Rendering::Interoperability::RenderingResourceSections& resources);
+                       const Rendering::Interoperability::RenderingResourceSections& resources,
+                       const VulkanSlotObjects* slotObjects = nullptr);
 
     /**
      * @param Rendering::Interoperability::ResourceSlot& slot Slot to resolve
@@ -56,14 +89,25 @@ public:
      * @param Rendering::Interoperability::SlotSelection& slot Selection slot to resolve
      * @return std::expected<void, std::string_view> Always a stable "not supported" reason today
      */
-    [[nodiscard]] std::expected<void, std::string_view> resolveBinding(
+    /**
+     * @param Rendering::Interoperability::SlotSelection& slot Selection slot to resolve
+     * @return std::expected<VkDescriptorSet, std::string_view> Materialized set, or a stable reason
+     */
+    [[nodiscard]] std::expected<VkDescriptorSet, std::string_view> resolveBinding(
         const Rendering::Interoperability::SlotSelection& slot) const noexcept;
 
     /**
      * @param Rendering::Interoperability::SlotSelection& slot Pipeline slot to resolve
-     * @return std::expected<void, std::string_view> Always a stable "not supported" reason today
+     * @return std::expected<VkPipeline, std::string_view> Materialized pipeline, or a stable reason
      */
-    [[nodiscard]] std::expected<void, std::string_view> resolvePipeline(
+    [[nodiscard]] std::expected<VkPipeline, std::string_view> resolvePipeline(
+        const Rendering::Interoperability::SlotSelection& slot) const noexcept;
+
+    /**
+     * @param Rendering::Interoperability::SlotSelection& slot Pipeline slot whose layout is wanted
+     * @return std::expected<VkPipelineLayout, std::string_view> Its layout, or a stable reason
+     */
+    [[nodiscard]] std::expected<VkPipelineLayout, std::string_view> resolvePipelineLayout(
         const Rendering::Interoperability::SlotSelection& slot) const noexcept;
 
 private:
@@ -76,6 +120,7 @@ private:
     const VulkanBackingAccess& m_backing_access;
     std::span<const Rendering::Interoperability::FrameResourceEntry> m_entries;
     const Rendering::Interoperability::RenderingResourceSections& m_resources;
+    const VulkanSlotObjects* m_slot_objects;
 };
 
 } // namespace BarriEww
