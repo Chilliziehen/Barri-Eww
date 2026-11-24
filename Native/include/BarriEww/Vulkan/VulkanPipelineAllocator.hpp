@@ -106,6 +106,11 @@ public:
         const VulkanGraphicsPipelineRequest& request);
 
     /**
+     * @param VkPipelineLayout pipelineLayout Layout to destroy
+     */
+    void destroyLayout(VkPipelineLayout pipelineLayout) noexcept;
+
+    /**
      * @param VulkanPipelineHandles& handles Handles to destroy
      */
     void release(VulkanPipelineHandles& handles) noexcept;

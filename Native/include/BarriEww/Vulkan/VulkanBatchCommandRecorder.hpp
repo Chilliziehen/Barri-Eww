@@ -6,6 +6,7 @@
 #include "BarriEww/Vulkan/RenderingCommandSink.hpp"
 #include "BarriEww/Vulkan/VulkanBackingAccess.hpp"
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
+#include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
 
 #include <cstddef>
@@ -27,6 +28,7 @@ struct VulkanBatchCommandRecorderInput {
     const Rendering::Interoperability::RenderingEnqueueSections& m_enqueue;
     const VulkanBackingAccess& m_backing_access;
     VulkanDescriptorAllocator& m_descriptor_allocator;
+    VulkanPipelineAllocator& m_pipeline_allocator;
     VulkanSlotObjects& m_slot_objects;
     RenderingCommandSink& m_sink;
 };
@@ -57,10 +59,13 @@ public:
 private:
     [[nodiscard]] std::expected<void, std::string_view> materializeBindings();
 
+    [[nodiscard]] std::expected<void, std::string_view> materializePipelines();
+
     void releaseMaterializedObjects() noexcept;
 
     const VulkanBatchCommandRecorderInput& m_recorder_input;
     std::vector<VulkanDescriptorSetHandles> m_descriptor_sets;
+    std::vector<VulkanPipelineHandles> m_pipelines;
     bool m_is_materialized = false;
 };
 

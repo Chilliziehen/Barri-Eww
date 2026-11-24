@@ -39,6 +39,7 @@ struct VulkanResolvedResourceSlot {
  */
 struct VulkanSlotObjects {
     std::unordered_map<std::uint64_t, VkDescriptorSet> m_descriptor_sets;
+    std::unordered_map<std::uint64_t, VkDescriptorSetLayout> m_set_layouts_by_index;
     std::unordered_map<std::uint64_t, VkPipeline> m_pipelines;
     std::unordered_map<std::uint64_t, VkPipelineLayout> m_pipeline_layouts;
 
@@ -48,6 +49,26 @@ struct VulkanSlotObjects {
      */
     void registerBinding(std::uint64_t selectionIdentifier, VkDescriptorSet descriptorSet) {
         m_descriptor_sets.insert_or_assign(selectionIdentifier, descriptorSet);
+    }
+
+    /**
+     * @param std::uint64_t layoutIndex Neutral binding layout index
+     * @param VkDescriptorSetLayout setLayout Set layout created for that binding layout
+     */
+    void registerSetLayout(std::uint64_t layoutIndex, VkDescriptorSetLayout setLayout) {
+        m_set_layouts_by_index.insert_or_assign(layoutIndex, setLayout);
+    }
+
+    /**
+     * @param std::uint64_t layoutIndex Neutral binding layout index
+     * @return VkDescriptorSetLayout Set layout of that index, or VK_NULL_HANDLE
+     */
+    [[nodiscard]] VkDescriptorSetLayout findSetLayout(std::uint64_t layoutIndex) const noexcept {
+        const auto layoutIterator = m_set_layouts_by_index.find(layoutIndex);
+        if (layoutIterator == m_set_layouts_by_index.end()) {
+            return VK_NULL_HANDLE;
+        }
+        return layoutIterator->second;
     }
 
     /**

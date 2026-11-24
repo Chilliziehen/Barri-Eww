@@ -184,6 +184,12 @@ VulkanPipelineAllocator::createGraphicsPipeline(const std::uint32_t* spirvWords,
     return handles;
 }
 
+void VulkanPipelineAllocator::destroyLayout(VkPipelineLayout pipelineLayout) noexcept {
+    if (pipelineLayout != VK_NULL_HANDLE) {
+        m_backend.destroyPipelineLayout(pipelineLayout);
+    }
+}
+
 void VulkanPipelineAllocator::release(VulkanPipelineHandles& handles) noexcept {
     if (handles.m_pipeline != VK_NULL_HANDLE) {
         m_backend.destroyPipeline(handles.m_pipeline);
@@ -197,7 +203,10 @@ void VulkanPipelineAllocator::release(VulkanPipelineHandles& handles) noexcept {
         m_backend.destroyShaderModule(handles.m_vertex_shader);
         handles.m_vertex_shader = VK_NULL_HANDLE;
     }
-    handles.m_layout = VK_NULL_HANDLE;
+    if (handles.m_layout != VK_NULL_HANDLE) {
+        m_backend.destroyPipelineLayout(handles.m_layout);
+        handles.m_layout = VK_NULL_HANDLE;
+    }
 }
 
 } // namespace BarriEww

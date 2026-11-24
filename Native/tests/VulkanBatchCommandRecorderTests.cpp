@@ -7,11 +7,19 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <memory>
 #include <vector>
+
+#include "BarriEww/CommandStream/CommandStreamCompareOperation.hpp"
+#include "BarriEww/CommandStream/CommandStreamCullMode.hpp"
+#include "BarriEww/CommandStream/CommandStreamFrontFace.hpp"
+#include "BarriEww/CommandStream/CommandStreamPrimitiveTopology.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingCommandLayout.hpp"
 
 using namespace BarriEww;
 using namespace BarriEww::Rendering;
 using BarriEww::Rendering::Interoperability::BindingLayout;
+using BarriEww::Rendering::Interoperability::FrameResourceEntry;
 using BarriEww::Rendering::Interoperability::FrameResourceTable;
 using BarriEww::Rendering::Interoperability::LayoutBinding;
 using BarriEww::Rendering::Interoperability::PlanWindow;
@@ -19,6 +27,16 @@ using BarriEww::Rendering::Interoperability::RenderingEnqueueSections;
 using BarriEww::Rendering::Interoperability::RenderingMaterialSections;
 using BarriEww::Rendering::Interoperability::RenderingResourceSections;
 using BarriEww::Rendering::Interoperability::SlotSelection;
+using BarriEww::Rendering::Interoperability::CommandStream;
+using BarriEww::Rendering::Interoperability::ImageDescription;
+using BarriEww::Rendering::Interoperability::Pipeline;
+using BarriEww::Rendering::Interoperability::RenderTask;
+using BarriEww::Rendering::Interoperability::RenderingCommandLayout;
+using BarriEww::Rendering::Interoperability::ResourceRequestDescription;
+using BarriEww::Rendering::Interoperability::ResourceSlot;
+using BarriEww::Rendering::Interoperability::ShaderBlob;
+using BarriEww::Rendering::Foundation::ResourceRange;
+using BarriEww::Rendering::Foundation::ResourceRangeKind;
 
 namespace {
 
@@ -78,8 +96,12 @@ public:
 
     std::optional<VulkanImageHandles> getImage(
         std::uint64_t backingIdentifier) const noexcept override {
-        (void) backingIdentifier;
-        return std::nullopt;
+        if (backingIdentifier != 2u) {
+            return std::nullopt;
+        }
+        VulkanImageHandles handles;
+        handles.m_image = reinterpret_cast<VkImage>(static_cast<std::uintptr_t>(22u));
+        return handles;
     }
 };
 
@@ -100,6 +122,53 @@ public:
     }
 
     std::uint32_t m_clear_count = 0u;
+};
+
+class FakePipelineBackend final : public VulkanPipelineBackend {
+public:
+    std::expected<VkPipelineLayout, std::string_view> createPipelineLayout(
+        const VkPipelineLayoutCreateInfo& createInfo) override {
+        (void) createInfo;
+        ++m_layout_count;
+        return reinterpret_cast<VkPipelineLayout>(static_cast<std::uintptr_t>(7u));
+    }
+
+    std::expected<VkShaderModule, std::string_view> createShaderModule(
+        const VkShaderModuleCreateInfo& createInfo) override {
+        (void) createInfo;
+        ++m_module_count;
+        return reinterpret_cast<VkShaderModule>(
+            static_cast<std::uintptr_t>(10u + m_module_count));
+    }
+
+    std::expected<VkPipeline, std::string_view> createGraphicsPipeline(
+        const VkGraphicsPipelineCreateInfo& createInfo) override {
+        (void) createInfo;
+        ++m_pipeline_count;
+        return reinterpret_cast<VkPipeline>(static_cast<std::uintptr_t>(8u));
+    }
+
+    void destroyPipeline(VkPipeline pipeline) noexcept override {
+        (void) pipeline;
+        ++m_destroy_pipeline_count;
+    }
+
+    void destroyPipelineLayout(VkPipelineLayout pipelineLayout) noexcept override {
+        (void) pipelineLayout;
+        ++m_destroy_layout_count;
+    }
+
+    void destroyShaderModule(VkShaderModule shaderModule) noexcept override {
+        (void) shaderModule;
+        ++m_destroy_module_count;
+    }
+
+    std::uint32_t m_layout_count = 0u;
+    std::uint32_t m_module_count = 0u;
+    std::uint32_t m_pipeline_count = 0u;
+    std::uint32_t m_destroy_pipeline_count = 0u;
+    std::uint32_t m_destroy_layout_count = 0u;
+    std::uint32_t m_destroy_module_count = 0u;
 };
 
 RenderingMaterialSections makeMaterialSections() {
@@ -124,41 +193,165 @@ RenderingMaterialSections makeMaterialSections() {
 
 } // namespace
 
-TEST_CASE("Batch recorder materializes descriptor sets from retained layouts") {
+namespace {
+
+void writeUint16(std::vector<std::byte>& bytes, std::size_t offset, std::uint16_t value) {
+    bytes[offset] = static_cast<std::byte>(value & 0xFFu);
+    bytes[offset + 1u] = static_cast<std::byte>((value >> 8u) & 0xFFu);
+}
+
+void writeUint32(std::vector<std::byte>& bytes, std::size_t offset, std::uint32_t value) {
+    for (std::size_t byteIndex = 0u; byteIndex < 4u; ++byteIndex) {
+        bytes[offset + byteIndex] =
+            static_cast<std::byte>((value >> (8u * byteIndex)) & 0xFFu);
+    }
+}
+
+RenderingMaterialSections makeFullMaterialSections(std::vector<std::byte>& dataBytes) {
+    RenderingMaterialSections materials = makeMaterialSections();
+    Pipeline pipeline;
+    pipeline.m_pipeline_identifier = 31u;
+    pipeline.m_shader_version = 3u;
+    pipeline.m_layout_index = 0u;
+    pipeline.m_kind = Bindings::m_pipeline_kind_graphics;
+    pipeline.m_vertex_shader_blob_index = 0u;
+    pipeline.m_fragment_shader_blob_index = 1u;
+    pipeline.m_topology = CommandStreamPrimitiveTopology::TriangleList;
+    pipeline.m_cull_mode = CommandStreamCullMode::Back;
+    pipeline.m_front_face = CommandStreamFrontFace::CounterClockwise;
+    pipeline.m_depth_compare = CommandStreamCompareOperation::LessOrEqual;
+    pipeline.m_depth_test_enabled = true;
+    pipeline.m_depth_write_enabled = true;
+    pipeline.m_sample_count = 1u;
+    pipeline.m_dynamic_state_mask = 3u;
+    materials.m_pipelines.push_back(pipeline);
+    ShaderBlob vertexBlob;
+    vertexBlob.m_blob_relative_offset = 0u;
+    vertexBlob.m_byte_count = 20u;
+    vertexBlob.m_content_version = 1u;
+    vertexBlob.m_stage_mask = Bindings::m_stage_vertex;
+    materials.m_shader_blobs.push_back(vertexBlob);
+    ShaderBlob fragmentBlob = vertexBlob;
+    fragmentBlob.m_blob_relative_offset = 20u;
+    fragmentBlob.m_stage_mask = Bindings::m_stage_fragment;
+    materials.m_shader_blobs.push_back(fragmentBlob);
+    dataBytes.assign(40u, std::byte{0});
+    writeUint32(dataBytes, 0u, 0x07230203u);
+    writeUint32(dataBytes, 20u, 0x07230203u);
+    return materials;
+}
+
+RenderingResourceSections makeImageResources() {
+    RenderingResourceSections resources;
+    ResourceRequestDescription imageRequest;
+    imageRequest.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
+                                                               Foundation::ResourceKind::IMAGE};
+    imageRequest.m_description_kind = 1u;
+    imageRequest.m_description_index = 0u;
+    resources.m_requests.push_back(imageRequest);
+    ImageDescription imageDescription;
+    imageDescription.m_format = 5u;
+    imageDescription.m_width = 320u;
+    imageDescription.m_height = 240u;
+    imageDescription.m_depth = 1u;
+    imageDescription.m_mipmap_level_count = 1u;
+    imageDescription.m_layer_count = 1u;
+    imageDescription.m_sample_count = 1u;
+    imageDescription.m_dimension = Resources::ImageDimension::TWO_DIMENSIONAL;
+    imageDescription.m_usage_mask = 4u | 256u;
+    resources.m_image_descriptions.push_back(imageDescription);
+    return resources;
+}
+
+} // namespace
+
+TEST_CASE("Batch recorder materializes sets and pipelines then records commands") {
     FakeDescriptorBackend descriptorBackend;
     VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+    FakePipelineBackend pipelineBackend;
+    VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
     FakeBackingAccess backingAccess;
     FakeCommandSink sink;
     VulkanSlotObjects slotObjects;
-    RenderingResourceSections resources;
+    const RenderingResourceSections resources = makeImageResources();
+    std::vector<std::byte> materialDataBytes;
+    const RenderingMaterialSections materials = makeFullMaterialSections(materialDataBytes);
+
     RenderingEnqueueSections enqueue;
     SlotSelection bindingSlot;
     bindingSlot.m_selection_identifier = 400u;
     bindingSlot.m_plan_identifier = 0u;
     enqueue.m_binding_slots.push_back(bindingSlot);
-    FrameResourceTable table(1u, {});
-    table.retainMaterialSections(std::make_shared<const RenderingMaterialSections>(
-                                     makeMaterialSections()),
-                                 {});
-    const VulkanBatchCommandRecorderInput recorderInput{table, resources, enqueue, backingAccess,
-                                                        descriptorAllocator, slotObjects, sink};
+    SlotSelection pipelineSlot;
+    pipelineSlot.m_selection_identifier = 500u;
+    pipelineSlot.m_plan_identifier = 0u;
+    enqueue.m_pipeline_slots.push_back(pipelineSlot);
+    ResourceSlot imageSlot;
+    imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
+                                                             Foundation::ResourceKind::IMAGE};
+    imageSlot.m_resource_range = Foundation::ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 2u, 0u, 1u, 0u, 1u, 0u, 0u};
+    imageSlot.m_view_format = 5u;
+    imageSlot.m_view_kind = 3u;
+    imageSlot.m_table_entry_identifier = 1u;
+    enqueue.m_resource_slots.push_back(imageSlot);
+    std::vector<std::byte> commandBytes(48u, std::byte{0});
+    writeUint16(commandBytes, 0u, RenderingCommandLayout::m_opcode_clear_depth_stencil_image);
+    writeUint32(commandBytes, 4u, 48u);
+    writeUint32(commandBytes, 8u, 0u);
+    writeUint32(commandBytes, 12u, 7u);
+    writeUint32(commandBytes, 16u, 0x3F800000u);
+    writeUint32(commandBytes, 24u, 2u);
+    writeUint32(commandBytes, 32u, 1u);
+    writeUint32(commandBytes, 40u, 1u);
+    enqueue.m_command_bytes = commandBytes;
+    CommandStream stream;
+    stream.m_command_blob_relative_offset = 0u;
+    stream.m_byte_count = 48u;
+    enqueue.m_command_streams.push_back(stream);
+    RenderTask task;
+    task.m_task_identifier = 1000u;
+    task.m_pass_identifier = 7u;
+    task.m_batch_identifier = 200u;
+    task.m_command_stream_index = 0u;
+    task.m_task_kind = RenderTask::m_kind_graphics;
+    enqueue.m_render_tasks.push_back(task);
+
+    FrameResourceEntry entry;
+    entry.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
+                                                         Foundation::ResourceKind::IMAGE};
+    entry.m_backing_identifier = 2u;
+    entry.m_backing_generation = 1u;
+    entry.m_table_entry_identifier = 1u;
+    FrameResourceTable table(1u, {entry});
+    table.retainMaterialSections(
+        std::make_shared<const RenderingMaterialSections>(materials), materialDataBytes);
+    const VulkanBatchCommandRecorderInput recorderInput{
+        table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+        slotObjects, sink};
     VulkanBatchCommandRecorder recorder(recorderInput);
 
     const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
 
+    if (!recordResult.has_value()) {
+        UNSCOPED_INFO("record error: " << recordResult.error());
+    }
+    REQUIRE(recordResult.has_value());
     REQUIRE(recorder.getMaterializedBindingCount() == 1u);
     REQUIRE(descriptorBackend.m_last_binding_count == 1u);
-    REQUIRE(slotObjects.m_descriptor_sets.at(400u)
-            == reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(3u)));
-    REQUIRE_FALSE(recordResult.has_value());
-    REQUIRE(recordResult.error() == std::string_view(
-        "command recording needs the pipeline materialization step, which is not implemented yet"));
+    REQUIRE(pipelineBackend.m_pipeline_count == 1u);
+    REQUIRE(pipelineBackend.m_module_count == 2u);
+    REQUIRE(slotObjects.m_descriptor_sets.count(400u) == 1u);
+    REQUIRE(slotObjects.m_pipelines.count(500u) == 1u);
+    REQUIRE(sink.m_clear_count == 1u);
 }
 
 TEST_CASE("Batch recorder reports missing material sections and allocation failures") {
     SECTION("binding slots without retained sections") {
         FakeDescriptorBackend descriptorBackend;
         VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+        FakePipelineBackend pipelineBackend;
+        VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
         FakeBackingAccess backingAccess;
         FakeCommandSink sink;
         VulkanSlotObjects slotObjects;
@@ -169,7 +362,8 @@ TEST_CASE("Batch recorder reports missing material sections and allocation failu
         enqueue.m_binding_slots.push_back(bindingSlot);
         FrameResourceTable table(1u, {});
         const VulkanBatchCommandRecorderInput recorderInput{
-            table, resources, enqueue, backingAccess, descriptorAllocator, slotObjects, sink};
+            table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+            slotObjects, sink};
         VulkanBatchCommandRecorder recorder(recorderInput);
         const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
         REQUIRE_FALSE(recordResult.has_value());
@@ -180,6 +374,8 @@ TEST_CASE("Batch recorder reports missing material sections and allocation failu
     SECTION("descriptor allocation fails and nothing is leaked") {
         FakeDescriptorBackend descriptorBackend(/*isFailing=*/true);
         VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+        FakePipelineBackend pipelineBackend;
+        VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
         FakeBackingAccess backingAccess;
         FakeCommandSink sink;
         VulkanSlotObjects slotObjects;
@@ -193,7 +389,8 @@ TEST_CASE("Batch recorder reports missing material sections and allocation failu
                                          makeMaterialSections()),
                                      {});
         const VulkanBatchCommandRecorderInput recorderInput{
-            table, resources, enqueue, backingAccess, descriptorAllocator, slotObjects, sink};
+            table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+            slotObjects, sink};
         VulkanBatchCommandRecorder recorder(recorderInput);
         const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
         REQUIRE_FALSE(recordResult.has_value());

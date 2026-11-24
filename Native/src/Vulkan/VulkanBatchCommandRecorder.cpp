@@ -1,6 +1,7 @@
 #include "BarriEww/Vulkan/VulkanBatchCommandRecorder.hpp"
 
 #include "BarriEww/Rendering/Interoperability/RenderingCommandStream.hpp"
+#include "BarriEww/Vulkan/RenderingCommandDispatcher.hpp"
 
 namespace BarriEww {
 
@@ -51,6 +52,102 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializeBin
         m_descriptor_sets.push_back(descriptorSet.value());
         m_recorder_input.m_slot_objects.registerBinding(slot.m_selection_identifier,
                                                          descriptorSet.value().m_set);
+        m_recorder_input.m_slot_objects.registerSetLayout(
+            slot.m_plan_identifier, descriptorSet.value().m_layout);
+    }
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializePipelines() {
+    const auto& materials = m_recorder_input.m_frame_table.getMaterials();
+    const std::vector<std::byte>& dataBytes =
+        m_recorder_input.m_frame_table.getMaterialDataBytes();
+    for (const Rendering::Interoperability::SlotSelection& slot :
+         m_recorder_input.m_enqueue.m_pipeline_slots) {
+        if (!materials) {
+            return std::unexpected("pipeline slots need retained material sections");
+        }
+        const std::uint64_t pipelineIndex = slot.m_plan_identifier;
+        if (pipelineIndex >= materials->m_pipelines.size()) {
+            return std::unexpected("pipeline slot names a pipeline outside the frame table");
+        }
+        const Rendering::Interoperability::Pipeline& pipeline =
+            materials->m_pipelines[static_cast<std::size_t>(pipelineIndex)];
+        if (pipeline.m_layout_index >= materials->m_binding_layouts.size()) {
+            return std::unexpected("pipeline layout index leaves the binding layout table");
+        }
+        const VkDescriptorSetLayout setLayout =
+            m_recorder_input.m_slot_objects.findSetLayout(pipeline.m_layout_index);
+        if (setLayout == VK_NULL_HANDLE) {
+            return std::unexpected(
+                "pipeline needs its binding layout descriptor set first");
+        }
+        const auto blobOf = [&materials, &dataBytes](
+                                std::uint32_t blobIndex,
+                                std::span<const std::byte>& blob) -> bool {
+            if (blobIndex >= materials->m_shader_blobs.size()) {
+                return false;
+            }
+            const Rendering::Interoperability::ShaderBlob& shaderBlob =
+                materials->m_shader_blobs[blobIndex];
+            if (shaderBlob.m_blob_relative_offset > dataBytes.size()
+                || shaderBlob.m_byte_count
+                    > dataBytes.size() - shaderBlob.m_blob_relative_offset) {
+                return false;
+            }
+            blob = std::span<const std::byte>(
+                dataBytes.data() + shaderBlob.m_blob_relative_offset,
+                static_cast<std::size_t>(shaderBlob.m_byte_count));
+            return true;
+        };
+        std::span<const std::byte> vertexBlob;
+        std::span<const std::byte> fragmentBlob;
+        if (!blobOf(pipeline.m_vertex_shader_blob_index, vertexBlob)
+            || !blobOf(pipeline.m_fragment_shader_blob_index, fragmentBlob)) {
+            return std::unexpected("pipeline shader blob is outside the retained data bytes");
+        }
+        const Rendering::Interoperability::BindingLayout& bindingLayout =
+            materials->m_binding_layouts[static_cast<std::size_t>(pipeline.m_layout_index)];
+        auto pipelineLayout = m_recorder_input.m_pipeline_allocator.createLayout(
+            setLayout, bindingLayout.m_push_constant_byte_count,
+            bindingLayout.m_push_constant_stage_mask);
+        if (!pipelineLayout.has_value()) {
+            return std::unexpected(pipelineLayout.error());
+        }
+        VulkanGraphicsPipelineRequest request;
+        request.m_layout = pipelineLayout.value();
+        request.m_topology_code = static_cast<std::uint32_t>(pipeline.m_topology);
+        request.m_cull_mode_code = static_cast<std::uint32_t>(pipeline.m_cull_mode);
+        request.m_front_face_code = static_cast<std::uint32_t>(pipeline.m_front_face);
+        request.m_depth_compare_code = static_cast<std::uint32_t>(pipeline.m_depth_compare);
+        request.m_depth_test_enabled = pipeline.m_depth_test_enabled;
+        request.m_depth_write_enabled = pipeline.m_depth_write_enabled;
+        request.m_sample_count = pipeline.m_sample_count;
+        request.m_depth_format = pipeline.m_depth_format == 0u
+            ? VK_FORMAT_UNDEFINED
+            : static_cast<VkFormat>(pipeline.m_depth_format);
+        request.m_color_format_count = pipeline.m_color_attachment_count;
+        for (std::uint32_t colorIndex = 0u;
+             colorIndex < pipeline.m_color_attachment_count; ++colorIndex) {
+            request.m_color_formats[colorIndex] =
+                static_cast<VkFormat>(pipeline.m_color_formats[colorIndex]);
+        }
+        request.m_blend_preset_code =
+            pipeline.m_color_attachment_count == 0u ? 0u : pipeline.m_blend_modes.front();
+        request.m_dynamic_state_mask = pipeline.m_dynamic_state_mask;
+        auto handles = m_recorder_input.m_pipeline_allocator.createGraphicsPipeline(
+            reinterpret_cast<const std::uint32_t*>(vertexBlob.data()),
+            vertexBlob.size() / sizeof(std::uint32_t),
+            reinterpret_cast<const std::uint32_t*>(fragmentBlob.data()),
+            fragmentBlob.size() / sizeof(std::uint32_t), request);
+        if (!handles.has_value()) {
+            m_recorder_input.m_pipeline_allocator.destroyLayout(pipelineLayout.value());
+            return std::unexpected(handles.error());
+        }
+        handles->m_layout = pipelineLayout.value();
+        m_pipelines.push_back(handles.value());
+        m_recorder_input.m_slot_objects.registerPipeline(
+            slot.m_selection_identifier, handles.value().m_pipeline, pipelineLayout.value());
     }
     return std::expected<void, std::string_view>{};
 }
@@ -65,13 +162,70 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
             releaseMaterializedObjects();
             return std::unexpected(bindingResult.error());
         }
+        const auto pipelineResult = materializePipelines();
+        if (!pipelineResult.has_value()) {
+            releaseMaterializedObjects();
+            return std::unexpected(pipelineResult.error());
+        }
         m_is_materialized = true;
     }
-    return std::unexpected(
-        "command recording needs the pipeline materialization step, which is not implemented yet");
+    const auto& commandBytes = m_recorder_input.m_enqueue.m_command_bytes;
+    VulkanSlotObjects& slotObjects = m_recorder_input.m_slot_objects;
+    for (const Rendering::Interoperability::RenderTask& task :
+         m_recorder_input.m_enqueue.m_render_tasks) {
+        if (task.m_batch_identifier != batchIdentifier
+            || task.m_command_stream_index == 0xFFFFFFFFu) {
+            continue;
+        }
+        if (task.m_command_stream_index >= m_recorder_input.m_enqueue.m_command_streams.size()) {
+            return std::unexpected("task command stream index leaves its table");
+        }
+        const Rendering::Interoperability::CommandStream& stream =
+            m_recorder_input.m_enqueue.m_command_streams[task.m_command_stream_index];
+        const std::span<const std::byte> streamBytes(
+            commandBytes.data() + stream.m_command_blob_relative_offset,
+            static_cast<std::size_t>(stream.m_byte_count));
+        const auto commands =
+            Rendering::Interoperability::RenderingCommandStreamParser::parse(streamBytes);
+        if (!commands.has_value()) {
+            return std::unexpected(commands.error());
+        }
+        const VulkanSlotResolver resolver(m_recorder_input.m_backing_access,
+                                          m_recorder_input.m_frame_table.getEntries(),
+                                          m_recorder_input.m_resources, &slotObjects);
+        RenderingCommandBindingState bindingState;
+        for (const Rendering::Interoperability::SlotSelection& slot :
+             m_recorder_input.m_enqueue.m_pipeline_slots) {
+            const auto pipelineLayout = resolver.resolvePipelineLayout(slot);
+            if (pipelineLayout.has_value()) {
+                bindingState.m_graphics_pipeline_layout = pipelineLayout.value();
+                break;
+            }
+        }
+        for (const Rendering::Interoperability::SlotSelection& slot :
+             m_recorder_input.m_enqueue.m_binding_slots) {
+            const auto descriptorSet = resolver.resolveBinding(slot);
+            if (descriptorSet.has_value()) {
+                bindingState.m_graphics_descriptor_set = descriptorSet.value();
+                break;
+            }
+        }
+        RenderingCommandDispatcher dispatcher(
+            resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState,
+            m_recorder_input.m_sink);
+        const auto dispatchResult = dispatcher.dispatch(commands.value());
+        if (!dispatchResult.has_value()) {
+            return std::unexpected(dispatchResult.error());
+        }
+    }
+    return std::expected<void, std::string_view>{};
 }
 
 void VulkanBatchCommandRecorder::releaseMaterializedObjects() noexcept {
+    for (VulkanPipelineHandles& handles : m_pipelines) {
+        m_recorder_input.m_pipeline_allocator.release(handles);
+    }
+    m_pipelines.clear();
     for (VulkanDescriptorSetHandles& handles : m_descriptor_sets) {
         m_recorder_input.m_descriptor_allocator.release(handles);
     }
