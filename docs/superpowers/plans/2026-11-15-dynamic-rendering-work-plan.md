@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、7bd9a2c realize 上传、b374b7d 提交状态机） | 0.2 协议面与七份夹具齐全；真实分配/能力/命令池/上传录制与 realize 同步上传已通；提交协调状态机与失败路径（录制失败、部分提交保留 receipt、取消/设备丢失、release 幂等）已落地并有 fake backend 测试；Native 175 用例 6632 断言 + shutdown 11 断言、Core 全量通过、两侧命名 0 违规 | 剩余：真实 ExecutionBackend（录制命令流 + 提交 + 完成查询）→ 接 boundary enqueue/poll/submit → G10/G12 |
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、b374b7d 状态机、2efb8e6 执行后端） | 0.2 协议面与七份夹具齐全；分配/能力/命令池/上传/realize 同步上传已通；提交状态机与真实执行后端（逐批录制+提交+fence 完成查询，未挂 recorder 时拒绝而非空提交）已落地；Native 179 用例 6664 断言 + shutdown 11 断言、Core 全量通过、两侧命名 0 违规 | 剩余：0.2 命令流解释器（BatchCommandRecorder 实现）→ 接 boundary enqueue/poll/submit → G10/G12
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
