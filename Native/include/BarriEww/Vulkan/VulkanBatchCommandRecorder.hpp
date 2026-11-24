@@ -1,0 +1,67 @@
+#pragma once
+
+#include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
+#include "BarriEww/Vulkan/BatchCommandRecorder.hpp"
+#include "BarriEww/Vulkan/RenderingCommandSink.hpp"
+#include "BarriEww/Vulkan/VulkanBackingAccess.hpp"
+#include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
+#include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <string_view>
+#include <vector>
+
+namespace BarriEww {
+
+/**
+ * @note ThreadSafety: Immutable value; safe to share across threads.
+ * Everything the recorder needs: the realized frame table, the enqueue sections, the backing access
+ * and the descriptor allocator. The recorder never takes ownership of these objects.
+ */
+struct VulkanBatchCommandRecorderInput {
+    const Rendering::Interoperability::FrameResourceTable& m_frame_table;
+    const Rendering::Interoperability::RenderingResourceSections& m_resources;
+    const Rendering::Interoperability::RenderingEnqueueSections& m_enqueue;
+    const VulkanBackingAccess& m_backing_access;
+    VulkanDescriptorAllocator& m_descriptor_allocator;
+    VulkanSlotObjects& m_slot_objects;
+    RenderingCommandSink& m_sink;
+};
+
+/**
+ * @note ThreadSafety: Owned by one execution backend and used on the record thread.
+ * Materializes one descriptor set per BINDING_SLOTS entry from the retained binding layouts, then
+ * records every command stream of the batch through the 0.2 dispatcher. Pipeline materialization
+ * needs the per-pipeline layout/set-layout pairing and is not implemented here yet; pipeline slots
+ * are therefore only usable when the caller pre-populated VulkanSlotObjects. Any failure releases
+ * every descriptor set created so far, so the coordinator records FAILED(RECORDING_FAILED) without
+ * leaking objects.
+ */
+class VulkanBatchCommandRecorder final : public BatchCommandRecorder {
+public:
+    explicit VulkanBatchCommandRecorder(const VulkanBatchCommandRecorderInput& recorderInput);
+
+    ~VulkanBatchCommandRecorder() override;
+
+    [[nodiscard]] std::expected<void, std::string_view> recordBatch(
+        std::uint64_t batchIdentifier, VkCommandBuffer commandBuffer) override;
+
+    /**
+     * @return std::size_t Number of descriptor sets materialized by this recorder
+     */
+    [[nodiscard]] std::size_t getMaterializedBindingCount() const noexcept;
+
+private:
+    [[nodiscard]] std::expected<void, std::string_view> materializeBindings();
+
+    void releaseMaterializedObjects() noexcept;
+
+    const VulkanBatchCommandRecorderInput& m_recorder_input;
+    std::vector<VulkanDescriptorSetHandles> m_descriptor_sets;
+    bool m_is_materialized = false;
+};
+
+} // namespace BarriEww
