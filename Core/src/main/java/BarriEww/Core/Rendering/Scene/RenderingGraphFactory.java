@@ -22,9 +22,10 @@ import java.util.Objects;
 /**
  * @note ThreadSafety: Stateless; every method builds immutable values on the calling thread.
  * Built-in reference graphs. {@link #createClearGraph} is the minimal dynamic path: one clear
- * producer that owns the whole colour and depth scope, followed by one explicit readback pass that
- * copies the colour image into a host-readable buffer. The graph stays correct for a scene with
- * zero render objects because the producer is an output owner, never a per-candidate pass.
+ * producer that owns the whole colour and depth scope, and a READBACK output declared on the same
+ * colour image so the runtime copies it to host bytes when the caller reads it. The graph stays
+ * correct for a scene with zero render objects because the producer is an output owner, never a
+ * per-candidate pass.
  */
 public final class RenderingGraphFactory {
     /** Name suffix of the presentation output. */
@@ -36,8 +37,8 @@ public final class RenderingGraphFactory {
     /**
      * @note ThreadSafety: Pure function over immutable values.
      * Builds the end-to-end clear graph: colour slot 0 and depth slot -1 are cleared by the
-     * producer, the readback pass reads the cleared colour image and writes the host-readable
-     * buffer, and both the presentation and readback outputs keep their producers live.
+     * producer, the presentation and readback outputs both name the cleared colour image, and the
+     * runtime copies that image to host bytes when a readback request asks for it.
      *
      * @param long graphIdentifier Stable graph identity
      * @param long definitionRevision Revision of this definition
@@ -46,10 +47,8 @@ public final class RenderingGraphFactory {
      * @param ResourceRange colorRange Colour image range
      * @param ResourceHandle depthImage Depth attachment image
      * @param ResourceRange depthRange Depth image range
-     * @param ResourceHandle readbackBuffer Host-readable destination buffer
-     * @param ResourceRange readbackRange Destination buffer range
      * @param GraphIdentityAllocator identityAllocator Allocator of the graph identities
-     * @return GraphDefinition Definition with a clear producer and a readback pass, no uploads
+     * @return GraphDefinition Definition with one clear producer and two outputs, no uploads
      * @throws GraphValidationException When an identity cannot be allocated
      */
     public static GraphDefinition createClearGraph(long graphIdentifier, long definitionRevision,
@@ -58,8 +57,6 @@ public final class RenderingGraphFactory {
                                                    ResourceRange colorRange,
                                                    ResourceHandle depthImage,
                                                    ResourceRange depthRange,
-                                                   ResourceHandle readbackBuffer,
-                                                   ResourceRange readbackRange,
                                                    GraphIdentityAllocator identityAllocator)
             throws GraphValidationException {
         Objects.requireNonNull(configuration, "configuration");
@@ -67,8 +64,6 @@ public final class RenderingGraphFactory {
         Objects.requireNonNull(colorRange, "colorRange");
         Objects.requireNonNull(depthImage, "depthImage");
         Objects.requireNonNull(depthRange, "depthRange");
-        Objects.requireNonNull(readbackBuffer, "readbackBuffer");
-        Objects.requireNonNull(readbackRange, "readbackRange");
         Objects.requireNonNull(identityAllocator, "identityAllocator");
         if (graphIdentifier <= 0L) {
             throw new IllegalArgumentException(
@@ -79,40 +74,20 @@ public final class RenderingGraphFactory {
                     "definitionRevision must be positive: " + definitionRevision);
         }
         final long clearPassIdentifier = identityAllocator.allocateIdentifier();
-        final long readbackPassIdentifier = identityAllocator.allocateIdentifier();
 
         RenderPassNode clearPass = new RenderPassNode(clearPassIdentifier, "clear",
                 new RenderingDescription(List.of(), List.of(), null,
                         ClearPassHelper.buildAttachmentConfiguration(configuration, colorImage,
                                 colorRange, depthImage, depthRange)),
                 PassExecutionDomain.GRAPHICS, PassSideEffect.NONE);
-        RenderPassNode readbackPass = new RenderPassNode(readbackPassIdentifier, "readback",
-                new RenderingDescription(
-                        List.of(new ResourceAccess(
-                                ResourceReference.forLeaf(colorImage, colorRange),
-                                BarriEww.Core.Rendering.Foundation.AccessMode.READ,
-                                ResourceUsage.TRANSFER_SOURCE,
-                                BarriEww.Core.Rendering.Graph.InitializationAction.NONE,
-                                WriteCoverage.NO_DEFINED_CONTENT, ResourceStorePolicy.STORE,
-                                "readback source")),
-                        List.of(new ResourceAccess(
-                                ResourceReference.forLeaf(readbackBuffer, readbackRange),
-                                BarriEww.Core.Rendering.Foundation.AccessMode.WRITE,
-                                ResourceUsage.TRANSFER_DESTINATION,
-                                BarriEww.Core.Rendering.Graph.InitializationAction.NONE,
-                                WriteCoverage.FULL_RANGE, ResourceStorePolicy.STORE,
-                                "readback destination")),
-                        null, null),
-                PassExecutionDomain.TRANSFER, PassSideEffect.NONE);
-
         List<GraphOutputDeclaration> outputs = List.of(
                 new GraphOutputDeclaration(m_presentation_output_name,
                         ResourceReference.forLeaf(colorImage, colorRange),
                         GraphOutputKind.PRESENTATION, ResourceUsage.PRESENT),
                 new GraphOutputDeclaration(configuration.getReadbackOutputName(),
-                        ResourceReference.forLeaf(readbackBuffer, readbackRange),
+                        ResourceReference.forLeaf(colorImage, colorRange),
                         GraphOutputKind.READBACK, ResourceUsage.HOST_READ));
         return new GraphDefinition(graphIdentifier, definitionRevision,
-                List.of(clearPass, readbackPass), List.of(), List.of(), List.of(), outputs, 0L);
+                List.of(clearPass), List.of(), List.of(), List.of(), outputs, 0L);
     }
 }

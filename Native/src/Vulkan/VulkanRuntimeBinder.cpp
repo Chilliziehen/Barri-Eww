@@ -36,7 +36,8 @@ VulkanRuntimeBinder::VulkanRuntimeBinder(VulkanBufferAllocator& bufferAllocator,
       m_frame_output_reader(m_logical_device == VK_NULL_HANDLE
                                 ? nullptr
                                 : std::make_unique<VulkanFrameOutputReader>(
-                                      m_logical_device, *m_resource_driver)) {
+                                      m_logical_device, *m_resource_driver, m_command_backend,
+                                      m_upload_backend, m_queue, m_queue_family_index)) {
 }
 
 VulkanRuntimeBinder::~VulkanRuntimeBinder() = default;

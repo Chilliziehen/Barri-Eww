@@ -95,7 +95,6 @@ class ClearGraphRequestEncodingTests {
         LogicalResourceRegistry registry = new LogicalResourceRegistry(701L, 4);
         ResourceHandle colorHandle;
         ResourceHandle depthHandle;
-        ResourceHandle readbackHandle;
         try (ResourceEditTransaction editTransaction = registry.beginEdit(1L)) {
             colorHandle = editTransaction.create(new ImageResourceDescription(
                     ResourceOwnership.TRANSIENT, ImageDimension.TWO_DIMENSIONAL,
@@ -106,18 +105,12 @@ class ClearGraphRequestEncodingTests {
                     ResourceOwnership.TRANSIENT, ImageDimension.TWO_DIMENSIONAL,
                     CommandStreamImageFormat.D32_FLOAT, m_width, m_height, 1, 1, 1, 1,
                     Set.of(ResourceUsage.DEPTH_STENCIL_ATTACHMENT)), List.of(), List.of());
-            readbackHandle = editTransaction.create(new BufferResourceDescription(
-                    ResourceOwnership.TRANSIENT, m_readback_byte_count, 4L,
-                    CommandStreamBufferMemoryKind.HOST_VISIBLE_READBACK,
-                    Set.of(ResourceUsage.TRANSFER_DESTINATION, ResourceUsage.HOST_READ)),
-                    List.of(), List.of());
             editTransaction.commit();
         }
         LogicalResourceSnapshot snapshot = registry.freeze(m_execution_identity);
         ClearGraphConfiguration configuration = createConfiguration();
         GraphDefinition definition = RenderingGraphFactory.createClearGraph(701L, 1L,
                 configuration, colorHandle, colorRange(), depthHandle, depthRange(),
-                readbackHandle, ResourceRange.createBufferRange(0L, m_readback_byte_count),
                 new GraphIdentityAllocator());
 
         GraphPreparationTransaction preparation = new GraphPreparationTransaction(
@@ -130,8 +123,6 @@ class ClearGraphRequestEncodingTests {
         ClearPassHelper.declareClearPass(clearEditor, configuration, colorHandle, colorRange(),
                 depthHandle, depthRange());
         clearEditor.finish(true, emptySelection, List.of(), 1L);
-        preparation.openPassEditor(definition.getPassNodes().get(1).getPassIdentifier())
-                .finish(true, emptySelection, List.of(), 1L);
         FramePlan framePlan = new RenderGraphCompiler().compile(preparation.freeze(snapshot),
                 createCapabilities(), RenderingLimits.createDevelopmentDefaults());
 
@@ -151,15 +142,7 @@ class ClearGraphRequestEncodingTests {
                                         CommandStreamImageFormat.D32_FLOAT, m_width, m_height, 1,
                                         1, 1, 1,
                                         Set.of(ResourceUsage.DEPTH_STENCIL_ATTACHMENT)),
-                                List.of(depthRange()), List.of(), 0L),
-                        new ResourceRequestEntry(readbackHandle, 1L, 1L,
-                                new BufferResourceDescription(ResourceOwnership.TRANSIENT,
-                                        m_readback_byte_count, 4L,
-                                        CommandStreamBufferMemoryKind.HOST_VISIBLE_READBACK,
-                                        Set.of(ResourceUsage.TRANSFER_DESTINATION,
-                                                ResourceUsage.HOST_READ)),
-                                List.of(ResourceRange.createBufferRange(0L, m_readback_byte_count)),
-                                List.of(), 0L)),
+                                List.of(depthRange()), List.of(), 0L)),
                 List.of(), List.of());
 
         byte[] createRequestBytes = RenderingProtocolGoldenGenerator.buildRuntimeCreateRequest();

@@ -24,6 +24,12 @@ struct FrameOutputEntry {
     Foundation::ResourceHandle m_resource_handle;
     Foundation::ResourceRange m_resource_range;
     Graph::GraphOutputKind m_output_kind = Graph::GraphOutputKind::PRESENTATION;
+    /* Base-mip extent and texel size of an image output; zero for a buffer output. The readback
+       step needs them to copy exactly the exported subresource. */
+    std::uint32_t m_width = 0u;
+    std::uint32_t m_height = 0u;
+    std::uint32_t m_depth = 0u;
+    std::uint32_t m_texel_byte_size = 0u;
 };
 
 /**

@@ -263,4 +263,6 @@ Native消费该task只录制table拥有的copy/visibility操作：device-local�
 
 调用方持NativeExecutionTicket至复制结果完成；通过 `NativeRenderingRuntime.readCompletedOutput(ticket,outputName,byteOffset,byteCount)`读取。未完成返回NOT_READY受检失败；实际producer全部完成后Native invalidate非coherent映射、同步复制到本次response，再返回独立Java byte[]；后者可在ticket关闭后继续读。分片读取每次范围受限，票据close后再读取STALE_HANDLE；缺named READBACK output拒绝，不准任意读所有frame buffers。
 
-测试正确像素/row packing、部分切片、越界/溢出、未完成重试、producer未submit、readback时取消/close线程规则、noncoherent invalidate与allocation bounds、帧释放不改变已返回Java bytes。G12的最小图使用empty GBuffer必要颜色输出→Readback Pass，真正走新动态链；用于presentation时另走ToneMapping/输出编码，不能拿alpha未定义的GBuffer颜色直接宣称可呈现。
+测试正确像素/row packing、部分切片、越界/溢出、未完成重试、producer未submit、readback时取消/close线程规则、noncoherent invalidate与allocation bounds、帧释放不改变已返回Java bytes。
+
+**G12 首轮验收的拷贝机制（2026-11-24 所有者批准）**：首轮端到端 readback 由 runtime 在读取时执行——`VulkanFrameOutputReader` 对导出的图像做 `ATTACHMENT → TRANSFER_SRC_OPTIMAL` 屏障、`vkCmdCopyImageToBuffer` 到 host-visible staging、恢复原布局并按窗口返回自有字节；图的契约不变（显式 READBACK 输出 + `TRANSFER_SOURCE` 读声明 + `HOST_READ` 终态）。`CommandStreamWriter.appendCopyImageToBuffer`（0x0047）的 BECS COPY 任务仍是后续真实绘制图的正式通路：当前 `CommandBufferRecorder` 依赖的 `VulkanBufferTable`/`VulkanImageTable` 是拥有型（析构销毁句柄），要复用它们必须新增帧资源的借用视图，因此不在首轮验收中引入。G12的最小图使用empty GBuffer必要颜色输出→Readback Pass，真正走新动态链；用于presentation时另走ToneMapping/输出编码，不能拿alpha未定义的GBuffer颜色直接宣称可呈现。

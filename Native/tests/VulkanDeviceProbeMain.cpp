@@ -15,6 +15,7 @@
 #include "BarriEww/Vulkan/VkDeviceUploadBackend.hpp"
 #include "BarriEww/Vulkan/VulkanCommandPool.hpp"
 #include "BarriEww/Vulkan/VulkanDeviceRuntimeBinding.hpp"
+#include "BarriEww/Vulkan/VulkanFrameOutputReader.hpp"
 #include "BarriEww/Vulkan/VulkanResourceDriver.hpp"
 #include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
 
@@ -279,6 +280,130 @@ bool runDepthClearProbe(BarriEww::VulkanResourceDriver& driver,
     return clearedTexelCount == texelCount;
 }
 
+/**
+ * Clears a colour image on the device, then reads it back through the production frame output
+ * reader, so the readback step itself is proven against real Vulkan.
+ */
+bool runColourReadbackProbe(BarriEww::VulkanResourceDriver& driver,
+                            BarriEww::VkDeviceUploadBackend& uploadBackend,
+                            BarriEww::VkDeviceCommandBackend& commandBackend, VkDevice logicalDevice,
+                            VkQueue graphicsQueue, std::uint32_t graphicsQueueFamily) {
+    using namespace BarriEww::Rendering;
+    using namespace BarriEww::Rendering::Interoperability;
+
+    constexpr std::uint32_t m_width = 32u;
+    constexpr std::uint32_t m_height = 32u;
+    constexpr float m_clear_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+
+    ResourceDriver::ImageAllocationRequest imageRequest;
+    imageRequest.m_format = 1u; // R8G8B8A8_UNORM
+    imageRequest.m_width = m_width;
+    imageRequest.m_height = m_height;
+    imageRequest.m_depth = 1u;
+    imageRequest.m_mipmap_level_count = 1u;
+    imageRequest.m_layer_count = 1u;
+    imageRequest.m_sample_count = 1u;
+    imageRequest.m_dimension = 2u;
+    imageRequest.m_usage_mask = 2u | 128u; // colour attachment + transfer source
+    const auto imageBacking = driver.createImage(imageRequest);
+    if (!imageBacking.has_value()) {
+        std::printf("readback probe: createImage failed: %s\n",
+                    std::string(imageBacking.error()).c_str());
+        return false;
+    }
+    const auto imageHandles = driver.getImage(imageBacking->m_backing_identifier);
+    if (!imageHandles.has_value()) {
+        std::printf("readback probe: image handles unavailable\n");
+        driver.destroyBacking(imageBacking->m_backing_identifier);
+        return false;
+    }
+
+    BarriEww::VulkanCommandPool commandPool(commandBackend, graphicsQueueFamily, graphicsQueue);
+    const auto cleared = commandPool.execute(
+        [&](VkCommandBuffer commandBuffer) -> std::expected<void, std::string_view> {
+            uploadBackend.cmdImageBarrier(commandBuffer, imageHandles->m_image,
+                                          VK_IMAGE_LAYOUT_UNDEFINED,
+                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                          VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u);
+            VkClearColorValue clearValue{};
+            for (int component = 0; component < 4; ++component) {
+                clearValue.float32[component] = m_clear_color[component];
+            }
+            VkImageSubresourceRange range{};
+            range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            range.levelCount = 1u;
+            range.layerCount = 1u;
+            vkCmdClearColorImage(commandBuffer, imageHandles->m_image,
+                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clearValue, 1u, &range);
+            uploadBackend.cmdImageBarrier(commandBuffer, imageHandles->m_image,
+                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                          VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                          VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u);
+            return std::expected<void, std::string_view>{};
+        },
+        5000000000u);
+    if (!cleared.has_value()) {
+        std::printf("readback probe: clear submission failed: %s\n",
+                    std::string(cleared.error()).c_str());
+        driver.destroyBacking(imageBacking->m_backing_identifier);
+        return false;
+    }
+
+    Foundation::ResourceHandle handle{1u, 0u, 1u, Foundation::ResourceKind::IMAGE};
+    Foundation::ResourceRange range;
+    range.m_kind = Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES;
+    range.m_aspect_mask = Foundation::ResourceRange::m_color_aspect_mask;
+    range.m_mipmap_level_count = 1u;
+    range.m_array_layer_count = 1u;
+
+    FrameOutputEntry outputEntry;
+    outputEntry.m_output_name = "probe.color";
+    outputEntry.m_resource_handle = handle;
+    outputEntry.m_resource_range = range;
+    outputEntry.m_output_kind = Graph::GraphOutputKind::READBACK;
+    outputEntry.m_width = m_width;
+    outputEntry.m_height = m_height;
+    outputEntry.m_depth = 1u;
+    outputEntry.m_texel_byte_size = 4u;
+
+    FrameResourceEntry tableEntry;
+    tableEntry.m_resource_handle = handle;
+    tableEntry.m_resource_range = range;
+    tableEntry.m_backing_identifier = imageBacking->m_backing_identifier;
+    tableEntry.m_backing_generation = imageBacking->m_backing_generation;
+    tableEntry.m_table_entry_identifier = 1u;
+    const std::vector<FrameResourceEntry> tableEntries{tableEntry};
+    FrameResourceTable frameTable(1u, tableEntries);
+
+    BarriEww::VulkanFrameOutputReader reader(logicalDevice, driver, commandBackend, uploadBackend,
+                                             graphicsQueue, graphicsQueueFamily);
+    const std::uint64_t byteCount =
+        static_cast<std::uint64_t>(m_width) * m_height * 4u;
+    const auto readbackBytes = reader.read(frameTable, outputEntry, 0u,
+                                           static_cast<std::uint32_t>(byteCount), 5000000000u);
+    if (!readbackBytes.has_value()) {
+        std::printf("readback probe: read failed: %s\n",
+                    std::string(readbackBytes.error()).c_str());
+        driver.destroyBacking(imageBacking->m_backing_identifier);
+        return false;
+    }
+    const auto* texels = reinterpret_cast<const std::uint8_t*>(readbackBytes->data());
+    std::size_t matchingTexelCount = 0u;
+    const std::size_t texelCount = static_cast<std::size_t>(m_width) * m_height;
+    for (std::size_t texelIndex = 0u; texelIndex < texelCount; ++texelIndex) {
+        const std::uint8_t* texel = texels + texelIndex * 4u;
+        if (texel[0] == 64u && texel[1] == 128u && texel[2] == 191u && texel[3] == 255u) {
+            ++matchingTexelCount;
+        }
+    }
+    std::printf("readback probe: rgba(%u,%u,%u,%u) matching texels=%zu/%zu\n",
+                static_cast<unsigned>(texels[0]), static_cast<unsigned>(texels[1]),
+                static_cast<unsigned>(texels[2]), static_cast<unsigned>(texels[3]),
+                matchingTexelCount, texelCount);
+    driver.destroyBacking(imageBacking->m_backing_identifier);
+    return matchingTexelCount == texelCount;
+}
+
 } // namespace
 
 int main() {
@@ -533,6 +658,11 @@ int main() {
                             graphicsFamily.value())
         && exitCode == 0u) {
         exitCode = 9u;
+    }
+    if (!runColourReadbackProbe(driver, uploadBackend, commandBackend, logicalDevice,
+                                graphicsQueue, graphicsFamily.value())
+        && exitCode == 0u) {
+        exitCode = 10u;
     }
 
     vkDeviceWaitIdle(logicalDevice);

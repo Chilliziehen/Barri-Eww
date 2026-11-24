@@ -352,11 +352,36 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
                     > ownedInput->m_plan.m_data_bytes.size() - nameOffset) {
                 continue;
             }
-            outputEntries.push_back(FrameOutputEntry{
+            FrameOutputEntry outputEntry{
                 std::string(reinterpret_cast<const char*>(
                                 ownedInput->m_plan.m_data_bytes.data() + nameOffset),
                             output.m_output_name_byte_count),
-                output.m_resource_handle, output.m_resource_range, output.m_output_kind});
+                output.m_resource_handle, output.m_resource_range, output.m_output_kind};
+            if (output.m_resource_handle.m_resource_kind
+                == Foundation::ResourceKind::IMAGE) {
+                for (const ResourceRequestDescription& request :
+                     ownedInput->m_resources.m_requests) {
+                    if (!(request.m_resource_handle == output.m_resource_handle)) {
+                        continue;
+                    }
+                    if (request.m_description_index
+                        >= ownedInput->m_resources.m_image_descriptions.size()) {
+                        break;
+                    }
+                    const ImageDescription& description =
+                        ownedInput->m_resources.m_image_descriptions[
+                            static_cast<std::size_t>(request.m_description_index)];
+                    const auto format =
+                        static_cast<CommandStreamImageFormat>(description.m_format);
+                    outputEntry.m_width = description.m_width;
+                    outputEntry.m_height = description.m_height;
+                    outputEntry.m_depth = description.m_depth;
+                    outputEntry.m_texel_byte_size =
+                        commandStreamImageFormatTexelByteSize(format);
+                    break;
+                }
+            }
+            outputEntries.push_back(std::move(outputEntry));
         }
         table->retainOutputs(std::move(outputEntries));
     }

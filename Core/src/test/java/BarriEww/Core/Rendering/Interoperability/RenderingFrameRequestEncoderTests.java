@@ -1,6 +1,7 @@
 package BarriEww.Core.Rendering.Interoperability;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -146,8 +147,7 @@ class RenderingFrameRequestEncoderTests {
         LogicalResourceSnapshot snapshot = registry.freeze(m_execution_identity);
         ClearGraphConfiguration configuration = createConfiguration();
         GraphDefinition definition = RenderingGraphFactory.createClearGraph(702L, 1L,
-                configuration, handles[0], colorRange(), handles[1], depthRange(), handles[2],
-                ResourceRange.createBufferRange(0L, m_readback_byte_count),
+                configuration, handles[0], colorRange(), handles[1], depthRange(),
                 new GraphIdentityAllocator());
         GraphPreparationTransaction preparation = new GraphPreparationTransaction(
                 m_execution_identity, definition, List.of(),
@@ -159,16 +159,12 @@ class RenderingFrameRequestEncoderTests {
         ClearPassHelper.declareClearPass(clearEditor, configuration, handles[0], colorRange(),
                 handles[1], depthRange());
         clearEditor.finish(true, emptySelection, List.of(), 1L);
-        preparation.openPassEditor(definition.getPassNodes().get(1).getPassIdentifier())
-                .finish(true, emptySelection, List.of(), 1L);
         encoded.m_frame_plan = new RenderGraphCompiler().compile(preparation.freeze(snapshot),
                 createCapabilities(), RenderingLimits.createDevelopmentDefaults());
         encoded.m_requests = new ResourceRequestBatch(m_execution_identity,
-                List.of(colorEntry(handles[0]), depthEntry(handles[1]),
-                        readbackEntry(handles[2])), List.of(), List.of());
+                List.of(colorEntry(handles[0]), depthEntry(handles[1])), List.of(), List.of());
         encoded.m_color_handle = handles[0];
         encoded.m_depth_handle = handles[1];
-        encoded.m_readback_handle = handles[2];
         return encoded;
     }
 
@@ -204,13 +200,11 @@ class RenderingFrameRequestEncoderTests {
                     envelope.get(m_integer_layout, 12L));
             assertEquals(3L, envelope.get(m_long_layout, 24L));
             Map<Integer, long[]> directory = readDirectory(envelope);
-            assertEquals(2L, directory.get(RenderingProtocolSection.m_planned_passes)[2]);
-            assertEquals(2L, directory.get(RenderingProtocolSection.m_planned_passes)[2]);
+            assertEquals(1L, directory.get(RenderingProtocolSection.m_planned_passes)[2]);
             assertEquals(1L, directory.get(RenderingProtocolSection.m_rendering_scopes)[2]);
             assertEquals(2L, directory.get(RenderingProtocolSection.m_pass_attachments)[2]);
-            assertEquals(3L, directory.get(RenderingProtocolSection.m_resource_requests)[2]);
+            assertEquals(2L, directory.get(RenderingProtocolSection.m_resource_requests)[2]);
             assertEquals(2L, directory.get(RenderingProtocolSection.m_image_descriptions)[2]);
-            assertEquals(1L, directory.get(RenderingProtocolSection.m_buffer_descriptions)[2]);
             assertEquals(2L, directory.get(RenderingProtocolSection.m_graph_outputs)[2]);
             assertTrue(directory.get(RenderingProtocolSection.m_data_bytes)[3] > 0L);
         }
@@ -240,8 +234,7 @@ class RenderingFrameRequestEncoderTests {
                 MemorySegment target = arena.allocate(65536L, 8L);
                 RenderingRequestWriter writer = new RenderingRequestWriter(target, 24);
                 List<ResourceRequestEntry> entries = List.of(
-                        colorEntry(encoded.m_color_handle), depthEntry(encoded.m_depth_handle),
-                        readbackEntry(encoded.m_readback_handle));
+                        colorEntry(encoded.m_color_handle), depthEntry(encoded.m_depth_handle));
                 RenderingFrameRequestEncoder.writeEnqueue(writer, 4L, m_execution_identity, 77L,
                         encoded.m_frame_plan, taskBatch, entries,
                         new ReadbackDeclaration("clear.readback", 0L, (int) m_readback_byte_count));
@@ -256,7 +249,7 @@ class RenderingFrameRequestEncoderTests {
                 assertEquals(2L, directory.get(RenderingProtocolSection.m_use_indices)[2]);
                 assertEquals(1L, directory.get(RenderingProtocolSection.m_command_streams)[2]);
                 assertEquals(8L, directory.get(RenderingProtocolSection.m_command_bytes)[3]);
-                assertEquals(3L, directory.get(RenderingProtocolSection.m_resource_slots)[2]);
+                assertEquals(2L, directory.get(RenderingProtocolSection.m_resource_slots)[2]);
                 assertEquals(1L, directory.get(RenderingProtocolSection.m_readback_request)[2]);
 
                 long dataOffset = directory.get(RenderingProtocolSection.m_data_bytes)[1];
@@ -268,6 +261,62 @@ class RenderingFrameRequestEncoderTests {
                 }
                 assertArrayEquals("clear.readback".getBytes(java.nio.charset.StandardCharsets.UTF_8),
                         nameBytes);
+            }
+        }
+    }
+
+    @Test
+    void readbackDeclarationValidatesItsDomainAndComparesByValue() {
+        ReadbackDeclaration declaration = new ReadbackDeclaration("clear.readback", 4L, 16);
+        assertEquals("clear.readback", declaration.getOutputName());
+        assertEquals(4L, declaration.getByteOffset());
+        assertEquals(16, declaration.getByteCount());
+        assertArrayEquals("clear.readback".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                declaration.getOutputNameBytes());
+        assertEquals(new ReadbackDeclaration("clear.readback", 4L, 16), declaration);
+        assertEquals(new ReadbackDeclaration("clear.readback", 4L, 16).hashCode(),
+                declaration.hashCode());
+        assertNotEquals(new ReadbackDeclaration("clear.readback", 0L, 16), declaration);
+        assertThrows(IllegalArgumentException.class,
+                () -> new ReadbackDeclaration(" ", 0L, 16));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ReadbackDeclaration("out", -1L, 16));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ReadbackDeclaration("out", 0L, 0));
+    }
+
+    @Test
+    void realizePacksUploadPayloadIntoDataBytes() throws Exception {
+        EncodedClearGraph encoded = encodeClearGraphPlan();
+        ResourceHandle uploadTarget = new ResourceHandle(99L, 1, 1L,
+                BarriEww.Core.Rendering.Foundation.ResourceKind.BUFFER);
+        ResourceRequestEntry uploadEntry = new ResourceRequestEntry(uploadTarget, 1L, 1L,
+                new BufferResourceDescription(ResourceOwnership.TRANSIENT, 16L, 4L,
+                        CommandStreamBufferMemoryKind.DEVICE_LOCAL,
+                        Set.of(ResourceUsage.TRANSFER_DESTINATION)),
+                List.of(ResourceRange.createBufferRange(0L, 16L)), List.of(), 0L);
+        byte[] payload = new byte[] {9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 1, 2, 3, 4, 5, 6};
+        BarriEww.Core.Rendering.Resources.ResourceUpload upload =
+                new BarriEww.Core.Rendering.Resources.ResourceUpload(7L, uploadTarget,
+                        ResourceRange.createBufferRange(0L, 16L),
+                        BarriEww.Core.Rendering.Resources.ResourceUploadKind.HOST_WRITE, payload,
+                        0L, 0L, 1L);
+        ResourceRequestBatch batchWithUpload = new ResourceRequestBatch(m_execution_identity,
+                List.of(colorEntry(encoded.m_color_handle), depthEntry(encoded.m_depth_handle),
+                        uploadEntry), List.of(upload), List.of());
+
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(65536L, 8L);
+            RenderingRequestWriter writer = new RenderingRequestWriter(target, 24);
+            RenderingFrameRequestEncoder.writeRealize(writer, 6L, m_execution_identity,
+                    encoded.m_frame_plan, batchWithUpload);
+            MemorySegment envelope = writer.finish();
+            Map<Integer, long[]> directory = readDirectory(envelope);
+            assertEquals(1L, directory.get(RenderingProtocolSection.m_resource_uploads)[2]);
+            long dataOffset = directory.get(RenderingProtocolSection.m_data_bytes)[1];
+            for (int byteIndex = 0; byteIndex < payload.length; byteIndex++) {
+                assertEquals(payload[byteIndex],
+                        envelope.get(ValueLayout.JAVA_BYTE, dataOffset + byteIndex));
             }
         }
     }

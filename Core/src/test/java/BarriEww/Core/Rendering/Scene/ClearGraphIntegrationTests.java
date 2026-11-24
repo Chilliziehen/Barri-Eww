@@ -114,9 +114,6 @@ class ClearGraphIntegrationTests {
         ClearPassHelper.declareClearPass(clearEditor, configuration, colorHandle, colorRange(),
                 depthHandle, depthRange());
         clearEditor.finish(true, emptySelection, List.of(), 1L);
-        RenderingDescriptionEditor readbackEditor = transaction.openPassEditor(
-                definition.getPassNodes().get(1).getPassIdentifier());
-        readbackEditor.finish(true, emptySelection, List.of(), 1L);
         FrozenGraph frozenGraph = transaction.freeze(snapshot);
         return new RenderGraphCompiler().compile(frozenGraph, createCapabilities(),
                 RenderingLimits.createDevelopmentDefaults());
@@ -129,13 +126,12 @@ class ClearGraphIntegrationTests {
         ClearGraphConfiguration configuration = createConfiguration(m_width, m_height, 0.5);
         GraphIdentityAllocator allocator = new GraphIdentityAllocator();
         GraphDefinition definition = RenderingGraphFactory.createClearGraph(301L, 1L, configuration,
-                handles[0], colorRange(), handles[1], depthRange(), handles[2],
-                ResourceRange.createBufferRange(0L, (long) m_width * m_height * 4L), allocator);
+                handles[0], colorRange(), handles[1], depthRange(), allocator);
 
         FramePlan plan = compileClearGraph(definition, snapshot, configuration, handles[0],
                 handles[1]);
 
-        assertEquals(2, plan.getPasses().size());
+        assertEquals(1, plan.getPasses().size());
         assertTrue(plan.getCulledPassIdentifiers().isEmpty());
         PlannedPass clearPass = plan.getPasses().get(0);
         assertEquals(PassExecutionDomain.GRAPHICS, clearPass.getExecutionDomain());
@@ -160,16 +156,6 @@ class ClearGraphIntegrationTests {
         assertEquals(m_width,
                 scope.getAttachmentConfiguration().getRenderArea().orElseThrow().getWidth());
 
-        PlannedPass readbackPass = plan.getPasses().get(1);
-        assertEquals(PassExecutionDomain.TRANSFER, readbackPass.getExecutionDomain());
-        assertTrue(plan.allowsAccess(readbackPass.getPassIdentifier(), handles[0], colorRange(),
-                AccessMode.READ, Set.of(ResourceUsage.TRANSFER_SOURCE)));
-        assertTrue(plan.allowsAccess(readbackPass.getPassIdentifier(), handles[2],
-                ResourceRange.createBufferRange(0L, (long) m_width * m_height * 4L),
-                AccessMode.WRITE, Set.of(ResourceUsage.TRANSFER_DESTINATION)));
-        assertTrue(readbackPass.getIncomingPassIdentifiers()
-                .contains(clearPass.getPassIdentifier()));
-
         assertEquals(2, plan.getOutputDeclarations().size());
         GraphOutputDeclaration readbackOutput = plan.getOutputDeclarations().stream()
                 .filter(declaration -> declaration.getOutputKind() == GraphOutputKind.READBACK)
@@ -188,15 +174,13 @@ class ClearGraphIntegrationTests {
         GraphIdentityAllocator allocator = new GraphIdentityAllocator();
         GraphDefinition firstDefinition = RenderingGraphFactory.createClearGraph(301L, 1L,
                 createConfiguration(m_width, m_height, 0.5), handles[0], colorRange(), handles[1],
-                depthRange(), handles[2],
-                ResourceRange.createBufferRange(0L, (long) m_width * m_height * 4L), allocator);
+                depthRange(), allocator);
         FramePlan firstPlan = compileClearGraph(firstDefinition, snapshot,
                 createConfiguration(m_width, m_height, 0.5), handles[0], handles[1]);
 
         GraphDefinition secondDefinition = RenderingGraphFactory.createClearGraph(301L, 2L,
                 createConfiguration(m_width / 2, m_height / 2, 0.75), handles[0], colorRange(),
-                handles[1], depthRange(), handles[2],
-                ResourceRange.createBufferRange(0L, (long) m_width * m_height * 4L), allocator);
+                handles[1], depthRange(), allocator);
         FramePlan secondPlan = compileClearGraph(secondDefinition, snapshot,
                 createConfiguration(m_width / 2, m_height / 2, 0.75), handles[0], handles[1]);
 
