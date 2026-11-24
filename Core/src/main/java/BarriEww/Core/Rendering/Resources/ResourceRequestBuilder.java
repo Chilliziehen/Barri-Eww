@@ -47,6 +47,13 @@ public final class ResourceRequestBuilder implements AutoCloseable {
     }
 
     /**
+     * @return ExecutionIdentity Execution this batch belongs to
+     */
+    public ExecutionIdentity getExecutionIdentity() {
+        return m_execution_identity;
+    }
+
+    /**
      * @return long Fresh upload identity for this execution
      * @throws RenderingOperationException When the builder is finished or the identity space is
      *         exhausted
@@ -160,6 +167,32 @@ public final class ResourceRequestBuilder implements AutoCloseable {
      */
     public void sealUploadPass(long passIdentifier) {
         m_sealed_upload_passes.add(passIdentifier);
+    }
+
+    /**
+     * @note ThreadSafety: Coordination thread; the returned list is an immutable snapshot.
+     * Read-only candidates of one upload producer pass, in declaration order. The upload pass
+     * helper reads them before sealing, so later additions can never change a sealed pass.
+     *
+     * @param long passIdentifier Upload producer pass
+     * @return List<ResourceUpload> Immutable snapshot of that pass's uploads
+     */
+    public List<ResourceUpload> getUploadsForPass(long passIdentifier) {
+        List<ResourceUpload> passUploads = new ArrayList<>();
+        for (ResourceUpload upload : m_uploads) {
+            if (upload.getDeclaredPassIdentifier() == passIdentifier) {
+                passUploads.add(upload);
+            }
+        }
+        return List.copyOf(passUploads);
+    }
+
+    /**
+     * @param long passIdentifier Upload producer pass
+     * @return boolean Whether that pass already stopped accepting uploads
+     */
+    public boolean isUploadPassSealed(long passIdentifier) {
+        return m_sealed_upload_passes.contains(passIdentifier);
     }
 
     /**

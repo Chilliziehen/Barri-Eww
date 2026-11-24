@@ -315,7 +315,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
-| P6 | R06, G10, G12, X08, S03 | NOT_STARTED | | | |
+| P6 | R06, G10, G12, X08, S03 | IN_PROGRESS（G10/G12 部分交付） | `feature/rendering-naming-baseline` | 2026-11-24：G10 落地 `ResourceRequestBuilder.getUploadsForPass/isUploadPassSealed`（seal 后 addUpload 已拒绝）、`Scene/UploadPassHelper`（候选收集/冲突拒绝/相同重复去重/全定义写/seal）、`UploadDrawerConfiguration`、`UploadDrawer`（按块 appendUploadTask，use 按 handle+range 精确匹配）；测试 `Scene/UploadPassTests` 4 用例、`Scene/UploadTaskIntegrationTests` 2 用例。G12 落地设计文档 11 §7.1 类型契约、`Scene/ClearGraphConfiguration`、`ClearPassHelper`、`ClearDrawerConfiguration`、`RenderingGraphFactory.createClearGraph`（clear producer + readback TRANSFER pass + PRESENTATION/READBACK 输出）；测试 `Scene/ClearGraphIntegrationTests` 4 用例（空场景仍 clear、计划不裁剪、两次 extent/clear 各自成计划）。门禁：Core test 全绿、verifyNaming 0、jacoco 行覆盖 0.9023 | 阻塞：G05 `prepareAssetResources`、G08 helper 编排、Java→Native 请求编码胶水与 `NativeRenderingRuntime` 实现、Native boundary readback 执行 |
 | P7 | R03–R06, R10, R11, S01, S02, S04–S10 | NOT_STARTED | | | |
 | P8 | X09–X13 | NOT_STARTED | | | |
 | P9 | G11, X14, R12, B04, E01–E05 | NOT_STARTED | | | |

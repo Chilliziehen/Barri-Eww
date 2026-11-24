@@ -161,6 +161,18 @@ Alpha test读取opacity/albedo通道，阈值、UV变换与主材质一致；opa
 
 测试：空场景仍clear；两shader同输出；材质用途错位被拒；resize旧帧backing不受影响；mask变化只缩小candidate；上一帧transform缺失history weight0。
 
+### 7.1 ClearPassHelper（G12 最小 producer）
+
+GeometryBuffer helper 落地前，G12 的最小动态链路需要一个**有类型定义**的 clear producer；不允许在测试里塞匿名 helper，也不允许借 V1 清色伪装新链。新增 `Scene/ClearGraphConfiguration.java`、`Scene/ClearPassHelper.java`、`Scene/ClearDrawerConfiguration.java`：
+
+`ClearGraphConfiguration` final字段 `int m_width`、`int m_height`、`double[] m_clear_color`（4 个有限值）、`float m_clear_depth`（0..1）、`int m_clear_stencil`（0..255）、`CommandStreamImageFormat m_color_format`、`CommandStreamImageFormat m_depth_format`、`String m_readback_output_name`、`long m_readback_byte_count`；构造校验 extent 正数、颜色格式属于 RGBA8/RGBA16F、深度格式属于 D32/D24S8、readback 字节数等于 `width*height*4`（首版固定 RGBA8 回读），逐字段 getter，不持资源句柄。
+
+`ClearPassHelper` final字段 `long m_pass_identifier`、`ClearGraphConfiguration m_configuration`、`RenderingLimits m_rendering_limits`；helper 类型 `builtin.clear.v1`，revision 1。静态 `declareClearPass(RenderingDescriptionEditor editor, ClearGraphConfiguration configuration, ResourceHandle colorImage, ResourceRange colorRange, ResourceHandle depthImage, ResourceRange depthRange)`：颜色附件槽 0、深度槽 -1，两者均 `AttachmentLoadPolicy.CLEAR` + `ResourceStorePolicy.STORE` + `WriteCoverage.FULL_RANGE`，clearValues 直接取配置（颜色 4 个；深度 2 个 = depth+stencil），`RenderArea(0,0,width,height)`，然后 `editor.setAttachments(...)` 复用既有机制合成 `WRITE/FULL_RANGE/CLEAR` 访问。空场景（0 个 RenderObject）同样走这条路径：clear 是 producer，不按 candidate 数量裁剪。
+
+`ClearDrawerConfiguration` final字段 `ResourceHandle m_color_attachment`、`ResourceHandle m_depth_attachment`、`ResourceRange m_color_range`、`ResourceRange m_depth_range`、`double[] m_clear_color`、`float m_clear_depth`、`int m_clear_stencil`、`int m_width`、`int m_height`；实现 `PreparedDrawerConfiguration`（`builtin.clear.drawer.v1`，revision 1），`validateImmutableSnapshot` 校验 image range 与 extent/值一致。Drawer 首版不产生 draw packet：clear 由渲染作用域的 `loadOp=CLEAR` 完成，一个 GRAPHICS task 携带空命令流即可；`buildTasks` 在 frame-orchestration 卡（G08）落地后按该契约接线，本卡先交付类型契约与纯数据 clear 图，使 `RenderingGraphFactory.createClearGraph` 能编译出可执行计划。
+
+回读侧按第 14 节：`ReadbackPassHelper` 声明 `TRANSFER_SOURCE` 读与 `TRANSFER_DESTINATION` 写并挂 `READBACK`/`HOST_READ` 输出；G12 的最小图使用空 GBuffer 的必要颜色输出 → Readback Pass。
+
 ## 8. Lighting Pass
 
 Configuration字段final：`List<ResourceHandle> m_geometry_buffer_inputs`、`ResourceHandle m_shadow_collection_metadata`、`List<ResourceHandle> m_shadow_depth_inputs`、`ResourceHandle m_light_parameter_buffer`、`ResourceHandle m_color_output`、`int m_width/m_height`、`boolean m_is_shadow_sampling_enabled`。depth清单与metadata必须来自同一冻结集合，getter返回不可变列表；类型ID`builtin.lighting.v1`。
