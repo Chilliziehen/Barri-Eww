@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、2fa5227 协议闭环、0918af5 命令布局与解析器） | 0.2 协议面与七份夹具齐全；realize 同步上传与 enqueue/poll/submit 闭环已通；COMMAND_BYTES 三条首批指令（PushConstants 0x0005、BindResourceBindings 0x0009、ClearDepthStencilImage 0x0044）布局已定并实现解析器（对齐/长度/reserved/未知码拒绝）；Native 185 用例 6743 断言 + shutdown 11 断言、Core 全量通过、两侧命名 0 违规 | 剩余：三条指令的 vkCmd* 派发（BatchCommandRecorder 真实实现）→ G10/G12；真实 GPU 未验证
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS | `feature/rendering-naming-baseline`（…、0918af5 命令布局、5768f0c slot 解析） | 0.2 协议面与七份夹具齐全；realize 上传与执行闭环已通；COMMAND_BYTES 三条首批指令布局已定并有解析器；资源槽可解析到 VkBuffer/VkImage（含范围与 mip/layer 窗口），绑定/管线槽因缺 descriptor 分配与 pipeline 创建而明确报未支持；Native 188 用例 6761 断言 + shutdown 11 断言、Core 全量通过、两侧命名 0 违规 | 剩余：三条指令的 vkCmd* 派发 → G10/G12；真实 GPU 未验证
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
