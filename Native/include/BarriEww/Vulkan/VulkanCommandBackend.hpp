@@ -37,6 +37,13 @@ public:
     [[nodiscard]] virtual std::expected<void, std::string_view> waitFence(
         VkFence fence, std::uint64_t timeoutNanoseconds) = 0;
 
+    /**
+     * @param VkFence fence Fence to test
+     * @return std::expected<bool, std::string_view> Whether it signalled, or a query failure
+     */
+    [[nodiscard]] virtual std::expected<bool, std::string_view> getFenceStatus(
+        VkFence fence) = 0;
+
     virtual void destroyFence(VkFence fence) noexcept = 0;
 
     virtual void freeBuffer(VkCommandPool pool, VkCommandBuffer buffer) noexcept = 0;

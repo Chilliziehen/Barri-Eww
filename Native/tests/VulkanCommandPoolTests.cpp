@@ -101,6 +101,11 @@ public:
         return {};
     }
 
+    std::expected<bool, std::string_view> getFenceStatus(VkFence fence) override {
+        (void) fence;
+        return m_is_fence_signalled;
+    }
+
     void destroyFence(VkFence fence) noexcept override {
         (void) fence;
         ++m_destroy_fence_count;
@@ -128,6 +133,7 @@ public:
     std::uint32_t m_destroy_fence_count = 0u;
     std::uint32_t m_free_buffer_count = 0u;
     std::uint32_t m_destroy_pool_count = 0u;
+    bool m_is_fence_signalled = false;
 
 private:
     FailurePoint m_failure_point;

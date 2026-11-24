@@ -37,6 +37,9 @@ public:
     [[nodiscard]] std::expected<void, std::string_view> waitFence(
         VkFence fence, std::uint64_t timeoutNanoseconds) override;
 
+    [[nodiscard]] std::expected<bool, std::string_view> getFenceStatus(
+        VkFence fence) override;
+
     void destroyFence(VkFence fence) noexcept override;
 
     void freeBuffer(VkCommandPool pool, VkCommandBuffer buffer) noexcept override;

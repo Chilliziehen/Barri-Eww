@@ -87,6 +87,18 @@ std::expected<void, std::string_view> VkDeviceCommandBackend::waitFence(
     return std::expected<void, std::string_view>{};
 }
 
+std::expected<bool, std::string_view> VkDeviceCommandBackend::getFenceStatus(
+    VkFence fence) {
+    const VkResult result = vkGetFenceStatus(m_logical_device, fence);
+    if (result == VK_SUCCESS) {
+        return true;
+    }
+    if (result == VK_NOT_READY) {
+        return false;
+    }
+    return std::unexpected("vkGetFenceStatus failed");
+}
+
 void VkDeviceCommandBackend::destroyFence(VkFence fence) noexcept {
     if (fence != VK_NULL_HANDLE) {
         vkDestroyFence(m_logical_device, fence, nullptr);
