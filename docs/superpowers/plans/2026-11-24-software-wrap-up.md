@@ -1,0 +1,99 @@
+# 动态渲染架构：软件侧收尾清单（2026-11-24）
+
+> 适用范围：`feature/rendering-naming-baseline` 分支上 0.2 协议与 Vulkan 后端的软件实现。
+> 本文件只记录**已完成并验证**的内容、**未验证**的硬件项，以及下一步入口；不改变 CodeDesign 的权威性。
+
+## 1. 协议面（0.2）
+
+### 1.1 请求侧记录（双侧实现 + golden）
+
+| 区段 | 内容 |
+| --- | --- |
+| 1–2 | `RuntimeCreate128`、`RuntimeLimits128` |
+| 10–17 | `PLANNED_PASSES`、`PLANNED_RESOURCE_USES`、`SYNCHRONIZATION_REQUIREMENTS`、`GRAPH_OUTPUTS`、`RESOURCE_LIFETIMES`、`IDENTIFIERS`、`PASS_ATTACHMENTS`、`RENDERING_SCOPES` |
+| 20–25 | `RESOURCE_REQUESTS`、`IMAGE/BUFFER_DESCRIPTIONS`、`RESOURCE_RANGES`、`COMPLETION_TOKENS`、`RESOURCE_UPLOADS` |
+| 26–33 | `MATERIAL_REQUESTS`、`MATERIAL_TEXTURES`、`SAMPLERS`、`BINDING_LAYOUTS`、`LAYOUT_BINDINGS`、`PIPELINES`、`SHADER_BLOBS`、`DATA_BYTES` |
+| 40–49 | `RENDER_TASKS`、`SUBMISSION_BATCHES`、`EXECUTION_DEPENDENCIES`、`USE_INDICES`、`COMMAND_STREAMS`、`COMMAND_BYTES`、`RESOURCE_SLOTS`、`BINDING_SLOTS`、`PIPELINE_SLOTS` |
+| 64 | `READBACK_REQUEST` |
+
+Java 侧：`RenderingProtocolRecordLayout`（stride/偏移）、`RenderingProtocolCode`（显式码值）、
+`RenderingProtocolRecords`（全部写入器）、`RenderingProtocolSection`（section 码表）。
+Native 侧：`RenderingProtocol.hpp` + 各 wire 镜像头 + `RenderingRequestDecoder`（按区段解码与跨表校验）。
+
+### 1.2 响应侧记录
+
+`RenderingResponseEncoder`（Native）与 `RenderingResponseReader`（Java）覆盖：响应头（`BERO`/96）、
+`ExecutionProgress64`、`FailureContext64` + `DETAIL_TEXT`、`DeviceCapabilities128`、`FormatCapabilities32`、
+`SubmissionReceipt96`、`SubmittedResourceUse96`、`ResolvedResource112`、`ResolvedMaterial48`、
+`PresentationOutcome32`、读回 `DATA_BYTES`。
+
+### 1.3 共享 golden（`TestData/RenderingProtocol/`）
+
+| 文件 | 大小 | 覆盖 |
+| --- | --- | --- |
+| `FrameRealizationRequestVersionOne.bin` | 2576（20 section） | 10–17、20–25、26–33 |
+| `RuntimeCreateRequestVersionOne.bin` | 1120（2 section） | 1–2 |
+| `RuntimeCreateResponseVersionOne.bin` | 400 | 头 + detail + 108/109 |
+| `ExecutionFailureResponseVersionOne.bin` | 352 | 头 + progress/failure/detail |
+| `PartialSubmissionResponseVersionOne.bin` | 696 | progress + receipt/use 分页 |
+| `FrameEnqueueRequestVersionOne.bin` | 1208（9 section） | 40–49 + 两个 blob 表 |
+| `ReadbackResponseVersionOne.bin` | 296 | progress + DATA_BYTES + detail |
+
+Java 逐字节比对写入器输出；Native 解码同一文件并断言原始偏移。
+
+## 2. Native 运行时
+
+- **token**：`NativeObjectRegistry`（slot+generation、owner runtime、release 只消费一次、
+  collect 递增 generation、quarantine 永不复用、容量耗尽拒绝）。
+- **owned 输入**：`OwnedFrameRealizationInput` / `OwnedExecutionInput`（解码后深复制 blob 并把 span
+  重定向到自有存储）。
+- **生命周期**：`RuntimeState`、`RenderingRuntime`（owner 线程、drain、close 幂等、
+  `beginLibraryShutdown` 守卫）、`RenderingRuntimeBoundary`（create/realize/enqueue/poll/submit/cancel/
+  release/releaseFrameResources/drain/destroy）。
+- **资源**：`ResourceDriver` 接缝、`VulkanResourceManager`（逐条分配、失败整表回滚、帧表析构销毁 backing）、
+  帧表保留 `RenderingMaterialSections` + DATA_BYTES。
+- **Vulkan 实现**：`VkDeviceBufferAllocator`、`VkDeviceImageAllocator`、`VulkanResourceDriver`
+  （逐级清理）、`VulkanDeviceCapabilityProvider`（借句柄查询、异常转错误）、`VulkanCommandPool` +
+  `VkDeviceCommandBackend`、`VkDeviceUploadBackend` + `VulkanUploadRecorder` + `VulkanUploadExecutor`、
+  `VulkanDescriptorAllocator` + `VkDeviceDescriptorBackend`、`VulkanPipelineAllocator` +
+  `VkDevicePipelineBackend`、`VulkanBatchCommandRecorder`、`VulkanExecutionBackend` +
+  `VulkanExecutionBackendFactory` + `VulkanRuntimeBinder`、`VkDeviceCommandSink`。
+- **0.2 命令流**：`RenderingCommandLayout`（0x0005/0x0009/0x0044）、`RenderingCommandStreamParser`、
+  `RenderingCommandDispatcher`（Clear 完整派发；Push/Bind 在缺 layout/descriptor 时明确失败）、
+  `VulkanSlotResolver`（资源槽解析；绑定/管线槽从物化表解析）。
+
+## 3. 已验证门禁（2026-11-24）
+
+| 门禁 | 结果 |
+| --- | --- |
+| `./Core/gradlew -p Core test` | 通过 |
+| `./Core/gradlew -p Core verifyNaming` | 0 违规 |
+| `./Core/gradlew -p Core jacocoTestCoverageVerification -PbarriewwNativeLibraryPath=<abs>` | 通过（≥90% 行覆盖） |
+| `Native/build/tests/BarriEwwNativeTests` | 205 用例 / 6928 断言 |
+| `BarriEwwNativeRuntimeShutdownTests` | 11 断言 |
+| `python3 Native/scripts/VerifyNaming.py` | 0 违规 |
+
+## 4. 未验证（硬件相关，必须显式声明）
+
+1. 所有真实 Vulkan 调用路径（分配、能力查询、命令池、上传、描述符、管线、录制、提交）**只在 fake 后端上验证过**，
+   从未在真实设备（本机 MoltenVK）上运行。
+2. `create` 的“真实句柄 → `VulkanContext` → 设备后端 → `VulkanRuntimeBinder`”装配尚未接到边界入口；
+   生产路径需要宿主在确认句柄真实后显式调用 binder。
+3. G10/G12 的 clear→copy→readback 动态图未实现/未运行。
+4. 真实 GPU 上的 `isComplete`（fence 查询）时序、上传后的布局假设（`TRANSFER_DST → GENERAL`）、
+   descriptor/pipeline 兼容性均未在驱动层验证。
+
+## 5. 已知取舍（软件面）
+
+- 管线写入器只接受图形管线：`PipelineDescription` 必带附件，计算管线需要独立描述类型。
+- realize 一致性校验**不**校验“计划 use 的 usage ⊆ 描述 usage”：共享夹具中 `SAMPLED|UNIFORM`
+  与图像描述不一致，加规则前需先修夹具。
+- 图像上传的 `case` 只覆盖单 mip/单 layer（协议初版限制），多 mip/layer 需拆条目。
+- `VkDeviceUploadBackend::cmdCopyBufferToImage` 目前忽略 row/image pitch 参数（写入 `bufferRowLength=0`），
+  与 `UploadPlan` 的 pitch 校验不同步，真实设备上需补齐。
+
+## 6. 下一步入口
+
+1. 用 MoltenVK 探测设备可用性，再按第 4 节第 2 项把 binder 接到 `create`。
+2. 实现 G10/G12 的最小图（clear→copy→readback）并跑真实设备。
+3. 之后是 X09–X13 的呈现与 Minecraft 宿主接线。
