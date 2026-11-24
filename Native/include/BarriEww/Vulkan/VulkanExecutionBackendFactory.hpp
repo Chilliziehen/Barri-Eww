@@ -41,6 +41,15 @@ public:
     [[nodiscard]] std::unique_ptr<RenderingCommandSink> create(
         VkCommandBuffer commandBuffer) override;
 
+    /**
+     * @note ThreadSafety: Owner thread, before the first create call.
+     * Replaces the sink factory the bundle uses. The production path keeps the default (real
+     * VkDeviceCommandSink); tests inject a fake sink so no Vulkan call ever runs.
+     *
+     * @param RenderingCommandSinkFactory* sinkFactory Borrowed factory, or null for the default
+     */
+    void setSinkFactory(RenderingCommandSinkFactory* sinkFactory) noexcept;
+
 private:
     VulkanCommandBackend& m_command_backend;
     const VulkanBackingAccess& m_backing_access;
@@ -49,6 +58,7 @@ private:
     VkQueue m_queue;
     std::uint32_t m_queue_family_index;
     std::uint64_t m_device_generation;
+    RenderingCommandSinkFactory* m_sink_factory = nullptr;
 };
 
 } // namespace BarriEww

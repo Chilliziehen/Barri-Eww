@@ -1,0 +1,355 @@
+#include "BarriEww/Vulkan/VulkanExecutionBackendFactory.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingCommandLayout.hpp"
+#include "BarriEww/Rendering/Interoperability/RenderingCommandStream.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+using namespace BarriEww;
+using namespace BarriEww::Rendering;
+using namespace BarriEww::Rendering::Interoperability;
+
+namespace {
+
+class FakeCommandBackend final : public VulkanCommandBackend {
+public:
+    std::expected<VkCommandPool, std::string_view> createPool(std::uint32_t queueFamilyIndex,
+                                                              VkCommandPoolCreateFlags flags) override {
+        (void) flags;
+        (void) queueFamilyIndex;
+        return reinterpret_cast<VkCommandPool>(static_cast<std::uintptr_t>(1u));
+    }
+
+    std::expected<VkCommandBuffer, std::string_view> allocateBuffer(
+        VkCommandPool pool, VkCommandBufferLevel level) override {
+        (void) pool;
+        (void) level;
+        return reinterpret_cast<VkCommandBuffer>(static_cast<std::uintptr_t>(2u));
+    }
+
+    std::expected<void, std::string_view> beginBuffer(VkCommandBuffer buffer,
+                                                      VkCommandBufferUsageFlags usage) override {
+        (void) buffer;
+        (void) usage;
+        return {};
+    }
+
+    std::expected<void, std::string_view> endBuffer(VkCommandBuffer buffer) override {
+        (void) buffer;
+        return {};
+    }
+
+    std::expected<VkFence, std::string_view> createFence() override {
+        return reinterpret_cast<VkFence>(static_cast<std::uintptr_t>(3u));
+    }
+
+    std::expected<void, std::string_view> submit(VkCommandBuffer buffer, VkQueue queue,
+                                                 VkFence fence) override {
+        (void) buffer;
+        (void) queue;
+        (void) fence;
+        ++m_submit_count;
+        return {};
+    }
+
+    std::expected<void, std::string_view> waitFence(VkFence fence,
+                                                    std::uint64_t timeoutNanoseconds) override {
+        (void) fence;
+        (void) timeoutNanoseconds;
+        return {};
+    }
+
+    std::expected<bool, std::string_view> getFenceStatus(VkFence fence) override {
+        (void) fence;
+        return false;
+    }
+
+    void destroyFence(VkFence fence) noexcept override {
+        (void) fence;
+    }
+
+    void freeBuffer(VkCommandPool pool, VkCommandBuffer buffer) noexcept override {
+        (void) pool;
+        (void) buffer;
+    }
+
+    void destroyPool(VkCommandPool pool) noexcept override {
+        (void) pool;
+    }
+
+    std::uint32_t m_submit_count = 0u;
+};
+
+class FakeDescriptorBackend final : public VulkanDescriptorBackend {
+public:
+    std::expected<VkDescriptorSetLayout, std::string_view> createSetLayout(
+        const VkDescriptorSetLayoutCreateInfo& createInfo) override {
+        (void) createInfo;
+        return reinterpret_cast<VkDescriptorSetLayout>(static_cast<std::uintptr_t>(4u));
+    }
+
+    std::expected<VkDescriptorPool, std::string_view> createPool(
+        const VkDescriptorPoolCreateInfo& createInfo) override {
+        (void) createInfo;
+        return reinterpret_cast<VkDescriptorPool>(static_cast<std::uintptr_t>(5u));
+    }
+
+    std::expected<VkDescriptorSet, std::string_view> allocateSet(
+        VkDescriptorPool pool, VkDescriptorSetLayout setLayout) override {
+        (void) pool;
+        (void) setLayout;
+        return reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(6u));
+    }
+
+    void destroyPool(VkDescriptorPool pool) noexcept override {
+        (void) pool;
+    }
+
+    void destroySetLayout(VkDescriptorSetLayout setLayout) noexcept override {
+        (void) setLayout;
+    }
+};
+
+class FakePipelineBackend final : public VulkanPipelineBackend {
+public:
+    std::expected<VkPipelineLayout, std::string_view> createPipelineLayout(
+        const VkPipelineLayoutCreateInfo& createInfo) override {
+        (void) createInfo;
+        return reinterpret_cast<VkPipelineLayout>(static_cast<std::uintptr_t>(7u));
+    }
+
+    std::expected<VkShaderModule, std::string_view> createShaderModule(
+        const VkShaderModuleCreateInfo& createInfo) override {
+        (void) createInfo;
+        ++m_module_count;
+        return reinterpret_cast<VkShaderModule>(static_cast<std::uintptr_t>(8u + m_module_count));
+    }
+
+    std::expected<VkPipeline, std::string_view> createGraphicsPipeline(
+        const VkGraphicsPipelineCreateInfo& createInfo) override {
+        (void) createInfo;
+        ++m_pipeline_count;
+        return reinterpret_cast<VkPipeline>(static_cast<std::uintptr_t>(9u));
+    }
+
+    void destroyPipeline(VkPipeline pipeline) noexcept override { (void) pipeline; }
+    void destroyPipelineLayout(VkPipelineLayout pipelineLayout) noexcept override {
+        (void) pipelineLayout;
+    }
+    void destroyShaderModule(VkShaderModule shaderModule) noexcept override {
+        (void) shaderModule;
+    }
+
+    std::uint32_t m_module_count = 0u;
+    std::uint32_t m_pipeline_count = 0u;
+};
+
+class FakeBackingAccess final : public VulkanBackingAccess {
+public:
+    std::optional<VulkanBufferHandles> getBuffer(std::uint64_t backingIdentifier) const noexcept override {
+        (void) backingIdentifier;
+        return std::nullopt;
+    }
+
+    std::optional<VulkanImageHandles> getImage(std::uint64_t backingIdentifier) const noexcept override {
+        if (backingIdentifier != 2u) {
+            return std::nullopt;
+        }
+        VulkanImageHandles handles;
+        handles.m_image = reinterpret_cast<VkImage>(static_cast<std::uintptr_t>(11u));
+        return handles;
+    }
+};
+
+class FakeSink final : public RenderingCommandSink {
+public:
+    void cmdClearDepthStencilImage(VkImage, VkImageLayout, float, std::uint32_t,
+                                   VkImageAspectFlags, std::uint32_t, std::uint32_t,
+                                   std::uint32_t, std::uint32_t) noexcept override {
+        ++m_clear_count;
+    }
+
+    void cmdPushConstants(VkPipelineLayout, VkShaderStageFlags, std::uint32_t,
+                          std::span<const std::byte>) noexcept override {
+    }
+
+    void cmdBindDescriptorSets(VkPipelineBindPoint, VkDescriptorSet, std::uint32_t,
+                               std::span<const std::uint32_t>) noexcept override {
+    }
+
+    std::uint32_t m_clear_count = 0u;
+};
+
+class FakeSinkFactory final : public RenderingCommandSinkFactory {
+public:
+    std::unique_ptr<RenderingCommandSink> create(VkCommandBuffer commandBuffer) override {
+        (void) commandBuffer;
+        ++m_create_count;
+        m_sink = std::make_unique<FakeSink>();
+        return std::unique_ptr<RenderingCommandSink>(new FakeSink());
+    }
+
+    std::uint32_t m_create_count = 0u;
+    std::unique_ptr<FakeSink> m_sink;
+};
+
+void writeUint16(std::vector<std::byte>& bytes, std::size_t offset, std::uint16_t value) {
+    bytes[offset] = static_cast<std::byte>(value & 0xFFu);
+    bytes[offset + 1u] = static_cast<std::byte>((value >> 8u) & 0xFFu);
+}
+
+void writeUint32(std::vector<std::byte>& bytes, std::size_t offset, std::uint32_t value) {
+    for (std::size_t byteIndex = 0u; byteIndex < 4u; ++byteIndex) {
+        bytes[offset + byteIndex] =
+            static_cast<std::byte>((value >> (8u * byteIndex)) & 0xFFu);
+    }
+}
+
+std::shared_ptr<const RenderingEnqueueSections> makeEnqueueSections() {
+    auto enqueue = std::make_shared<RenderingEnqueueSections>();
+    SlotSelection bindingSlot;
+    bindingSlot.m_selection_identifier = 400u;
+    bindingSlot.m_plan_identifier = 0u;
+    enqueue->m_binding_slots.push_back(bindingSlot);
+    SlotSelection pipelineSlot;
+    pipelineSlot.m_selection_identifier = 500u;
+    pipelineSlot.m_plan_identifier = 0u;
+    enqueue->m_pipeline_slots.push_back(pipelineSlot);
+    ResourceSlot imageSlot;
+    imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u, Foundation::ResourceKind::IMAGE};
+    imageSlot.m_resource_range = Foundation::ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 2u, 0u, 1u, 0u, 1u, 0u, 0u};
+    imageSlot.m_view_format = 5u;
+    imageSlot.m_view_kind = 3u;
+    imageSlot.m_table_entry_identifier = 1u;
+    enqueue->m_resource_slots.push_back(imageSlot);
+    static std::vector<std::byte> commandBytes;
+    commandBytes.assign(48u, std::byte{0});
+    writeUint16(commandBytes, 0u, RenderingCommandLayout::m_opcode_clear_depth_stencil_image);
+    writeUint32(commandBytes, 4u, 48u);
+    writeUint32(commandBytes, 8u, 0u);
+    writeUint32(commandBytes, 12u, 7u);
+    writeUint32(commandBytes, 16u, 0x3F800000u);
+    writeUint32(commandBytes, 24u, 2u);
+    writeUint32(commandBytes, 32u, 1u);
+    writeUint32(commandBytes, 40u, 1u);
+    enqueue->m_command_bytes =
+        std::span<const std::byte>(commandBytes.data(), commandBytes.size());
+    CommandStream stream;
+    stream.m_command_blob_relative_offset = 0u;
+    stream.m_byte_count = 48u;
+    enqueue->m_command_streams.push_back(stream);
+    RenderTask task;
+    task.m_task_identifier = 1000u;
+    task.m_pass_identifier = 7u;
+    task.m_batch_identifier = 200u;
+    task.m_command_stream_index = 0u;
+    task.m_task_kind = RenderTask::m_kind_graphics;
+    enqueue->m_render_tasks.push_back(task);
+    return enqueue;
+}
+
+std::shared_ptr<const FrameResourceTable> makeFrameTable() {
+    FrameResourceEntry entry;
+    entry.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u, Foundation::ResourceKind::IMAGE};
+    entry.m_backing_identifier = 2u;
+    entry.m_backing_generation = 1u;
+    entry.m_table_entry_identifier = 1u;
+    auto table = std::make_shared<FrameResourceTable>(1u, std::vector<FrameResourceEntry>{entry});
+    auto materials = std::make_shared<RenderingMaterialSections>();
+    BindingLayout bindingLayout;
+    bindingLayout.m_layout_identifier = 9u;
+    bindingLayout.m_binding_window = PlanWindow{0u, 1u};
+    materials->m_binding_layouts.push_back(bindingLayout);
+    LayoutBinding layoutBinding;
+    layoutBinding.m_binding_number = 7u;
+    layoutBinding.m_descriptor_kind = Bindings::DescriptorKind::COMBINED_IMAGE_SAMPLER;
+    layoutBinding.m_descriptor_count = 1u;
+    layoutBinding.m_stage_mask = Bindings::m_stage_fragment;
+    materials->m_layout_bindings.push_back(layoutBinding);
+    Pipeline pipeline;
+    pipeline.m_pipeline_identifier = 31u;
+    pipeline.m_layout_index = 0u;
+    pipeline.m_vertex_shader_blob_index = 0u;
+    pipeline.m_fragment_shader_blob_index = 1u;
+    pipeline.m_topology = CommandStreamPrimitiveTopology::TriangleList;
+    pipeline.m_cull_mode = CommandStreamCullMode::Back;
+    pipeline.m_front_face = CommandStreamFrontFace::CounterClockwise;
+    pipeline.m_depth_compare = CommandStreamCompareOperation::LessOrEqual;
+    pipeline.m_depth_test_enabled = true;
+    pipeline.m_depth_write_enabled = true;
+    pipeline.m_sample_count = 1u;
+    pipeline.m_dynamic_state_mask = 3u;
+    materials->m_pipelines.push_back(pipeline);
+    ShaderBlob vertexBlob;
+    vertexBlob.m_blob_relative_offset = 0u;
+    vertexBlob.m_byte_count = 20u;
+    vertexBlob.m_content_version = 1u;
+    vertexBlob.m_stage_mask = Bindings::m_stage_vertex;
+    materials->m_shader_blobs.push_back(vertexBlob);
+    ShaderBlob fragmentBlob = vertexBlob;
+    fragmentBlob.m_blob_relative_offset = 20u;
+    fragmentBlob.m_stage_mask = Bindings::m_stage_fragment;
+    materials->m_shader_blobs.push_back(fragmentBlob);
+    std::vector<std::byte> dataBytes(40u, std::byte{0});
+    writeUint32(dataBytes, 0u, 0x07230203u);
+    writeUint32(dataBytes, 20u, 0x07230203u);
+    table->retainMaterialSections(materials, std::move(dataBytes));
+    return table;
+}
+
+} // namespace
+
+TEST_CASE("Execution backend factory assembles a recording bundle") {
+    FakeCommandBackend commandBackend;
+    FakeDescriptorBackend descriptorBackend;
+    FakePipelineBackend pipelineBackend;
+    FakeBackingAccess backingAccess;
+    FakeSinkFactory sinkFactory;
+    VulkanExecutionBackendFactory factory(commandBackend, backingAccess, descriptorBackend,
+                                          pipelineBackend, VK_NULL_HANDLE, 0u, 7u);
+    factory.setSinkFactory(&sinkFactory);
+    ExecutionBackendCreateRequest request;
+    request.m_batch_identifiers = {200u};
+    request.m_frame_table = makeFrameTable();
+    request.m_enqueue = makeEnqueueSections();
+
+    auto backend = factory.create(request);
+    REQUIRE(backend.has_value());
+    REQUIRE(backend.value() != nullptr);
+
+    REQUIRE(backend.value()->record().has_value());
+    REQUIRE(sinkFactory.m_create_count == 1u);
+    REQUIRE(pipelineBackend.m_pipeline_count == 1u);
+    REQUIRE(pipelineBackend.m_module_count == 2u);
+
+    const auto token = backend.value()->submit(200u, 1u);
+    REQUIRE(token.has_value());
+    REQUIRE(token->m_submission_sequence == 1u);
+    REQUIRE_FALSE(backend.value()->isComplete(token.value()));
+    backend.value().reset();
+}
+
+TEST_CASE("Execution backend factory refuses requests without a frame table") {
+    FakeCommandBackend commandBackend;
+    FakeDescriptorBackend descriptorBackend;
+    FakePipelineBackend pipelineBackend;
+    FakeBackingAccess backingAccess;
+    VulkanExecutionBackendFactory factory(commandBackend, backingAccess, descriptorBackend,
+                                          pipelineBackend, VK_NULL_HANDLE, 0u, 7u);
+    ExecutionBackendCreateRequest request;
+    request.m_batch_identifiers = {200u};
+    request.m_enqueue = makeEnqueueSections();
+    REQUIRE_FALSE(factory.create(request).has_value());
+
+    ExecutionBackendCreateRequest withoutEnqueue;
+    withoutEnqueue.m_frame_table = makeFrameTable();
+    REQUIRE_FALSE(factory.create(withoutEnqueue).has_value());
+}

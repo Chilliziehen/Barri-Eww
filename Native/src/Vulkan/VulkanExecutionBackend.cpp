@@ -31,7 +31,13 @@ VulkanExecutionBackend::~VulkanExecutionBackend() {
 
 void VulkanExecutionBackend::attachCommandRecorder(
     std::unique_ptr<BatchCommandRecorder> recorder) {
-    m_command_recorder = std::move(recorder);
+    m_owned_command_recorder = std::move(recorder);
+    m_command_recorder = m_owned_command_recorder.get();
+}
+
+void VulkanExecutionBackend::attachBorrowedCommandRecorder(BatchCommandRecorder* recorder) {
+    m_owned_command_recorder.reset();
+    m_command_recorder = recorder;
 }
 
 void VulkanExecutionBackend::releaseRecordedBuffers() noexcept {

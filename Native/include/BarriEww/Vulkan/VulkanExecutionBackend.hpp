@@ -36,7 +36,19 @@ public:
     /**
      * @param std::unique_ptr<BatchCommandRecorder> recorder Recorder to adopt
      */
+    /**
+     * @param std::unique_ptr<BatchCommandRecorder> recorder Recorder to adopt
+     */
     void attachCommandRecorder(std::unique_ptr<BatchCommandRecorder> recorder);
+
+    /**
+     * @note ThreadSafety: Owner thread; the borrowed recorder must outlive this backend.
+     * Attaches a recorder the backend does not own, used by the per-execution bundle where the
+     * recorder is destroyed after the backend.
+     *
+     * @param BatchCommandRecorder* recorder Borrowed recorder
+     */
+    void attachBorrowedCommandRecorder(BatchCommandRecorder* recorder);
 
     [[nodiscard]] std::expected<void, std::string_view> record() override;
 
@@ -63,7 +75,8 @@ private:
     VkQueue m_queue;
     std::uint32_t m_queue_family_index;
     std::uint64_t m_device_generation;
-    std::unique_ptr<BatchCommandRecorder> m_command_recorder;
+    std::unique_ptr<BatchCommandRecorder> m_owned_command_recorder;
+    BatchCommandRecorder* m_command_recorder = nullptr;
     VkCommandPool m_pool = VK_NULL_HANDLE;
     std::vector<std::uint64_t> m_batch_identifiers;
     std::vector<VkCommandBuffer> m_recorded_buffers;
