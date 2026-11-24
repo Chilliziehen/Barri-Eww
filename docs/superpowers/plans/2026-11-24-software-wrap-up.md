@@ -62,6 +62,13 @@ Java 逐字节比对写入器输出；Native 解码同一文件并断言原始�
   `RenderingCommandDispatcher`（Clear 完整派发；Push/Bind 在缺 layout/descriptor 时明确失败）、
   `VulkanSlotResolver`（资源槽解析；绑定/管线槽从物化表解析）。
 
+## 2.1 Java ↔ Native FFM
+
+- Native：`Native/src/Interoperability/NativeRenderingRuntimeBoundary.cpp` 导出十个
+  `barriEww*Rendering*Version1` 符号（编译进 `BarriEwwNativeFfm`）。
+- Java：`NativeRenderingProtocolBinding` 一次解析全部符号，请求/响应段由调用方持有，
+  `close()` 幂等；`nativeIntegrationTest` 用 golden create 请求完成真实 FFM 创建与销毁。
+
 ## 3. 已验证门禁（2026-11-24）
 
 | 门禁 | 结果 |
@@ -72,6 +79,7 @@ Java 逐字节比对写入器输出；Native 解码同一文件并断言原始�
 | `Native/build/tests/BarriEwwNativeTests` | 205 用例 / 6928 断言 |
 | `BarriEwwNativeRuntimeShutdownTests` | 11 断言 |
 | `python3 Native/scripts/VerifyNaming.py` | 0 违规 |
+| `nativeIntegrationTest -PbarriewwNativeLibraryPath=<abs dylib>` | 通过（含 0.2 FFM 创建/销毁） |
 
 ## 4. 未验证（硬件相关，必须显式声明）
 

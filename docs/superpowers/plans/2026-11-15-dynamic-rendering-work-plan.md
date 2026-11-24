@@ -311,7 +311,7 @@ V 编号分配：P0 无；P2 V001–V005、V014、V015、V020；P3 V006–V013�
 | --- | --- | --- | --- | --- | --- |
 | P0 | B01, B03 | VERIFIED | `feature/rendering-naming-baseline`（8a2f296、73735c6、5c5f780、3111a26、d6bac0f、ce56804、393a3eb、0729975、c11196a） | Core 56、Mod 86、nativeIntegrationTest 6、demoTest 4；Native 四变体 100/100 与 44/44；两侧命名检查 0 违规；7 C符号与7 golden 未变 | — |
 | P1 | F01 | VERIFIED | `feature/rendering-naming-baseline`（ceeea98 Java侧、0d02303 Native镜像） | Java 14类型+59测试；Native 13头文件+12 Catch2用例；两语侧命名0违规；Native 112项、Core 118项全通过 | — |
-| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS（软件侧收尾） | `feature/rendering-naming-baseline`（…、1375638 运行时绑定器、软件收尾清单） | 2026-11-24 软件收尾：Core `check`、`jacocoTestCoverageVerification`（≥90%）与两侧命名检查全绿，Native 205 用例 6928 断言 + shutdown 11 断言；详细清单见 [2026-11-24-software-wrap-up](2026-11-24-software-wrap-up.md)；硬件相关项（真实 Vulkan 调用、create 的真实句柄装配、G10/G12）尚未验证 | 下一步：MoltenVK 设备探测 → binder 接到 create → G10/G12
+| P2 | R01, R02, G01, G02, G03, G09 | IN_PROGRESS（软件侧收尾） | `feature/rendering-naming-baseline`（…、1375638 绑定器、ce0c3ff FFM 绑定） | 软件收尾完成：Core test/verifyNaming/nativeIntegrationTest/jacoco（≥90%）全绿，Native 205 用例 6928 断言 + shutdown 11 断言；0.2 边界十个符号已导出并有 Java FFM 绑定，真实 FFM create/destroy 已测；清单见 [2026-11-24-software-wrap-up](2026-11-24-software-wrap-up.md) | 剩余（硬件）：MoltenVK 设备探测 → binder 接到 create → G10/G12
 | P3 | G04–G08 | NOT_STARTED | | | |
 | P4 | R07–R09, X01–X03, B02 | NOT_STARTED | | | |
 | P5 | X04–X07 | NOT_STARTED | | | |
