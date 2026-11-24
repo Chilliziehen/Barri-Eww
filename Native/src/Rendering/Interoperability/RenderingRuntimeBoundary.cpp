@@ -6,6 +6,8 @@
 #include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingResponseEncoder.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingRuntime.hpp"
+#include "BarriEww/Rendering/Interoperability/ExecutionBackendFactory.hpp"
+#include "BarriEww/Rendering/Interoperability/ExecutionTicket.hpp"
 #include "BarriEww/Rendering/Interoperability/UploadPlan.hpp"
 #include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
 #include "BarriEww/Vulkan/UploadExecutor.hpp"
@@ -20,6 +22,9 @@ namespace {
 
 constexpr std::uint32_t m_failure_phase_validation = 1u;
 constexpr std::uint32_t m_failure_phase_realization = 2u;
+constexpr std::uint32_t m_failure_phase_recording = 3u;
+constexpr std::uint32_t m_failure_phase_submission = 4u;
+constexpr std::uint32_t m_failure_phase_retirement = 6u;
 constexpr std::uint32_t m_failure_phase_shutdown = 8u;
 constexpr std::uint64_t m_default_drain_timeout_nanoseconds = 1000000000u;
 constexpr std::uint64_t m_upload_timeout_nanoseconds = 5000000000u;
@@ -110,6 +115,95 @@ std::uint32_t writeStaleRuntime(void* responseBytes, std::uint64_t responseCapac
                                 m_failure_phase_validation, std::move(operationName),
                                 "runtime token is stale or unknown");
 }
+
+namespace {
+
+std::uint32_t writeProgressResponse(void* responseBytes, std::uint64_t responseCapacity,
+                                    std::uint64_t runtimeToken, std::uint64_t requestSequence,
+                                    std::uint32_t operationStatus,
+                                    const ExecutionCoordinator& coordinator,
+                                    std::uint64_t afterReceiptSequence,
+                                    std::uint64_t subjectToken) noexcept {
+    if (responseBytes == nullptr) {
+        return RenderingProtocol::m_operation_status_invalid_argument;
+    }
+    ResponseDescription description;
+    description.m_operation_status = operationStatus;
+    description.m_request_sequence = requestSequence;
+    description.m_runtime_token = runtimeToken;
+    description.m_subject_token = subjectToken;
+    description.m_execution_state = static_cast<std::uint32_t>(coordinator.getState());
+    description.m_last_receipt_sequence = coordinator.getLastReceiptSequence();
+    description.m_operation_name = "pollRenderingExecution";
+    description.m_detail = "ok";
+    for (const SubmissionReceiptEntry& receipt : coordinator.getReceipts()) {
+        if (receipt.m_receipt_sequence <= afterReceiptSequence) {
+            continue;
+        }
+        SubmissionReceiptDescription wireReceipt;
+        wireReceipt.m_receipt_sequence = receipt.m_receipt_sequence;
+        wireReceipt.m_batch_identifier = receipt.m_batch_identifier;
+        wireReceipt.m_completion_token = receipt.m_completion_token;
+        wireReceipt.m_execution_identity = receipt.m_execution_identity;
+        wireReceipt.m_use_window = receipt.m_use_window;
+        description.m_submission_receipts.push_back(wireReceipt);
+    }
+    ExecutionProgressDescription progress;
+    progress.m_state = static_cast<std::uint32_t>(coordinator.getState());
+    progress.m_total_task_count = coordinator.getTotalBatchCount();
+    progress.m_first_available_receipt_sequence =
+        coordinator.getReceipts().empty() ? 0u : coordinator.getReceipts().front().m_receipt_sequence;
+    progress.m_last_available_receipt_sequence = coordinator.getLastReceiptSequence();
+    progress.m_returned_receipt_count =
+        static_cast<std::uint32_t>(description.m_submission_receipts.size());
+    description.m_progress = progress;
+    const std::uint64_t requiredByteCount =
+        RenderingResponseEncoder::requiredResponseBytes(description);
+    if (requiredByteCount > responseCapacity) {
+        ResponseDescription truncationNotice;
+        truncationNotice.m_operation_status =
+            RenderingProtocol::m_operation_status_buffer_too_small;
+        truncationNotice.m_request_sequence = requestSequence;
+        truncationNotice.m_runtime_token = runtimeToken;
+        truncationNotice.m_subject_token = subjectToken;
+        truncationNotice.m_operation_name = "pollRenderingExecution";
+        truncationNotice.m_detail = "response buffer is too small";
+        ExecutionProgressDescription noticeProgress = progress;
+        noticeProgress.m_returned_receipt_count = 0u;
+        noticeProgress.m_required_response_byte_count =
+            static_cast<std::uint32_t>(requiredByteCount);
+        truncationNotice.m_progress = noticeProgress;
+        const auto writtenNotice = RenderingResponseEncoder::writeResponse(
+            truncationNotice, std::span<std::byte>(static_cast<std::byte*>(responseBytes),
+                                                   static_cast<std::size_t>(responseCapacity)));
+        if (!writtenNotice.has_value()) {
+            return RenderingProtocol::m_operation_status_budget_exceeded;
+        }
+        return RenderingProtocol::m_operation_status_buffer_too_small;
+    }
+    progress.m_required_response_byte_count = static_cast<std::uint32_t>(requiredByteCount);
+    description.m_progress = progress;
+    const auto written = RenderingResponseEncoder::writeResponse(
+        description, std::span<std::byte>(static_cast<std::byte*>(responseBytes),
+                                          static_cast<std::size_t>(responseCapacity)));
+    if (!written.has_value()) {
+        return RenderingProtocol::m_operation_status_budget_exceeded;
+    }
+    return operationStatus;
+}
+
+std::shared_ptr<ExecutionTicket> acquireTicket(std::uint64_t ticketToken,
+                                               std::uint64_t runtimeToken) {
+    const auto acquired = RenderingRuntime::getTicketRegistry().acquire(ticketToken,
+                                                                       runtimeToken);
+    if (!acquired.has_value()) {
+        return nullptr;
+    }
+    return acquired.value();
+}
+
+} // namespace
+
 
 } // namespace
 
@@ -345,7 +439,7 @@ std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
                                     m_failure_phase_validation, "enqueueRenderingFrame",
                                     std::string(view.error()));
     }
-    const auto ownedInput = OwnedExecutionInput::copyFrom(view.value());
+    auto ownedInput = OwnedExecutionInput::copyFrom(view.value());
     if (!ownedInput.has_value()) {
         return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
                                     view->getRequestSequence(),
@@ -353,12 +447,164 @@ std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
                                     m_failure_phase_validation, "enqueueRenderingFrame",
                                     std::string(ownedInput.error()));
     }
-    // The task scheduler and submission coordinator land with X04.
-    return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
-                                view->getRequestSequence(),
-                                RenderingProtocol::m_operation_status_operation_failed,
-                                m_failure_phase_validation, "enqueueRenderingFrame",
-                                "submission coordinator is not wired yet");
+    ExecutionBackendFactory* backendFactory = runtime->getExecutionBackendFactory();
+    if (backendFactory == nullptr) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                    view->getRequestSequence(),
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_recording, "enqueueRenderingFrame",
+                                    "no execution backend factory is attached");
+    }
+    std::vector<std::uint64_t> batchIdentifiers;
+    batchIdentifiers.reserve(ownedInput->m_enqueue.m_submission_batches.size());
+    for (const SubmissionBatch& batch : ownedInput->m_enqueue.m_submission_batches) {
+        batchIdentifiers.push_back(batch.m_batch_identifier);
+    }
+    auto backend = backendFactory->create(batchIdentifiers);
+    if (!backend.has_value()) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                    view->getRequestSequence(),
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_recording, "enqueueRenderingFrame",
+                                    std::string(backend.error()));
+    }
+    const Foundation::ExecutionIdentity identity{
+        view->getGraphIdentifier(), view->getDefinitionRevision(),
+        view->getExecutionSequence(), view->getViewIdentifier()};
+    auto ticket = std::make_shared<ExecutionTicket>(std::move(backend.value()), identity,
+                                                   batchIdentifiers, 0u);
+    const auto insertedTicket = RenderingRuntime::getTicketRegistry().insert(ticket,
+                                                                            runtimeToken);
+    if (!insertedTicket.has_value()) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                    view->getRequestSequence(),
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_recording, "enqueueRenderingFrame",
+                                    std::string(insertedTicket.error()));
+    }
+    const auto recordResult = ticket->getCoordinator().record();
+    if (!recordResult.has_value()) {
+        RenderingRuntime::getTicketRegistry().releaseOwner(insertedTicket.value(),
+                                                           runtimeToken);
+        ticket.reset();
+        RenderingRuntime::getTicketRegistry().collectUnreferenced();
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
+                                    view->getRequestSequence(),
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_recording, "enqueueRenderingFrame",
+                                    std::string(recordResult.error()));
+    }
+    return writeProgressResponse(responseBytes, responseCapacity, runtimeToken,
+                                 view->getRequestSequence(),
+                                 RenderingProtocol::m_operation_status_success,
+                                 ticket->getCoordinator(), 0u, insertedTicket.value());
+}
+
+std::uint32_t RenderingRuntimeBoundary::pollRenderingExecution(
+    std::uint64_t runtimeToken, std::uint64_t ticketToken, std::uint64_t afterReceiptSequence,
+    void* responseBytes, std::uint64_t responseCapacity) noexcept {
+    const std::shared_ptr<RenderingRuntime> runtime = acquireRuntime(runtimeToken);
+    if (runtime == nullptr) {
+        return writeStaleRuntime(responseBytes, responseCapacity, runtimeToken,
+                                 "pollRenderingExecution");
+    }
+    const std::shared_ptr<ExecutionTicket> ticket = acquireTicket(ticketToken, runtimeToken);
+    if (ticket == nullptr) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_stale_handle,
+                                    m_failure_phase_recording, "pollRenderingExecution",
+                                    "execution ticket is stale or unknown");
+    }
+    ticket->getCoordinator().poll();
+    return writeProgressResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                 RenderingProtocol::m_operation_status_success,
+                                 ticket->getCoordinator(), afterReceiptSequence, ticketToken);
+}
+
+std::uint32_t RenderingRuntimeBoundary::submitReadyRenderingExecution(
+    std::uint64_t runtimeToken, std::uint64_t ticketToken,
+    std::uint64_t presentationFrameToken, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept {
+    (void) presentationFrameToken;
+    const std::shared_ptr<RenderingRuntime> runtime = acquireRuntime(runtimeToken);
+    if (runtime == nullptr) {
+        return writeStaleRuntime(responseBytes, responseCapacity, runtimeToken,
+                                 "submitReadyRenderingExecution");
+    }
+    const std::shared_ptr<ExecutionTicket> ticket = acquireTicket(ticketToken, runtimeToken);
+    if (ticket == nullptr) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_stale_handle,
+                                    m_failure_phase_submission,
+                                    "submitReadyRenderingExecution",
+                                    "execution ticket is stale or unknown");
+    }
+    ExecutionCoordinator& coordinator = ticket->getCoordinator();
+    if (coordinator.getState() != ExecutionState::READY) {
+        return writeProgressResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                     RenderingProtocol::m_operation_status_not_ready,
+                                     coordinator, 0u, ticketToken);
+    }
+    const auto submitResult = coordinator.submitReady(m_upload_timeout_nanoseconds);
+    if (!submitResult.has_value()) {
+        return writeProgressResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                     RenderingProtocol::m_operation_status_operation_failed,
+                                     coordinator, 0u, ticketToken);
+    }
+    return writeProgressResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                 RenderingProtocol::m_operation_status_success, coordinator, 0u,
+                                 ticketToken);
+}
+
+std::uint32_t RenderingRuntimeBoundary::cancelRenderingExecution(
+    std::uint64_t runtimeToken, std::uint64_t ticketToken, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept {
+    const std::shared_ptr<RenderingRuntime> runtime = acquireRuntime(runtimeToken);
+    if (runtime == nullptr) {
+        return writeStaleRuntime(responseBytes, responseCapacity, runtimeToken,
+                                 "cancelRenderingExecution");
+    }
+    const std::shared_ptr<ExecutionTicket> ticket = acquireTicket(ticketToken, runtimeToken);
+    if (ticket == nullptr) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_stale_handle,
+                                    m_failure_phase_submission, "cancelRenderingExecution",
+                                    "execution ticket is stale or unknown");
+    }
+    const bool isCancelled = ticket->getCoordinator().cancel();
+    return writeProgressResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                 isCancelled
+                                     ? RenderingProtocol::m_operation_status_success
+                                     : RenderingProtocol::m_operation_status_operation_failed,
+                                 ticket->getCoordinator(), 0u, ticketToken);
+}
+
+std::uint32_t RenderingRuntimeBoundary::releaseRenderingExecution(
+    std::uint64_t runtimeToken, std::uint64_t ticketToken, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept {
+    const std::shared_ptr<RenderingRuntime> runtime = acquireRuntime(runtimeToken);
+    if (runtime == nullptr) {
+        return writeStaleRuntime(responseBytes, responseCapacity, runtimeToken,
+                                 "releaseRenderingExecution");
+    }
+    const std::shared_ptr<ExecutionTicket> ticket = acquireTicket(ticketToken, runtimeToken);
+    if (ticket == nullptr) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_stale_handle,
+                                    m_failure_phase_retirement, "releaseRenderingExecution",
+                                    "execution ticket is stale or unknown");
+    }
+    ticket->getCoordinator().release();
+    if (!RenderingRuntime::getTicketRegistry().releaseOwner(ticketToken, runtimeToken)) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_stale_handle,
+                                    m_failure_phase_retirement, "releaseRenderingExecution",
+                                    "execution owner reference was already consumed");
+    }
+    RenderingRuntime::getTicketRegistry().collectUnreferenced();
+    return writeSuccessResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                static_cast<std::uint32_t>(ExecutionState::RELEASED), 0u,
+                                "releaseRenderingExecution", "ok", 0u);
 }
 
 std::uint32_t RenderingRuntimeBoundary::releaseRenderingFrameResources(

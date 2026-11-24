@@ -132,10 +132,6 @@ bool isDescriptionEncodable(const ResponseDescription& description) noexcept {
         }
         previousReceiptSequence = receipt.m_receipt_sequence;
     }
-    if (description.m_submission_receipts.empty()
-        != description.m_submitted_resource_uses.empty()) {
-        return false;
-    }
     for (const SubmittedResourceUseDescription& use : description.m_submitted_resource_uses) {
         const std::uint8_t accessModeCode = Foundation::accessModeProtocolCode(use.m_access_mode);
         if (!use.m_resource_handle.isValid() || !use.m_resource_range.isValid()

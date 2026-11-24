@@ -33,6 +33,11 @@ void RenderingRuntime::attachResourceManager(
     m_resource_manager = std::move(resourceManager);
 }
 
+NativeObjectRegistry<ExecutionTicket>& RenderingRuntime::getTicketRegistry() {
+    static NativeObjectRegistry<ExecutionTicket> registry(m_registry_capacity * 4u);
+    return registry;
+}
+
 VulkanResourceManager* RenderingRuntime::getResourceManager() const noexcept {
     return m_resource_manager.get();
 }
@@ -43,6 +48,15 @@ void RenderingRuntime::attachUploadExecutor(std::unique_ptr<UploadExecutor> uplo
 
 UploadExecutor* RenderingRuntime::getUploadExecutor() const noexcept {
     return m_upload_executor.get();
+}
+
+void RenderingRuntime::attachExecutionBackendFactory(
+    std::unique_ptr<ExecutionBackendFactory> factory) {
+    m_execution_backend_factory = std::move(factory);
+}
+
+ExecutionBackendFactory* RenderingRuntime::getExecutionBackendFactory() const noexcept {
+    return m_execution_backend_factory.get();
 }
 
 std::size_t RenderingRuntime::getLiveRuntimeCount() {

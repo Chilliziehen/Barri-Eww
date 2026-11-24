@@ -49,6 +49,54 @@ public:
 
     /**
      * @param std::uint64_t runtimeToken Runtime token
+     * @param std::uint64_t ticketToken Execution ticket token
+     * @param std::uint64_t afterReceiptSequence Return receipts strictly after this sequence
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t pollRenderingExecution(
+        std::uint64_t runtimeToken, std::uint64_t ticketToken,
+        std::uint64_t afterReceiptSequence, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param std::uint64_t ticketToken Execution ticket token
+     * @param std::uint64_t presentationFrameToken Presentation frame token, or zero
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t submitReadyRenderingExecution(
+        std::uint64_t runtimeToken, std::uint64_t ticketToken,
+        std::uint64_t presentationFrameToken, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param std::uint64_t ticketToken Execution ticket token
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t cancelRenderingExecution(
+        std::uint64_t runtimeToken, std::uint64_t ticketToken, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param std::uint64_t ticketToken Execution ticket token
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t releaseRenderingExecution(
+        std::uint64_t runtimeToken, std::uint64_t ticketToken, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
+    /**
+     * @param std::uint64_t runtimeToken Runtime token
      * @param std::uint64_t frameTableToken Frame table token to release
      * @param void* responseBytes Caller-owned response buffer
      * @param std::uint64_t responseCapacity Response capacity

@@ -2,6 +2,8 @@
 
 #include "BarriEww/Rendering/Foundation/RenderingLimits.hpp"
 #include "BarriEww/Rendering/Interoperability/DeviceCapabilityProvider.hpp"
+#include "BarriEww/Rendering/Interoperability/ExecutionBackendFactory.hpp"
+#include "BarriEww/Rendering/Interoperability/ExecutionTicket.hpp"
 #include "BarriEww/Vulkan/UploadExecutor.hpp"
 #include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
 #include "BarriEww/Rendering/Interoperability/NativeObjectRegistry.hpp"
@@ -50,6 +52,11 @@ public:
     [[nodiscard]] static NativeObjectRegistry<FrameResourceTable>& getTableRegistry();
 
     /**
+     * @return NativeObjectRegistry<ExecutionTicket>& Accepted executions of this process
+     */
+    [[nodiscard]] static NativeObjectRegistry<ExecutionTicket>& getTicketRegistry();
+
+    /**
      * @note ThreadSafety: Owner thread only, before the first realize call.
      * Attaches the resource manager that realizes frame tables. Without one every realize request
      * reports OPERATION_FAILED instead of pretending to have allocated backings.
@@ -72,6 +79,20 @@ public:
      * @param std::unique_ptr<UploadExecutor> uploadExecutor Executor to adopt
      */
     void attachUploadExecutor(std::unique_ptr<UploadExecutor> uploadExecutor);
+
+    /**
+     * @note ThreadSafety: Owner thread only, before the first enqueue call.
+     * Attaches the factory that builds the recording/submission backend of one execution. Without
+     * one, enqueue reports OPERATION_FAILED instead of accepting work it cannot execute.
+     *
+     * @param std::unique_ptr<ExecutionBackendFactory> factory Factory to adopt
+     */
+    void attachExecutionBackendFactory(std::unique_ptr<ExecutionBackendFactory> factory);
+
+    /**
+     * @return ExecutionBackendFactory* Attached factory, or null when execution cannot run
+     */
+    [[nodiscard]] ExecutionBackendFactory* getExecutionBackendFactory() const noexcept;
 
     /**
      * @return UploadExecutor* Attached executor, or null when uploads cannot run
@@ -168,6 +189,7 @@ private:
     std::unique_ptr<VulkanResourceManager> m_resource_manager;
     std::optional<DeviceCapabilityFacts> m_capabilities;
     std::unique_ptr<UploadExecutor> m_upload_executor;
+    std::unique_ptr<ExecutionBackendFactory> m_execution_backend_factory;
 };
 
 } // namespace BarriEww::Rendering::Interoperability
