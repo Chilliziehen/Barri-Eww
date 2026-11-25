@@ -8,6 +8,8 @@ import BarriEww.Mod.MinecraftClearTakeoverReadiness;
 import BarriEww.Mod.MinecraftVulkanBootstrapHandles;
 import BarriEww.Mod.PresentationGenerationInputs;
 import BarriEww.Mod.PresentationTakeoverCoordinator;
+import BarriEww.Mod.RenderingRuntimeHost;
+import BarriEww.Mod.RenderingRuntimeHostFactory;
 import com.mojang.blaze3d.systems.CommandEncoderBackend;
 import com.mojang.blaze3d.systems.GpuSurface;
 import com.mojang.blaze3d.textures.GpuTextureView;
@@ -52,6 +54,9 @@ public abstract class VulkanGpuSurfaceMixin {
     @Unique
     private PresentationTakeoverCoordinator barrieww$m_presentation_takeover_coordinator;
 
+    @Unique
+    private RenderingRuntimeHost barrieww$m_rendering_runtime_host;
+
     /**
      * @note ThreadSafety: Called once at constructor TAIL on Minecraft's render initialization thread.
      * Retains the non-destructive borrowed-device log and creates one coordinator only after Native
@@ -82,6 +87,11 @@ public abstract class VulkanGpuSurfaceMixin {
             barrieww$m_presentation_takeover_coordinator = new PresentationTakeoverCoordinator(
                 new CorePresentationRuntimeFactory(nativeLibraryPath.orElseThrow()),
                 barrieww$m_logger);
+            if (bootstrapHandles.isPresent()) {
+                barrieww$m_rendering_runtime_host = RenderingRuntimeHostFactory.createAndOpen(
+                    nativeLibraryPath.orElseThrow(), bootstrapHandles.orElseThrow(),
+                    barrieww$m_logger);
+            }
         }
     }
 
@@ -205,6 +215,9 @@ public abstract class VulkanGpuSurfaceMixin {
      */
     @Inject(method = "close()V", at = @At("HEAD"))
     private void barrieww$closePresentationTakeover(CallbackInfo callbackInformation) {
+        RenderingRuntimeHost renderingRuntimeHost = barrieww$m_rendering_runtime_host;
+        barrieww$m_rendering_runtime_host = null;
+        RenderingRuntimeHostFactory.closeQuietly(renderingRuntimeHost, barrieww$m_logger);
         PresentationTakeoverCoordinator coordinator =
             barrieww$m_presentation_takeover_coordinator;
         if (coordinator == null) {

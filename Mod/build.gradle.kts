@@ -184,6 +184,15 @@ tasks.test {
     jvmArgs(
         "--enable-native-access=ALL-UNNAMED",
         "-javaagent:${mockitoAgent.asPath}")
+    // Tests that drive the real 0.2 boundary need the extracted library; the packaging path already
+    // requires it, so forward it whenever the build supplies one.
+    if (providers.gradleProperty("barriewwNativeLibraryPath").isPresent) {
+        doFirst {
+            systemProperty(
+                "barrieww.nativeLibraryPath",
+                validatedNativeLibraryFileProvider.get().absolutePath)
+        }
+    }
 }
 
 tasks.processResources {

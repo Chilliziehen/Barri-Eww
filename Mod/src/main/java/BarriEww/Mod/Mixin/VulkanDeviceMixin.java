@@ -1,5 +1,6 @@
 package BarriEww.Mod.Mixin;
 
+import BarriEww.Mod.RenderingRuntimeHostRegistry;
 import BarriEww.Mod.VulkanDeviceCapabilityState;
 import com.mojang.blaze3d.vulkan.VulkanDevice;
 import org.lwjgl.vulkan.VkDevice;
@@ -34,6 +35,22 @@ public abstract class VulkanDeviceMixin {
      * @warning MemoryOwnership: The borrowed VkDevice remains owned by Minecraft and valid until the
      * target close method destroys it after this callback returns.
      */
+    /**
+     * @note ThreadSafety: Called at device close HEAD on Minecraft's serialized renderer lifecycle.
+     * Closes every rendering runtime still tracked, so none of them outlives the borrowed device even
+     * when the surface close hook never ran. Every host close is idempotent.
+     *
+     * @param CallbackInfo callbackInformation Mixin callback metadata
+     */
+    @Inject(method = "close", at = @At("HEAD"))
+    private void barrieww$closeRenderingRuntimesBeforeDevice(CallbackInfo callbackInformation) {
+        int closedCount = RenderingRuntimeHostRegistry.closeAll();
+        if (closedCount > 0) {
+            m_logger.info("Closed {} rendering runtime host(s) before Vulkan device teardown",
+                closedCount);
+        }
+    }
+
     @Inject(method = "close", at = @At("HEAD"))
     private void barrieww$clearOwnedCapability(CallbackInfo callbackInformation) {
         long logicalDeviceAddress = m_logical_device.address();

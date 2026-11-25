@@ -3,6 +3,7 @@ package BarriEww.Mod;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -206,5 +207,25 @@ final class VulkanDeviceFeatureNegotiationTests {
                 }
                 return null;
             });
+    }
+
+    @Test
+    void negotiationResultsCompareByFeaturesAndOutcome() {
+        Set<VulkanFeature> features = Set.of(m_independent_feature);
+        VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation negotiated =
+            new VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation(features, true);
+        VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation same =
+            new VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation(Set.of(m_independent_feature),
+                true);
+        VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation rejected =
+            new VulkanDeviceFeatureNegotiation.DeviceFeatureNegotiation(features, false);
+
+        assertEquals(features, negotiated.negotiatedFeatures());
+        assertTrue(negotiated.isBufferDeviceAddressNegotiated());
+        assertEquals(negotiated, negotiated);
+        assertEquals(negotiated, same);
+        assertEquals(negotiated.hashCode(), same.hashCode());
+        assertNotEquals(negotiated, rejected);
+        assertNotEquals(negotiated, null);
     }
 }
