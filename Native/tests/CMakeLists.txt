@@ -85,6 +85,15 @@ add_executable(BarriEwwNativeFfmBoundaryTests
     NativeCommandStreamModuleValidationBoundaryTests.cpp)
 
 if(BARRIEWW_BACKEND_VULKAN)
+    add_executable(BarriEwwClearGraphIntegrationTests
+        Rendering/Execution/ClearGraphIntegrationTests.cpp)
+    target_link_libraries(BarriEwwClearGraphIntegrationTests
+        PRIVATE
+            BarriEwwNative
+            Vulkan::Vulkan)
+    target_compile_definitions(BarriEwwClearGraphIntegrationTests
+        PRIVATE
+            BARRIEWW_TEST_DATA_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/../../TestData")
     add_executable(BarriEwwVulkanDeviceProbe
         VulkanDeviceProbeMain.cpp)
     target_link_libraries(BarriEwwVulkanDeviceProbe

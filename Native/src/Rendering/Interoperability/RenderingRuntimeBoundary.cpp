@@ -588,6 +588,9 @@ std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
                                                decodedReadback->m_readback_byte_offset,
                                                decodedReadback->m_readback_byte_count};
     }
+    /* The ticket keeps its own reference: the create request takes the factory's copy by move, and
+       a readback after completion still has to resolve the named output. */
+    const std::shared_ptr<const FrameResourceTable> retainedFrameTable = frameTable;
     ExecutionBackendCreateRequest createRequest;
     createRequest.m_batch_identifiers = batchIdentifiers;
     createRequest.m_frame_table = std::move(frameTable);
@@ -606,7 +609,7 @@ std::uint32_t RenderingRuntimeBoundary::enqueueRenderingFrame(
         view->getExecutionSequence(), view->getViewIdentifier()};
     auto ticket = std::make_shared<ExecutionTicket>(std::move(backend.value()), identity,
                                                    batchIdentifiers, 0u);
-    ticket->retainFrameTable(frameTable);
+    ticket->retainFrameTable(retainedFrameTable);
     if (readbackRequest.has_value()) {
         ticket->setReadbackRequest(readbackRequest.value());
     }

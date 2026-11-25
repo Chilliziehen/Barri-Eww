@@ -15,6 +15,22 @@ void VkDeviceCommandSink::cmdClearDepthStencilImage(
     subresourceRange.levelCount = mipLevelCount;
     subresourceRange.baseArrayLayer = baseArrayLayer;
     subresourceRange.layerCount = arrayLayerCount;
+    /* The command overwrites exactly this subresource, so discarding whatever layout and contents
+       it had is safe and is the only transition this command needs: a newly allocated image is in
+       UNDEFINED and a reused one may be in any layout. */
+    VkImageMemoryBarrier transition{};
+    transition.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    transition.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    transition.newLayout = imageLayout;
+    transition.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    transition.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    transition.image = image;
+    transition.subresourceRange = subresourceRange;
+    transition.srcAccessMask = 0u;
+    transition.dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    vkCmdPipelineBarrier(m_command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0u, 0u, nullptr, 0u, nullptr, 1u,
+                         &transition);
     vkCmdClearDepthStencilImage(m_command_buffer, image, imageLayout, &clearValue, 1u,
                                 &subresourceRange);
 }
