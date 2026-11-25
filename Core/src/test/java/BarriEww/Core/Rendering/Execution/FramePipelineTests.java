@@ -165,7 +165,8 @@ class FramePipelineTests {
         FramePipeline pipeline = new FramePipeline(new RenderGraphCompiler());
 
         FrameExecution execution = pipeline.run(coordinator, definition, scene,
-                createCapabilities(), RenderingLimits.createDevelopmentDefaults(), helpers,
+                createCapabilities(), RenderingLimits.createDevelopmentDefaults(),
+                new LogicalResourceRegistry(definition.getGraphIdentifier(), 4), helpers,
                 (resourceTransaction, requestBuilder) -> {
                     handleHolder[0] = resourceTransaction.create(new ImageResourceDescription(
                             ResourceOwnership.TRANSIENT, ImageDimension.TWO_DIMENSIONAL,
@@ -204,7 +205,9 @@ class FramePipelineTests {
 
         RenderingOperationException failure = assertThrows(RenderingOperationException.class,
                 () -> pipeline.run(coordinator, definition, scene, createCapabilities(),
-                        RenderingLimits.createDevelopmentDefaults(), Map.of(), null, 1L));
+                        RenderingLimits.createDevelopmentDefaults(),
+                        new LogicalResourceRegistry(definition.getGraphIdentifier(), 4), Map.of(),
+                        null, 1L));
         assertTrue(failure.getMessage().contains("pass has no execution helper"));
     }
 

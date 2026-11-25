@@ -1,5 +1,8 @@
 package BarriEww.Core.Rendering.Scene;
 
+import BarriEww.Core.Rendering.Execution.PreparePassContext;
+import BarriEww.Core.Rendering.Execution.RenderTaskBuilder;
+import BarriEww.Core.Rendering.Execution.ResolvedPassContext;
 import BarriEww.Core.Rendering.Extensions.PassExecutionHelper;
 import BarriEww.Core.Rendering.Extensions.PreparedDrawerConfiguration;
 import BarriEww.Core.Rendering.Foundation.AccessMode;
@@ -37,9 +40,14 @@ public final class UploadPassHelper implements PassExecutionHelper {
     /** Implementation revision of this helper. */
     public static final long m_implementation_revision = 1L;
 
+    private static final int m_default_maximum_uploads_per_task = 64;
+
     private final long m_pass_identifier;
     private final RenderingLimits m_rendering_limits;
+    private final int m_maximum_uploads_per_task;
     private BarriEww.Core.Rendering.Foundation.ExecutionIdentity m_request_identity;
+    private UploadDrawerConfiguration m_published_configuration;
+    private List<ResourceUpload> m_sealed_uploads = List.of();
 
     /**
      * @param long passIdentifier Upload producer pass this helper owns
@@ -47,12 +55,75 @@ public final class UploadPassHelper implements PassExecutionHelper {
      * @throws IllegalArgumentException When the identity is not positive
      */
     public UploadPassHelper(long passIdentifier, RenderingLimits renderingLimits) {
+        this(passIdentifier, renderingLimits, m_default_maximum_uploads_per_task);
+    }
+
+    /**
+     * @param long passIdentifier Upload producer pass this helper owns
+     * @param RenderingLimits renderingLimits Budgets of the owning execution
+     * @param int maximumUploadsPerTask Positive chunk size of one UPLOAD task
+     * @throws IllegalArgumentException When an argument is outside its domain
+     */
+    public UploadPassHelper(long passIdentifier, RenderingLimits renderingLimits,
+                            int maximumUploadsPerTask) {
         if (passIdentifier <= 0L) {
             throw new IllegalArgumentException(
                     "passIdentifier must be positive: " + passIdentifier);
         }
+        if (maximumUploadsPerTask <= 0) {
+            throw new IllegalArgumentException(
+                    "maximumUploadsPerTask must be positive: " + maximumUploadsPerTask);
+        }
         m_pass_identifier = passIdentifier;
         m_rendering_limits = Objects.requireNonNull(renderingLimits, "renderingLimits");
+        m_maximum_uploads_per_task = maximumUploadsPerTask;
+    }
+
+    /**
+     * @note ThreadSafety: Coordination thread, inside this pass's editor. Runs last among the
+     * preparation steps so every consumer has declared its reads first.
+     *
+     * @param PreparePassContext context Context of this pass
+     * @throws RenderingOperationException When a candidate contradicts the producer contract
+     */
+    @Override
+    public void prepare(PreparePassContext context) throws RenderingOperationException {
+        Objects.requireNonNull(context, "context");
+        if (context.getPassIdentifier() != m_pass_identifier) {
+            throw failure(RenderingErrorCode.INVALID_ARGUMENT, null,
+                    "prepared pass differs from the helper's pass");
+        }
+        m_sealed_uploads = List.copyOf(
+                context.getRequestBuilder().getUploadsForPass(m_pass_identifier));
+        m_published_configuration = declareUploadWrites(context.getEditor(),
+                context.getRequestBuilder());
+        if (m_published_configuration.getUploadCount() > 0) {
+            context.addDrawerConfiguration(m_published_configuration);
+        }
+    }
+
+    /**
+     * @note ThreadSafety: Coordination thread, during task building.
+     * Appends the UPLOAD tasks of the sealed candidates; a pass with no candidate publishes no
+     * batch at all, so an empty producer never reaches the plan.
+     *
+     * @param ResolvedPassContext context Resolved plan and resources of this execution
+     * @param RenderTaskBuilder taskBuilder Builder of this execution's batches
+     * @throws RenderingOperationException When a candidate has no frozen write use
+     */
+    @Override
+    public void buildTasks(ResolvedPassContext context, RenderTaskBuilder taskBuilder)
+            throws RenderingOperationException {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(taskBuilder, "taskBuilder");
+        if (m_sealed_uploads.isEmpty()) {
+            return;
+        }
+        long batchIdentifier = taskBuilder.beginSubmissionBatch(m_pass_identifier,
+                context.getPlannedPass().getStableOrderIndex(), List.of());
+        UploadDrawer drawer = new UploadDrawer(m_maximum_uploads_per_task);
+        drawer.appendUploadTasks(context.getFramePlan(), m_pass_identifier, m_sealed_uploads,
+                taskBuilder, batchIdentifier, 0L, List.of());
     }
 
     /**

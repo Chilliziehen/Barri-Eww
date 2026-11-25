@@ -201,7 +201,7 @@ class PassOrchestrationContractTests {
         RenderTaskBuilder taskBuilder = new RenderTaskBuilder(plan,
                 new FrameResourceView(m_execution_identity, 1L),
                 RenderingLimits.createDevelopmentDefaults());
-        ResolvedPassContext resolvedContext = new ResolvedPassContext(m_execution_identity,
+        ResolvedPassContext resolvedContext = new ResolvedPassContext(m_execution_identity, plan,
                 plan.getPasses().get(0), new FrameResourceView(m_execution_identity, 1L),
                 createScene(), new CancellationToken());
         helper.buildTasks(resolvedContext, taskBuilder);

@@ -1,8 +1,14 @@
 package BarriEww.Core.Rendering.Scene;
 
+import BarriEww.Core.Rendering.Execution.PreparePassContext;
+import BarriEww.Core.Rendering.Execution.RenderTaskBuilder;
+import BarriEww.Core.Rendering.Execution.ResolvedPassContext;
 import BarriEww.Core.Rendering.Extensions.PassExecutionHelper;
 import BarriEww.Core.Rendering.Extensions.PreparedDrawerConfiguration;
+import BarriEww.Core.Rendering.Foundation.RenderingErrorCode;
+import BarriEww.Core.Rendering.Foundation.RenderingFailure;
 import BarriEww.Core.Rendering.Foundation.RenderingLimits;
+import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import BarriEww.Core.Rendering.Foundation.ResourceHandle;
 import BarriEww.Core.Rendering.Foundation.ResourceRange;
 import BarriEww.Core.Rendering.Graph.AttachmentConfiguration;
@@ -36,6 +42,11 @@ public final class ClearPassHelper implements PassExecutionHelper {
     private final long m_pass_identifier;
     private final ClearGraphConfiguration m_configuration;
     private final RenderingLimits m_rendering_limits;
+    private final ResourceHandle m_color_attachment;
+    private final ResourceHandle m_depth_attachment;
+    private final ResourceRange m_color_range;
+    private final ResourceRange m_depth_range;
+    private ClearDrawerConfiguration m_published_configuration;
 
     /**
      * @param long passIdentifier Identity of the pass this helper prepares
@@ -45,13 +56,95 @@ public final class ClearPassHelper implements PassExecutionHelper {
      */
     public ClearPassHelper(long passIdentifier, ClearGraphConfiguration configuration,
                            RenderingLimits renderingLimits) {
+        this(passIdentifier, configuration, renderingLimits, null, null, null, null);
+    }
+
+    /**
+     * @param long passIdentifier Identity of the pass this helper prepares
+     * @param ClearGraphConfiguration configuration Fixed clear configuration
+     * @param RenderingLimits renderingLimits Budgets of the owning execution
+     * @param ResourceHandle colorAttachment Colour image, or null when only depth is cleared
+     * @param ResourceRange colorRange Colour image range
+     * @param ResourceHandle depthAttachment Depth image, or null when only colour is cleared
+     * @param ResourceRange depthRange Depth image range
+     * @throws IllegalArgumentException When the identity, the budgets or a partial attachment pair
+     *         is invalid
+     */
+    public ClearPassHelper(long passIdentifier, ClearGraphConfiguration configuration,
+                           RenderingLimits renderingLimits, ResourceHandle colorAttachment,
+                           ResourceRange colorRange, ResourceHandle depthAttachment,
+                           ResourceRange depthRange) {
         if (passIdentifier <= 0L) {
             throw new IllegalArgumentException(
                     "passIdentifier must be positive: " + passIdentifier);
         }
+        if ((colorAttachment == null) != (colorRange == null)
+            || (depthAttachment == null) != (depthRange == null)) {
+            throw new IllegalArgumentException(
+                    "clear attachment handle and range must be given together");
+        }
         m_pass_identifier = passIdentifier;
         m_configuration = Objects.requireNonNull(configuration, "configuration");
         m_rendering_limits = Objects.requireNonNull(renderingLimits, "renderingLimits");
+        m_color_attachment = colorAttachment;
+        m_depth_attachment = depthAttachment;
+        m_color_range = colorRange;
+        m_depth_range = depthRange;
+    }
+
+    /**
+     * @note ThreadSafety: Coordination thread, inside this pass's editor.
+     * Declares the clear scope and publishes the matching drawer configuration, so the pass owns its
+     * load contract and the later task building has nothing left to guess.
+     *
+     * @param PreparePassContext context Context of this pass
+     * @throws RenderingOperationException When no attachment was configured or the editor rejects
+     *         the scope
+     */
+    @Override
+    public void prepare(PreparePassContext context) throws RenderingOperationException {
+        Objects.requireNonNull(context, "context");
+        if (context.getPassIdentifier() != m_pass_identifier) {
+            throw failure("prepare", "prepared pass differs from the helper's pass");
+        }
+        if (m_color_attachment == null && m_depth_attachment == null) {
+            throw failure("prepare", "clear helper needs at least one attachment");
+        }
+        try {
+            declareClearPass(context.getEditor(), m_configuration, m_color_attachment,
+                    m_color_range, m_depth_attachment, m_depth_range);
+        } catch (BarriEww.Core.Rendering.Graph.GraphValidationException validationFailure) {
+            throw new RenderingOperationException(validationFailure.getFailure());
+        }
+        if (m_color_attachment != null && m_depth_attachment != null) {
+            m_published_configuration = new ClearDrawerConfiguration(m_color_attachment,
+                    m_depth_attachment, m_color_range, m_depth_range,
+                    m_configuration.getClearColor(), m_configuration.getClearDepth(),
+                    m_configuration.getClearStencil(), m_configuration.getWidth(),
+                    m_configuration.getHeight());
+            context.addDrawerConfiguration(m_published_configuration);
+        }
+    }
+
+    /**
+     * @note ThreadSafety: Coordination thread, during task building.
+     * Publishes one scope-only batch: the frozen rendering scope with its clear load policy is the
+     * work, so no command stream and no task is fabricated.
+     *
+     * @param ResolvedPassContext context Resolved plan and resources of this execution
+     * @param RenderTaskBuilder taskBuilder Builder of this execution's batches
+     * @throws RenderingOperationException When the pass has no scope or the batch is rejected
+     */
+    @Override
+    public void buildTasks(ResolvedPassContext context, RenderTaskBuilder taskBuilder)
+            throws RenderingOperationException {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(taskBuilder, "taskBuilder");
+        if (context.getPlannedPass().getPreparedPass().getRenderingScopes().isEmpty()) {
+            throw failure("buildTasks", "clear pass has no frozen rendering scope");
+        }
+        taskBuilder.beginSubmissionBatch(m_pass_identifier,
+                context.getPlannedPass().getStableOrderIndex(), List.of());
     }
 
     /**
@@ -135,6 +228,12 @@ public final class ClearPassHelper implements PassExecutionHelper {
     @Override
     public long getImplementationRevision() {
         return m_implementation_revision;
+    }
+
+    private RenderingOperationException failure(String operationName, String detail) {
+        return new RenderingOperationException(new RenderingFailure(
+                RenderingErrorCode.INVALID_ARGUMENT, null, m_pass_identifier, null, operationName,
+                detail, null));
     }
 
     @Override

@@ -55,6 +55,7 @@ public final class FramePipeline {
      * @param GraphDefinition definition Definition to execute
      * @param SceneSnapshot sceneSnapshot Frozen scene of the execution
      * @param DeviceCapabilities deviceCapabilities Capabilities captured at begin
+     * @param LogicalResourceRegistry resourceRegistry Caller-owned registry of this execution
      * @param Map<Long, PassExecutionHelper> helpersByPass One helper per definition pass
      * @param BiConsumer<ResourceEditTransaction, ResourceRequestBuilder> assetPreparation
      *        Asset-side preparation that runs before any pass, or null when the frame has none
@@ -65,6 +66,7 @@ public final class FramePipeline {
     public FrameExecution run(FrameCoordinator coordinator, GraphDefinition definition,
                               SceneSnapshot sceneSnapshot, DeviceCapabilities deviceCapabilities,
                               RenderingLimits limits,
+                              LogicalResourceRegistry resourceRegistry,
                               Map<Long, PassExecutionHelper> helpersByPass,
                               BiConsumer<ResourceEditTransaction, ResourceRequestBuilder>
                                       assetPreparation,
@@ -74,14 +76,14 @@ public final class FramePipeline {
         Objects.requireNonNull(sceneSnapshot, "sceneSnapshot");
         Objects.requireNonNull(deviceCapabilities, "deviceCapabilities");
         Objects.requireNonNull(limits, "limits");
+        Objects.requireNonNull(resourceRegistry, "resourceRegistry");
         Objects.requireNonNull(helpersByPass, "helpersByPass");
         requireHelpersForEveryPass(definition, helpersByPass);
 
         FrameExecution execution = coordinator.beginFrame(definition, sceneSnapshot,
                 deviceCapabilities, 0);
         ExecutionIdentity executionIdentity = execution.getExecutionIdentity();
-        LogicalResourceRegistry registry = new LogicalResourceRegistry(
-                definition.getGraphIdentifier(), limits.getMaximumResourceCount());
+        LogicalResourceRegistry registry = resourceRegistry;
         ResourceRequestBuilder requestBuilder = new ResourceRequestBuilder(executionIdentity,
                 limits);
         GraphPreparationTransaction preparation = new GraphPreparationTransaction(
@@ -154,8 +156,8 @@ public final class FramePipeline {
         for (PlannedPass plannedPass : framePlan.getPasses()) {
             PassExecutionHelper helper = helpersByPass.get(plannedPass.getPassIdentifier());
             ResolvedPassContext context = new ResolvedPassContext(
-                    framePlan.getExecutionIdentity(), plannedPass, resourceView, sceneSnapshot,
-                    cancellationToken);
+                    framePlan.getExecutionIdentity(), framePlan, plannedPass, resourceView,
+                    sceneSnapshot, cancellationToken);
             helper.buildTasks(context, taskBuilder);
         }
     }

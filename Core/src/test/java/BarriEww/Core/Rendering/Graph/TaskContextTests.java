@@ -89,6 +89,10 @@ class TaskContextTests {
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
+    private static FrameResourceView closedViewSource(FrameResourceView resourceView) {
+        return resourceView;
+    }
+
     @Test
     void passAndDrawerContextsValidateExecutionIdentities() throws Exception {
         BarriEww.Core.Rendering.Assets.AssetManager[] managerHolder = new BarriEww.Core.Rendering.Assets.AssetManager[1];
@@ -97,7 +101,8 @@ class TaskContextTests {
                 m_execution_identity, Map.of());
         FrameResourceView resourceView = new FrameResourceView(m_execution_identity, 11L);
         ResolvedPassContext passContext = new ResolvedPassContext(m_execution_identity,
-                createPlan().getPass(1L), resourceView, sceneSnapshot, new CancellationToken());
+                createPlan(), createPlan().getPass(1L), resourceView, sceneSnapshot,
+                new CancellationToken());
         assertEquals(m_execution_identity, passContext.getExecutionIdentity());
         assertEquals(1L, passContext.getPlannedPass().getPassIdentifier());
 
@@ -124,15 +129,17 @@ class TaskContextTests {
 
         ExecutionIdentity otherIdentity = new ExecutionIdentity(152L, 1L, 1L, 0L);
         assertThrows(IllegalArgumentException.class, () -> new ResolvedPassContext(otherIdentity,
-                createPlan().getPass(1L), resourceView, sceneSnapshot, new CancellationToken()));
+                createPlan(), createPlan().getPass(1L), closedViewSource(resourceView),
+                sceneSnapshot, new CancellationToken()));
         FrameResourceView closedView = new FrameResourceView(m_execution_identity, 12L);
         closedView.close();
         assertThrows(IllegalArgumentException.class, () -> new ResolvedPassContext(
-                m_execution_identity, createPlan().getPass(1L), closedView, sceneSnapshot,
-                new CancellationToken()));
+                m_execution_identity, createPlan(), createPlan().getPass(1L), closedView,
+                sceneSnapshot, new CancellationToken()));
         assertThrows(IllegalArgumentException.class, () -> new DrawerContext(configuration,
-                sceneSnapshot, new ResolvedPassContext(m_execution_identity, createPlan().getPass(1L),
-                        resourceView, sceneSnapshot, new CancellationToken()),
+                sceneSnapshot, new ResolvedPassContext(m_execution_identity, createPlan(),
+                        createPlan().getPass(1L), resourceView, sceneSnapshot,
+                        new CancellationToken()),
                 new MaterialSelectionSnapshot(otherIdentity, Map.of()), new CancellationToken()));
         sceneSnapshot.close();
         resourceView.close();

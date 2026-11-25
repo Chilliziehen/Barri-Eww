@@ -2,6 +2,7 @@ package BarriEww.Core.Rendering.Execution;
 
 import BarriEww.Core.Rendering.Foundation.CancellationToken;
 import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
+import BarriEww.Core.Rendering.Graph.FramePlan;
 import BarriEww.Core.Rendering.Graph.PlannedPass;
 import BarriEww.Core.Rendering.Resources.FrameResourceView;
 import BarriEww.Core.Rendering.Scene.SceneSnapshot;
@@ -14,6 +15,7 @@ import java.util.Objects;
  */
 public final class ResolvedPassContext {
     private final ExecutionIdentity m_execution_identity;
+    private final FramePlan m_frame_plan;
     private final PlannedPass m_planned_pass;
     private final FrameResourceView m_frame_resource_view;
     private final SceneSnapshot m_scene_snapshot;
@@ -21,16 +23,19 @@ public final class ResolvedPassContext {
 
     /**
      * @param ExecutionIdentity executionIdentity Execution being built
+     * @param FramePlan framePlan Plan the pass belongs to
      * @param PlannedPass plannedPass Planned pass of this execution
      * @param FrameResourceView frameResourceView Resolved resources of this execution
      * @param SceneSnapshot sceneSnapshot Frozen scene of this execution
      * @param CancellationToken cancellationToken Token of this execution
      * @throws IllegalArgumentException When the identities differ or the view is closed
      */
-    public ResolvedPassContext(ExecutionIdentity executionIdentity, PlannedPass plannedPass,
-                               FrameResourceView frameResourceView, SceneSnapshot sceneSnapshot,
+    public ResolvedPassContext(ExecutionIdentity executionIdentity, FramePlan framePlan,
+                               PlannedPass plannedPass, FrameResourceView frameResourceView,
+                               SceneSnapshot sceneSnapshot,
                                CancellationToken cancellationToken) {
         Objects.requireNonNull(executionIdentity, "executionIdentity");
+        Objects.requireNonNull(framePlan, "framePlan");
         Objects.requireNonNull(plannedPass, "plannedPass");
         Objects.requireNonNull(frameResourceView, "frameResourceView");
         Objects.requireNonNull(sceneSnapshot, "sceneSnapshot");
@@ -46,6 +51,7 @@ public final class ResolvedPassContext {
             throw new IllegalArgumentException("Frame resource view is already closed");
         }
         m_execution_identity = executionIdentity;
+        m_frame_plan = framePlan;
         m_planned_pass = plannedPass;
         m_frame_resource_view = frameResourceView;
         m_scene_snapshot = sceneSnapshot;
@@ -57,6 +63,13 @@ public final class ResolvedPassContext {
      */
     public ExecutionIdentity getExecutionIdentity() {
         return m_execution_identity;
+    }
+
+    /**
+     * @return FramePlan Plan the pass belongs to
+     */
+    public FramePlan getFramePlan() {
+        return m_frame_plan;
     }
 
     /**
