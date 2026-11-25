@@ -3,6 +3,7 @@
 #include "BarriEww/Rendering/Interoperability/ExecutionBackendFactory.hpp"
 #include "BarriEww/Vulkan/VulkanBackingAccess.hpp"
 #include "BarriEww/Vulkan/VkDeviceScopeAttachmentFactory.hpp"
+#include "BarriEww/Vulkan/VulkanImageStateCache.hpp"
 #include "BarriEww/Vulkan/VulkanBatchCommandRecorder.hpp"
 #include "BarriEww/Vulkan/VulkanCommandBackend.hpp"
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
@@ -33,7 +34,8 @@ public:
                                   VulkanDescriptorBackend& descriptorBackend,
                                   VulkanPipelineBackend& pipelineBackend, VkQueue queue,
                                   std::uint32_t queueFamilyIndex,
-                                  std::uint64_t deviceGeneration);
+                                  std::uint64_t deviceGeneration,
+                                  VulkanImageStateCache* stateCache = nullptr);
 
     [[nodiscard]] std::expected<std::unique_ptr<Rendering::Interoperability::ExecutionBackend>,
                                 std::string_view>
@@ -61,6 +63,7 @@ private:
     std::uint64_t m_device_generation;
     RenderingCommandSinkFactory* m_sink_factory = nullptr;
     std::unique_ptr<VkDeviceScopeAttachmentFactory> m_attachment_factory;
+    VulkanImageStateCache* m_state_cache;
 };
 
 } // namespace BarriEww

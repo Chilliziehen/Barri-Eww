@@ -8,6 +8,7 @@
 #include "BarriEww/Vulkan/VulkanBackingAccess.hpp"
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
+#include "BarriEww/Vulkan/VulkanImageStateCache.hpp"
 #include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
 
 #include <cstddef>
@@ -35,6 +36,7 @@ struct VulkanBatchCommandRecorderInput {
     RenderingCommandSink* m_sink = nullptr;
     RenderingCommandSinkFactory* m_sink_factory = nullptr;
     RenderingScopeAttachmentFactory* m_attachment_factory = nullptr;
+    VulkanImageStateCache* m_state_cache = nullptr;
 };
 
 /**
@@ -115,9 +117,8 @@ private:
     const VulkanBatchCommandRecorderInput& m_recorder_input;
     std::vector<VulkanDescriptorSetHandles> m_descriptor_sets;
     std::vector<VulkanPipelineHandles> m_pipelines;
-    /* Layout each attachment backing is in after the batches recorded so far, so a LOAD pass can
-       transition from the real previous layout instead of guessing. */
-    std::map<std::pair<std::uint64_t, std::uint32_t>, VkImageLayout> m_attachment_layouts;
+    /* Per-execution fallback when the runtime did not inject a shared state cache. */
+    VulkanImageStateCache m_local_state_cache;
     bool m_is_materialized = false;
 };
 

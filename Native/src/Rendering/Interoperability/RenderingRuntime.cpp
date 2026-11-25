@@ -239,6 +239,11 @@ bool RenderingRuntime::close() {
         }
         m_state = RuntimeState::CLOSED;
     }
+    if (m_resource_manager != nullptr) {
+        /* The runtime owns the manager, so it is the place that knows when the device chain is
+           still alive: persistent backings must be destroyed here, not in the manager's destructor. */
+        m_resource_manager->releasePersistentBackings();
+    }
     return getRuntimeRegistry().releaseOwner(m_runtime_token, m_library_owner_token);
 }
 

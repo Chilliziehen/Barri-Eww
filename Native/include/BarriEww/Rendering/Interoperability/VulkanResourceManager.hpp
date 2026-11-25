@@ -8,6 +8,7 @@
 #include <expected>
 #include <memory>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace BarriEww::Rendering::Interoperability {
@@ -23,6 +24,16 @@ class VulkanResourceManager {
 public:
     explicit VulkanResourceManager(ResourceDriver& driver) : m_driver(driver) {
     }
+
+    /**
+     * @note ThreadSafety: Owner thread; the driver must still be alive. Idempotent.
+     * Destroys every backing that outlived the frames which used it. The owner calls this while
+     * the driver is alive (the runtime does it on close), because the manager cannot know when the
+     * driver dies.
+     *
+     * @return std::size_t Number of backings destroyed by this call
+     */
+    std::size_t releasePersistentBackings() noexcept;
 
     /**
      * @param RenderingResourceSections resources Validated resource sections
@@ -50,9 +61,24 @@ public:
     void releaseTable(FrameResourceTable& table) noexcept;
 
 private:
+    /**
+     * @note ThreadSafety: Owner thread only.
+     * One backing whose identity outlives a single frame: a persistent or asset resource keeps the
+     * same physical memory across executions, which is what lets a later frame load its contents.
+     */
+    struct StoredBacking {
+        Foundation::ResourceHandle m_resource_handle;
+        ResourceDriver::DriverBacking m_backing;
+        std::uint64_t m_signature = 0u;
+    };
+
+    [[nodiscard]] StoredBacking* findStoredBacking(
+        const Foundation::ResourceHandle& resourceHandle) noexcept;
+
     ResourceDriver& m_driver;
     std::uint64_t m_next_backing_identifier = 1u;
     std::uint64_t m_next_table_entry_identifier = 1u;
+    std::vector<StoredBacking> m_stored_backings;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

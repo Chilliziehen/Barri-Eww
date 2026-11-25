@@ -179,7 +179,8 @@ TEST_CASE("Realize releases the frame table when the upload executor fails") {
     std::vector<std::byte> realizeResponse(4096u, std::byte{0});
     REQUIRE(realize(runtimeToken, realizeResponse)
             == RenderingProtocol::m_operation_status_operation_failed);
-    REQUIRE(driver.m_destroy_count == 2u);
+    /* The fixture's buffer request is PERSISTENT: only the transient image is destroyed here. */
+    REQUIRE(driver.m_destroy_count == 1u);
 
     destroyRuntime(runtimeToken);
 }
@@ -191,7 +192,8 @@ TEST_CASE("Realize refuses uploads when no upload executor is attached") {
     std::vector<std::byte> realizeResponse(4096u, std::byte{0});
     REQUIRE(realize(runtimeToken, realizeResponse)
             == RenderingProtocol::m_operation_status_operation_failed);
-    REQUIRE(driver.m_destroy_count == 2u);
+    /* The fixture's buffer request is PERSISTENT: only the transient image is destroyed here. */
+    REQUIRE(driver.m_destroy_count == 1u);
 
     destroyRuntime(runtimeToken);
 }

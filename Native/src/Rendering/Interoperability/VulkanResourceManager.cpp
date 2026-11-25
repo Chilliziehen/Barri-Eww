@@ -22,7 +22,55 @@ Foundation::ResourceRange wholeRangeOf(const ResourceRequestDescription& request
                                      0u, 0u, description.m_byte_size};
 }
 
+std::uint64_t descriptionSignature(const ResourceRequestDescription& request,
+                                   const RenderingResourceSections& resources) noexcept {
+    std::uint64_t signature = 1469598103934665603ull;
+    const auto mix = [&signature](std::uint64_t value) {
+        signature ^= value;
+        signature *= 1099511628211ull;
+    };
+    mix(static_cast<std::uint64_t>(request.m_resource_handle.m_resource_kind));
+    mix(request.m_description_kind);
+    if (request.m_resource_handle.m_resource_kind == Foundation::ResourceKind::IMAGE) {
+        const ImageDescription& description =
+            resources.m_image_descriptions[static_cast<std::size_t>(request.m_description_index)];
+        mix(description.m_format);
+        mix(description.m_width);
+        mix(description.m_height);
+        mix(description.m_depth);
+        mix(description.m_mipmap_level_count);
+        mix(description.m_layer_count);
+        mix(description.m_sample_count);
+        mix(static_cast<std::uint64_t>(description.m_dimension));
+        mix(description.m_usage_mask);
+    } else {
+        const BufferDescription& description = resources.m_buffer_descriptions[
+            static_cast<std::size_t>(request.m_description_index)];
+        mix(description.m_byte_size);
+        mix(description.m_alignment);
+        mix(description.m_usage_mask);
+        mix(static_cast<std::uint64_t>(description.m_memory_kind));
+    }
+    return signature;
+}
+
+bool isPersistentOwnership(Resources::ResourceOwnership ownership) noexcept {
+    /* Only PERSISTENT outlives the frame today: ASSET residency needs the asset lease rules from
+       the persistence card before it may keep a backing alive past its frame. */
+    return ownership == Resources::ResourceOwnership::PERSISTENT;
+}
+
 } // namespace
+
+VulkanResourceManager::StoredBacking* VulkanResourceManager::findStoredBacking(
+    const Foundation::ResourceHandle& resourceHandle) noexcept {
+    for (StoredBacking& stored : m_stored_backings) {
+        if (stored.m_resource_handle == resourceHandle) {
+            return &stored;
+        }
+    }
+    return nullptr;
+}
 
 std::expected<std::shared_ptr<FrameResourceTable>, std::string_view>
 VulkanResourceManager::realize(const RenderingResourceSections& resources) {
@@ -33,6 +81,33 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources) {
     for (const ResourceRequestDescription& request : resources.m_requests) {
         const std::size_t descriptionIndex =
             static_cast<std::size_t>(request.m_description_index);
+        const bool isPersistent = isPersistentOwnership(request.m_ownership);
+        const std::uint64_t signature = descriptionSignature(request, resources);
+        if (isPersistent) {
+            /* A persistent resource keeps its backing across executions: a later frame must see
+               the same memory, not a fresh allocation. */
+            StoredBacking* stored = findStoredBacking(request.m_resource_handle);
+            if (stored != nullptr) {
+                if (stored->m_signature != signature) {
+                    m_driver.destroyBacking(stored->m_backing.m_backing_identifier);
+                    m_stored_backings.erase(m_stored_backings.begin()
+                                            + (stored - m_stored_backings.data()));
+                    stored = nullptr;
+                } else {
+                    FrameResourceEntry entry;
+                    entry.m_resource_handle = request.m_resource_handle;
+                    entry.m_resource_range = request.m_initial_range_window.m_item_count != 0u
+                        ? resources.m_ranges[request.m_initial_range_window.m_first_index]
+                        : wholeRangeOf(request, resources);
+                    entry.m_backing_identifier = stored->m_backing.m_backing_identifier;
+                    entry.m_backing_generation = stored->m_backing.m_backing_generation;
+                    entry.m_capability_mask = stored->m_backing.m_capability_mask;
+                    entry.m_table_entry_identifier = m_next_table_entry_identifier++;
+                    entries.push_back(entry);
+                    continue;
+                }
+            }
+        }
         std::expected<ResourceDriver::DriverBacking, std::string_view> backing =
             std::unexpected("unsupported description kind");
         if (request.m_resource_handle.m_resource_kind == Foundation::ResourceKind::IMAGE) {
@@ -68,7 +143,12 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources) {
             }
             return std::unexpected(backing.error());
         }
-        createdBackingIdentifiers.push_back(backing->m_backing_identifier);
+        if (isPersistent) {
+            m_stored_backings.push_back(StoredBacking{request.m_resource_handle, backing.value(),
+                                                     signature});
+        } else {
+            createdBackingIdentifiers.push_back(backing->m_backing_identifier);
+        }
         FrameResourceEntry entry;
         entry.m_resource_handle = request.m_resource_handle;
         entry.m_resource_range = request.m_initial_range_window.m_item_count != 0u
@@ -103,8 +183,26 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources,
 
 void VulkanResourceManager::releaseTable(FrameResourceTable& table) noexcept {
     for (const FrameResourceEntry& entry : table.getEntries()) {
-        m_driver.destroyBacking(entry.m_backing_identifier);
+        bool isStoredBacking = false;
+        for (const StoredBacking& stored : m_stored_backings) {
+            if (stored.m_backing.m_backing_identifier == entry.m_backing_identifier) {
+                isStoredBacking = true;
+                break;
+            }
+        }
+        if (!isStoredBacking) {
+            m_driver.destroyBacking(entry.m_backing_identifier);
+        }
     }
+}
+
+std::size_t VulkanResourceManager::releasePersistentBackings() noexcept {
+    const std::size_t destroyedCount = m_stored_backings.size();
+    for (const StoredBacking& stored : m_stored_backings) {
+        m_driver.destroyBacking(stored.m_backing.m_backing_identifier);
+    }
+    m_stored_backings.clear();
+    return destroyedCount;
 }
 
 } // namespace BarriEww::Rendering::Interoperability

@@ -110,14 +110,14 @@ public final class ClearGraphProtocolFixtures {
     }
 
     private static ImageResourceDescription colorDescription() {
-        return new ImageResourceDescription(ResourceOwnership.TRANSIENT,
+        return new ImageResourceDescription(ResourceOwnership.PERSISTENT,
                 ImageDimension.TWO_DIMENSIONAL, CommandStreamImageFormat.R8G8B8A8_UNORM, m_width,
                 m_height, 1, 1, 1, 1,
                 Set.of(ResourceUsage.COLOR_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE));
     }
 
     private static ImageResourceDescription depthDescription() {
-        return new ImageResourceDescription(ResourceOwnership.TRANSIENT,
+        return new ImageResourceDescription(ResourceOwnership.PERSISTENT,
                 ImageDimension.TWO_DIMENSIONAL, CommandStreamImageFormat.D32_FLOAT, m_width,
                 m_height, 1, 1, 1, 1,
                 Set.of(ResourceUsage.DEPTH_STENCIL_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE));
@@ -137,14 +137,9 @@ public final class ClearGraphProtocolFixtures {
                 new RenderArea(0, 0, m_width, m_height));
         /* The second pass loads what the first stored, so one execution proves content continuity
            between two batches instead of only a fresh clear. */
-        AttachmentConfiguration preservedColor = new AttachmentConfiguration(0,
-                ResourceReference.forLeaf(colorHandle, colorRange()), AttachmentLoadPolicy.LOAD,
-                ResourceStorePolicy.STORE, new double[0], WriteCoverage.PRESERVE_UNWRITTEN, false);
-        AttachmentConfiguration preservedDepth = new AttachmentConfiguration(-1,
-                ResourceReference.forLeaf(depthHandle, depthRange()), AttachmentLoadPolicy.LOAD,
-                ResourceStorePolicy.STORE, new double[0], WriteCoverage.PRESERVE_UNWRITTEN, false);
+        List<AttachmentConfiguration> preserved = preservedAttachments(colorHandle, depthHandle);
         PassAttachmentConfiguration preservedAttachments = new PassAttachmentConfiguration(
-                List.of(preservedColor), preservedDepth,
+                List.of(preserved.get(0)), preserved.get(1),
                 new RenderArea(0, 0, m_width, m_height));
         List<GraphOutputDeclaration> outputs = List.of(new GraphOutputDeclaration(
                 "color.readback", ResourceReference.forLeaf(colorHandle, colorRange()),
@@ -158,6 +153,17 @@ public final class ClearGraphProtocolFixtures {
                                         preservedAttachments), PassExecutionDomain.GRAPHICS,
                                 PassSideEffect.EXTERNAL_EFFECT)),
                 List.of(), List.of(), List.of(), outputs, 0L);
+    }
+
+    private static List<AttachmentConfiguration> preservedAttachments(ResourceHandle colorHandle,
+                                                                     ResourceHandle depthHandle) {
+        AttachmentConfiguration preservedColor = new AttachmentConfiguration(0,
+                ResourceReference.forLeaf(colorHandle, colorRange()), AttachmentLoadPolicy.LOAD,
+                ResourceStorePolicy.STORE, new double[0], WriteCoverage.PRESERVE_UNWRITTEN, false);
+        AttachmentConfiguration preservedDepth = new AttachmentConfiguration(-1,
+                ResourceReference.forLeaf(depthHandle, depthRange()), AttachmentLoadPolicy.LOAD,
+                ResourceStorePolicy.STORE, new double[0], WriteCoverage.PRESERVE_UNWRITTEN, false);
+        return List.of(preservedColor, preservedDepth);
     }
 
     /**

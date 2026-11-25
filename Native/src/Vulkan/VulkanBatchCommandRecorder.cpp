@@ -378,18 +378,21 @@ VulkanBatchCommandRecorder::buildRenderingInstance(std::uint64_t batchIdentifier
         const VkImageLayout attachmentLayout = attachment.isDepthStencilSlot()
             ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
             : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        const auto layoutKey = std::make_pair(entry->m_backing_identifier,
-                                              static_cast<std::uint32_t>(aspectFlags));
-        const auto trackedLayout = m_attachment_layouts.find(layoutKey);
+        VulkanImageStateCache& stateCache = m_recorder_input.m_state_cache != nullptr
+            ? *m_recorder_input.m_state_cache
+            : m_local_state_cache;
+        const std::uint32_t aspectKey = static_cast<std::uint32_t>(aspectFlags);
+        const std::optional<VkImageLayout> trackedLayout =
+            stateCache.find(entry->m_backing_identifier, aspectKey);
         VkImageLayout sourceLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         if (attachment.m_load_policy == Rendering::Graph::AttachmentLoadPolicy::LOAD) {
             /* Loading keeps the previous contents, so the transition must start from the layout
-               this execution last left the attachment in. */
-            if (trackedLayout == m_attachment_layouts.end()) {
+               the backing was last left in. */
+            if (!trackedLayout.has_value()) {
                 return std::unexpected(
-                    "load-op attachment has no previous layout in this execution");
+                    "load-op attachment has no previous layout for this backing");
             }
-            sourceLayout = trackedLayout->second;
+            sourceLayout = trackedLayout.value();
         }
         if (sourceLayout != attachmentLayout) {
             sink.cmdTransitionImageLayout(imageHandles->m_image, sourceLayout, attachmentLayout,
@@ -412,10 +415,10 @@ VulkanBatchCommandRecorder::buildRenderingInstance(std::uint64_t batchIdentifier
                 == Rendering::Graph::ResourceStorePolicy::STORE
             ? VK_ATTACHMENT_STORE_OP_STORE
             : VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        m_attachment_layouts[layoutKey] = attachment.m_store_policy
-                == Rendering::Graph::ResourceStorePolicy::STORE
-            ? attachmentLayout
-            : VK_IMAGE_LAYOUT_UNDEFINED;
+        stateCache.record(entry->m_backing_identifier, aspectKey,
+                          attachment.m_store_policy == Rendering::Graph::ResourceStorePolicy::STORE
+                              ? attachmentLayout
+                              : VK_IMAGE_LAYOUT_UNDEFINED);
         if (isDepth) {
             renderingAttachment.clearValue.depthStencil.depth = attachment.m_clear_values[0];
             renderingAttachment.clearValue.depthStencil.stencil = attachment.m_clear_stencil;

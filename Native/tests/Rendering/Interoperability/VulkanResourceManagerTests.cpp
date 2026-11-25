@@ -141,8 +141,29 @@ TEST_CASE("Resource manager allocates one backing per request and releases them"
     REQUIRE(table.value()->getEntries()[1].m_backing_identifier == 2u);
     REQUIRE(table.value()->getEntries()[0].m_capability_mask == 3u);
 
+    /* The fixture's buffer request is PERSISTENT, so it outlives the table and is destroyed with the
+       manager instead. */
     manager.releaseTable(*table.value());
-    REQUIRE(driver.m_destroy_count == 2u);
+    REQUIRE(driver.m_destroy_count == 1u);
+}
+
+TEST_CASE("Resource manager keeps a persistent backing across tables") {
+    FakeResourceDriver driver;
+    VulkanResourceManager manager(driver);
+    const RenderingResourceSections resources = decodeResources();
+
+    const auto firstTable = manager.realize(resources);
+    REQUIRE(firstTable.has_value());
+    const auto secondTable = manager.realize(resources);
+    REQUIRE(secondTable.has_value());
+
+    /* The persistent buffer keeps its identity; the transient image is allocated again. */
+    REQUIRE(firstTable.value()->getEntries()[1].m_backing_identifier
+            == secondTable.value()->getEntries()[1].m_backing_identifier);
+    REQUIRE(firstTable.value()->getEntries()[0].m_backing_identifier
+            != secondTable.value()->getEntries()[0].m_backing_identifier);
+    REQUIRE(driver.m_create_buffer_count == 1u);
+    REQUIRE(driver.m_create_image_count == 2u);
 }
 
 TEST_CASE("Resource manager rolls back every backing when an allocation fails") {
@@ -201,7 +222,8 @@ TEST_CASE("Boundary realizes a frame table and releases it exactly once") {
                 runtimeToken, frameTableToken, releaseResponseBuffer.data(),
                 releaseResponseBuffer.size())
             == RenderingProtocol::m_operation_status_success);
-    REQUIRE(driver.m_destroy_count == 2u);
+    /* The persistent buffer outlives its table; only the transient image is destroyed here. */
+    REQUIRE(driver.m_destroy_count == 1u);
 
     std::array<std::byte, 512> secondReleaseBuffer{};
     REQUIRE(RenderingRuntimeBoundary::releaseRenderingFrameResources(

@@ -6,6 +6,7 @@
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanExecutionBackendFactory.hpp"
 #include "BarriEww/Vulkan/VulkanFrameOutputReader.hpp"
+#include "BarriEww/Vulkan/VulkanImageStateCache.hpp"
 #include "BarriEww/Vulkan/VulkanImageAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanResourceDriver.hpp"
@@ -67,6 +68,7 @@ private:
     std::unique_ptr<VulkanResourceDriver> m_resource_driver;
     std::unique_ptr<Rendering::Interoperability::VulkanResourceManager> m_resource_manager;
     std::unique_ptr<UploadExecutor> m_upload_executor;
+    std::unique_ptr<VulkanImageStateCache> m_image_state_cache;
     std::unique_ptr<VulkanExecutionBackendFactory> m_execution_backend_factory;
     std::unique_ptr<VulkanFrameOutputReader> m_frame_output_reader;
 };

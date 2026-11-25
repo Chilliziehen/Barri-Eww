@@ -752,5 +752,5 @@ TEST_CASE("Batch recorder rejects a load-op attachment without a previous layout
 
     REQUIRE_FALSE(recordResult.has_value());
     REQUIRE(recordResult.error()
-            == "load-op attachment has no previous layout in this execution");
+            == "load-op attachment has no previous layout for this backing");
 }

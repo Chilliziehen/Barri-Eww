@@ -30,9 +30,10 @@ VulkanRuntimeBinder::VulkanRuntimeBinder(VulkanBufferAllocator& bufferAllocator,
       m_upload_executor(std::make_unique<VulkanUploadExecutor>(
           m_command_backend, m_upload_backend, *m_resource_driver, m_queue_family_index,
           m_queue)),
+      m_image_state_cache(std::make_unique<VulkanImageStateCache>()),
       m_execution_backend_factory(std::make_unique<VulkanExecutionBackendFactory>(
           m_command_backend, *m_resource_driver, m_descriptor_backend, m_pipeline_backend,
-          m_queue, m_queue_family_index, m_device_generation)),
+          m_queue, m_queue_family_index, m_device_generation, m_image_state_cache.get())),
       m_frame_output_reader(m_logical_device == VK_NULL_HANDLE
                                 ? nullptr
                                 : std::make_unique<VulkanFrameOutputReader>(
