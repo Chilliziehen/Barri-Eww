@@ -11,6 +11,7 @@
 #include "BarriEww/Rendering/Interoperability/UploadPlan.hpp"
 #include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
 #include "BarriEww/Vulkan/UploadExecutor.hpp"
+#include "BarriEww/Vulkan/VulkanDeviceRuntimeBinding.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -272,6 +273,37 @@ std::uint32_t RenderingRuntimeBoundary::createRenderingRuntime(
         return RenderingProtocol::m_operation_status_budget_exceeded;
     }
     return RenderingProtocol::m_operation_status_success;
+}
+
+std::uint32_t RenderingRuntimeBoundary::attachVulkanDevice(
+    std::uint64_t runtimeToken, std::uint64_t physicalDevice, std::uint64_t logicalDevice,
+    std::uint64_t graphicsQueue, std::uint32_t graphicsQueueFamily, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept {
+    const std::shared_ptr<RenderingRuntime> runtime = acquireRuntime(runtimeToken);
+    if (runtime == nullptr) {
+        return writeStaleRuntime(responseBytes, responseCapacity, runtimeToken,
+                                 "attachVulkanDevice");
+    }
+    auto deviceBinding = VulkanDeviceRuntimeBinding::create(
+        reinterpret_cast<VkPhysicalDevice>(physicalDevice),
+        reinterpret_cast<VkDevice>(logicalDevice), reinterpret_cast<VkQueue>(graphicsQueue),
+        graphicsQueueFamily, runtime->getDeviceGeneration());
+    if (!deviceBinding.has_value()) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_invalid_argument,
+                                    m_failure_phase_validation, "attachVulkanDevice",
+                                    std::string(deviceBinding.error()));
+    }
+    if (!deviceBinding.value()->attachTo(*runtime)) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_validation, "attachVulkanDevice",
+                                    "the runtime rejected a device backend");
+    }
+    runtime->retainDeviceOwner(std::move(deviceBinding.value()));
+    return writeSuccessResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                static_cast<std::uint32_t>(runtime->getState()), 0u,
+                                "attachVulkanDevice", "ok", runtimeToken);
 }
 
 std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(

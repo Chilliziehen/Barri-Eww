@@ -10,6 +10,15 @@ extern "C" std::uint32_t barriEwwCreateRenderingRuntimeVersion1(
                                responseCapacity);
 }
 
+extern "C" std::uint32_t barriEwwAttachVulkanDeviceVersion1(
+    std::uint64_t runtimeToken, std::uint64_t physicalDevice, std::uint64_t logicalDevice,
+    std::uint64_t graphicsQueue, std::uint32_t graphicsQueueFamily, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept {
+    return BarriEww::Rendering::Interoperability::RenderingRuntimeBoundary::attachVulkanDevice(
+        runtimeToken, physicalDevice, logicalDevice, graphicsQueue, graphicsQueueFamily,
+        responseBytes, responseCapacity);
+}
+
 extern "C" std::uint32_t barriEwwRealizeRenderingFrameVersion1(
     std::uint64_t runtimeToken, const void* requestBytes, std::uint64_t requestByteCount,
     void* responseBytes, std::uint64_t responseCapacity) noexcept {

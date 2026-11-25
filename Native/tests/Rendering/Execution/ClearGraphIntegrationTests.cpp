@@ -258,8 +258,6 @@ int main() {
         return 1;
     }
     std::printf("device binding ok\n");
-    RenderingRuntime::installBackendAttachment(
-        &BarriEww::VulkanDeviceRuntimeBinding::attachWithContext, deviceBinding.value().get());
 
     int exitCode = 0;
     std::vector<std::byte> response(65536u, std::byte{0});
@@ -271,6 +269,18 @@ int main() {
     if (createStatus != RenderingProtocol::m_operation_status_success || runtimeToken == 0u) {
         std::printf("create failed: status=%u\n", createStatus);
         exitCode = 2;
+    }
+    if (exitCode == 0) {
+        /* The host path: the real handles go through the 0.2 boundary instead of a process hook. */
+        const std::uint32_t attachStatus = RenderingRuntimeBoundary::attachVulkanDevice(
+            runtimeToken, reinterpret_cast<std::uint64_t>(physicalDevice),
+            reinterpret_cast<std::uint64_t>(logicalDevice),
+            reinterpret_cast<std::uint64_t>(graphicsQueue), graphicsFamily, response.data(),
+            response.size());
+        if (attachStatus != RenderingProtocol::m_operation_status_success) {
+            std::printf("attachVulkanDevice failed: status=%u\n", attachStatus);
+            exitCode = 21;
+        }
     }
 
     std::vector<std::byte> firstFrameReadback;
@@ -468,7 +478,6 @@ int main() {
         (void) RenderingRuntimeBoundary::destroyRenderingRuntime(runtimeToken, response.data(),
                                                                  response.size());
     }
-    RenderingRuntime::installBackendAttachment(nullptr, nullptr);
     /* Tables and tickets must be gone before the device binding, which owns the backings. */
     RenderingRuntime::getTicketRegistry().collectUnreferenced();
     RenderingRuntime::getTableRegistry().collectUnreferenced();

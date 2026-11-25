@@ -19,6 +19,8 @@ import java.util.Objects;
  * never passes a Java object across the boundary.
  */
 public final class NativeRenderingProtocolBinding implements AutoCloseable {
+    public static final String m_attach_device_symbol_name =
+            "barriEwwAttachVulkanDeviceVersion1";
     public static final String m_create_symbol_name = "barriEwwCreateRenderingRuntimeVersion1";
     public static final String m_realize_symbol_name = "barriEwwRealizeRenderingFrameVersion1";
     public static final String m_enqueue_symbol_name = "barriEwwEnqueueRenderingFrameVersion1";
@@ -33,6 +35,7 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
     public static final String m_destroy_symbol_name = "barriEwwDestroyRenderingRuntimeVersion1";
 
     private final Arena m_library_arena;
+    private final MethodHandle m_attach_device_handle;
     private final MethodHandle m_create_handle;
     private final MethodHandle m_realize_handle;
     private final MethodHandle m_enqueue_handle;
@@ -45,7 +48,8 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
     private final MethodHandle m_destroy_handle;
     private boolean m_is_closed;
 
-    private NativeRenderingProtocolBinding(Arena libraryArena, MethodHandle createHandle,
+    private NativeRenderingProtocolBinding(Arena libraryArena, MethodHandle attachDeviceHandle,
+                                           MethodHandle createHandle,
                                            MethodHandle realizeHandle,
                                            MethodHandle enqueueHandle, MethodHandle pollHandle,
                                            MethodHandle submitHandle, MethodHandle cancelHandle,
@@ -54,6 +58,7 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
                                            MethodHandle drainHandle,
                                            MethodHandle destroyHandle) {
         m_library_arena = libraryArena;
+        m_attach_device_handle = attachDeviceHandle;
         m_create_handle = createHandle;
         m_realize_handle = realizeHandle;
         m_enqueue_handle = enqueueHandle;
@@ -90,6 +95,11 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
                     ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
                     ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG);
             return new NativeRenderingProtocolBinding(libraryArena,
+                    resolve(linker, library, m_attach_device_symbol_name,
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+                                    ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+                                    ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
+                                    ValueLayout.ADDRESS, ValueLayout.JAVA_LONG)),
                     resolve(linker, library, m_create_symbol_name, requestDescriptor),
                     resolve(linker, library, m_realize_symbol_name, tokenRequestDescriptor),
                     resolve(linker, library, m_enqueue_symbol_name, tokenRequestDescriptor),
@@ -124,6 +134,27 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
             throws RenderingInvocationException {
         return invoke(m_create_handle, request, request.byteSize(), response,
                 response.byteSize());
+    }
+
+    /**
+     * @note ThreadSafety: Owner thread, right after create.
+     * Attaches the host's Vulkan device to one runtime through the 0.2 boundary. The handles must
+     * name real Vulkan objects that outlive the runtime.
+     *
+     * @param long runtimeToken Runtime token from create
+     * @param long physicalDevice Borrowed VkPhysicalDevice handle
+     * @param long logicalDevice Borrowed VkDevice handle
+     * @param long graphicsQueue Borrowed VkQueue handle
+     * @param int graphicsQueueFamily Family index of that queue
+     * @param MemorySegment response Caller-owned response buffer
+     * @return int Operation status
+     * @throws RenderingInvocationException When the native call itself fails
+     */
+    public int attachVulkanDevice(long runtimeToken, long physicalDevice, long logicalDevice,
+                                  long graphicsQueue, int graphicsQueueFamily,
+                                  MemorySegment response) throws RenderingInvocationException {
+        return invoke(m_attach_device_handle, runtimeToken, physicalDevice, logicalDevice,
+                graphicsQueue, graphicsQueueFamily, response, response.byteSize());
     }
 
     public int realizeRenderingFrame(long runtimeToken, MemorySegment request,

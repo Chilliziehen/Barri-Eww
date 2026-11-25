@@ -24,6 +24,26 @@ public:
         std::uint64_t responseCapacity) noexcept;
 
     /**
+     * @note ThreadSafety: Owner thread, right after create and before the first realize.
+     * Attaches the host's Vulkan device to one runtime. The host guarantees the handles are real and
+     * outlives the runtime; this call only checks that none of them is null.
+     *
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param std::uint64_t physicalDevice Borrowed VkPhysicalDevice handle
+     * @param std::uint64_t logicalDevice Borrowed VkDevice handle
+     * @param std::uint64_t graphicsQueue Borrowed VkQueue handle
+     * @param std::uint32_t graphicsQueueFamily Family index of that queue
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t attachVulkanDevice(
+        std::uint64_t runtimeToken, std::uint64_t physicalDevice,
+        std::uint64_t logicalDevice, std::uint64_t graphicsQueue,
+        std::uint32_t graphicsQueueFamily, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
+    /**
      * @param std::uint64_t runtimeToken Runtime token
      * @param const void* requestBytes Borrowed realize request
      * @param std::uint64_t requestByteCount Request byte count

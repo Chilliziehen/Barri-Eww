@@ -26,7 +26,8 @@ namespace BarriEww {
  * @warning MemoryOwnership: Every Vulkan handle is borrowed. This object must outlive the runtimes
  * it attaches to, and the handles must stay alive until it is destroyed.
  */
-class VulkanDeviceRuntimeBinding {
+class VulkanDeviceRuntimeBinding
+    : public Rendering::Interoperability::RuntimeDeviceOwner {
 public:
     /**
      * @param VkPhysicalDevice physicalDevice Borrowed physical device
@@ -42,7 +43,7 @@ public:
     create(VkPhysicalDevice physicalDevice, VkDevice logicalDevice, VkQueue graphicsQueue,
            std::uint32_t graphicsQueueFamily, std::uint64_t deviceGeneration);
 
-    ~VulkanDeviceRuntimeBinding();
+    ~VulkanDeviceRuntimeBinding() override;
 
     VulkanDeviceRuntimeBinding(const VulkanDeviceRuntimeBinding&) = delete;
     VulkanDeviceRuntimeBinding& operator=(const VulkanDeviceRuntimeBinding&) = delete;

@@ -65,6 +65,10 @@ void RenderingRuntime::attachExecutionBackendFactory(
     m_execution_backend_factory = std::move(factory);
 }
 
+void RenderingRuntime::retainDeviceOwner(std::unique_ptr<RuntimeDeviceOwner> deviceOwner) {
+    m_device_owner = std::move(deviceOwner);
+}
+
 void RenderingRuntime::attachFrameOutputReader(
     std::unique_ptr<FrameOutputReader> frameOutputReader) {
     m_frame_output_reader = std::move(frameOutputReader);

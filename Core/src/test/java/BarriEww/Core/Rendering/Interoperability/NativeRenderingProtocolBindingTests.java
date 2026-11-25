@@ -114,4 +114,27 @@ class NativeRenderingProtocolBindingTests {
                 "barrieww.nativeLibraryPath must be provided by the nativeIntegrationTest task");
         return NativeRenderingProtocolBinding.open(Path.of(libraryPath));
     }
+
+    @Test
+    void attachVulkanDeviceValidatesTokensAndHandlesThroughNativeCalls() throws Exception {
+        NativeRenderingProtocolBinding binding = openBinding();
+        byte[] createRequestBytes = RenderingProtocolGoldenGenerator.buildRuntimeCreateRequest();
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment request = arena.allocate(createRequestBytes.length, 8L);
+            MemorySegment.copy(createRequestBytes, 0, request, ValueLayout.JAVA_BYTE, 0L,
+                    createRequestBytes.length);
+            MemorySegment response = arena.allocate(4096L, 8L);
+            assertEquals(0, binding.createRenderingRuntime(request, response));
+            long runtimeToken = response.get(m_long_layout, 32L);
+
+            /* A stale token is rejected before any handle is looked at. */
+            assertEquals(3, binding.attachVulkanDevice(12345L, 1L, 2L, 3L, 0, response));
+            /* Null handles are reported as an argument error by the device binding. */
+            assertEquals(1, binding.attachVulkanDevice(runtimeToken, 0L, 0L, 0L, 0, response));
+
+            assertEquals(0, binding.destroyRenderingRuntime(runtimeToken, response));
+        } finally {
+            binding.close();
+        }
+    }
 }

@@ -39,6 +39,21 @@ BARRIEWW_RENDERING_FFM_EXPORT std::uint32_t barriEwwCreateRenderingRuntimeVersio
  * @param std::uint64_t responseCapacity Response capacity
  * @return std::uint32_t Operation status
  */
+/**
+ * @param std::uint64_t runtimeToken Runtime token
+ * @param std::uint64_t physicalDevice Borrowed VkPhysicalDevice handle
+ * @param std::uint64_t logicalDevice Borrowed VkDevice handle
+ * @param std::uint64_t graphicsQueue Borrowed VkQueue handle
+ * @param std::uint32_t graphicsQueueFamily Family index of that queue
+ * @param void* responseBytes Caller-owned response buffer
+ * @param std::uint64_t responseCapacity Response capacity
+ * @return std::uint32_t Operation status
+ */
+BARRIEWW_RENDERING_FFM_EXPORT std::uint32_t barriEwwAttachVulkanDeviceVersion1(
+    std::uint64_t runtimeToken, std::uint64_t physicalDevice, std::uint64_t logicalDevice,
+    std::uint64_t graphicsQueue, std::uint32_t graphicsQueueFamily, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept;
+
 BARRIEWW_RENDERING_FFM_EXPORT std::uint32_t barriEwwRealizeRenderingFrameVersion1(
     std::uint64_t runtimeToken, const void* requestBytes, std::uint64_t requestByteCount,
     void* responseBytes, std::uint64_t responseCapacity) noexcept;

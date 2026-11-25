@@ -28,6 +28,16 @@ namespace BarriEww::Rendering::Interoperability {
 class RenderingRuntime;
 
 /**
+ * @note ThreadSafety: Released with the runtime on its owner thread.
+ * Object the runtime owns for its whole life because the attached backends refer to it (a device
+ * binding, for example). It is destroyed before the runtime releases its managers.
+ */
+class RuntimeDeviceOwner {
+public:
+    virtual ~RuntimeDeviceOwner() = default;
+};
+
+/**
  * @note ThreadSafety: Runs on the creating thread inside RenderingRuntime::create.
  * Host hook that attaches the device backends (resource manager, upload executor, execution
  * backend factory) to a freshly published runtime. The host owns every object the backends refer
@@ -114,6 +124,15 @@ public:
      * @param std::unique_ptr<FrameOutputReader> frameOutputReader Reader to adopt
      */
     void attachFrameOutputReader(std::unique_ptr<FrameOutputReader> frameOutputReader);
+
+    /**
+     * @note ThreadSafety: Owner thread only, right after create and before the first realize.
+     * Keeps the device chain alive for exactly as long as this runtime: the attached managers
+     * borrow it, so it must outlive them and the host must not destroy it early.
+     *
+     * @param std::unique_ptr<RuntimeDeviceOwner> deviceOwner Owner to adopt
+     */
+    void retainDeviceOwner(std::unique_ptr<RuntimeDeviceOwner> deviceOwner);
 
     /**
      * @return FrameOutputReader* Attached reader, or null when readback cannot run
@@ -244,6 +263,7 @@ private:
     std::unique_ptr<UploadExecutor> m_upload_executor;
     std::unique_ptr<ExecutionBackendFactory> m_execution_backend_factory;
     std::unique_ptr<FrameOutputReader> m_frame_output_reader;
+    std::unique_ptr<RuntimeDeviceOwner> m_device_owner;
 };
 
 } // namespace BarriEww::Rendering::Interoperability
