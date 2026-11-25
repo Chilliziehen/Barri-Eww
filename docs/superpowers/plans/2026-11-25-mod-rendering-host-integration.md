@@ -86,3 +86,16 @@
 - `RenderingRuntimeHost` 有 5 个假实现单测覆盖上述路径；
 - `VulkanGpuSurfaceMixin` / `VulkanDeviceMixin` 各一处接线，日志可验证；
 - `Mod` 构建与既有测试全绿；不改变现有 presentation 接管行为。
+
+## 6. 实施记录
+
+- **2026-11-25 Phase 1 完成**：
+  - Core：`RenderingRuntimeRequestWriter`（生产版 create 请求，commit 22398eb）。
+  - Mod：`RenderingRuntimeTransport` / `NativeRenderingRuntimeTransport` / `RenderingRuntimeHost` /
+    `RenderingRuntimeHostFactory` / `RenderingRuntimeHostRegistry`；`VulkanGpuSurfaceMixin` 与
+    `VulkanDeviceMixin` 已接线（commit bdc0bb7）。
+  - 门禁：Mod `build` 通过（jacoco 0.9042）；Core `test`/`verifyNaming`/`jar` 绿。
+  - 已知边界：transport 的 attach 成功路径只能在真机由宿主触发（Java 侧无法创建设备）；测试覆盖
+    了 create/drain/destroy 与 attach 的失败报告。mixin 内逻辑已尽量搬进工厂以便单测。
+- **下一步（Phase 2）**：Core `NativeRenderingFrameHost`（plan/batches → realize/enqueue → 解析响应）
+  与 Mod 每帧驱动；之后再接 Minecraft 纹理导入（Phase 3）。
