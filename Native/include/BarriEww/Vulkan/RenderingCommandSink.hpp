@@ -43,6 +43,24 @@ public:
                                     std::uint32_t arrayLayerCount) noexcept = 0;
 
     /**
+     * @param VkImage image Image whose layout changes
+     * @param VkImageLayout oldLayout Layout the image is in, or VK_IMAGE_LAYOUT_UNDEFINED
+     * @param VkImageLayout newLayout Layout it must be in afterwards
+     * @param VkImageAspectFlags aspectMask Transitioned aspect
+     * @param std::uint32_t baseMipLevel First transitioned mip
+     * @param std::uint32_t mipLevelCount Transitioned mip count
+     * @param std::uint32_t baseArrayLayer First transitioned layer
+     * @param std::uint32_t arrayLayerCount Transitioned layer count
+     */
+    virtual void cmdTransitionImageLayout(VkImage image, VkImageLayout oldLayout,
+                                          VkImageLayout newLayout,
+                                          VkImageAspectFlags aspectMask,
+                                          std::uint32_t baseMipLevel,
+                                          std::uint32_t mipLevelCount,
+                                          std::uint32_t baseArrayLayer,
+                                          std::uint32_t arrayLayerCount) noexcept = 0;
+
+    /**
      * @param VkRenderingInfo& renderingInfo Dynamic rendering instance to open
      */
     virtual void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept = 0;

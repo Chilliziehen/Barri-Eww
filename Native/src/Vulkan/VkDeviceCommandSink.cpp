@@ -69,6 +69,29 @@ void VkDeviceCommandSink::cmdClearColorImage(VkImage image, VkImageLayout imageL
                          &subresourceRange);
 }
 
+void VkDeviceCommandSink::cmdTransitionImageLayout(
+    VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout, VkImageAspectFlags aspectMask,
+    std::uint32_t baseMipLevel, std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,
+    std::uint32_t arrayLayerCount) noexcept {
+    VkImageMemoryBarrier transition{};
+    transition.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    transition.oldLayout = oldLayout;
+    transition.newLayout = newLayout;
+    transition.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    transition.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    transition.image = image;
+    transition.subresourceRange.aspectMask = aspectMask;
+    transition.subresourceRange.baseMipLevel = baseMipLevel;
+    transition.subresourceRange.levelCount = mipLevelCount;
+    transition.subresourceRange.baseArrayLayer = baseArrayLayer;
+    transition.subresourceRange.layerCount = arrayLayerCount;
+    transition.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    transition.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    vkCmdPipelineBarrier(m_command_buffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0u, 0u, nullptr, 0u, nullptr, 1u,
+                         &transition);
+}
+
 void VkDeviceCommandSink::cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept {
     vkCmdBeginRendering(m_command_buffer, &renderingInfo);
 }

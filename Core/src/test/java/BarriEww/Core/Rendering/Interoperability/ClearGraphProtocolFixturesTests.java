@@ -38,16 +38,23 @@ class ClearGraphProtocolFixturesTests {
     }
 
     @Test
-    void fixturePlanHasOneClearPassAndOneReadbackOutput() throws Exception {
+    void fixturePlanHasClearThenLoadPassAndOneReadbackOutput() throws Exception {
         var framePlan = ClearGraphProtocolFixtures.buildPlan();
 
-        assertEquals(1, framePlan.getPasses().size());
+        /* Clear first, then a pass that loads what the first stored. */
+        assertEquals(2, framePlan.getPasses().size());
+        assertEquals(1, framePlan.getPasses().get(0).getPreparedPass()
+                .getRenderingScopes().size());
         assertTrue(framePlan.getCulledPassIdentifiers().isEmpty());
         assertEquals(1, framePlan.getOutputDeclarations().size());
         assertEquals(BarriEww.Core.Rendering.Graph.GraphOutputKind.READBACK,
                 framePlan.getOutputDeclarations().get(0).getOutputKind());
         assertEquals("color.readback", framePlan.getOutputDeclarations().get(0).getOutputName());
-        assertEquals(1, framePlan.getPasses().get(0).getPreparedPass()
+        assertEquals(1, framePlan.getPasses().get(1).getPreparedPass()
                 .getRenderingScopes().size());
+        assertEquals(BarriEww.Core.Rendering.Graph.AttachmentLoadPolicy.LOAD,
+                framePlan.getPasses().get(1).getPreparedPass().getRenderingScopes().get(0)
+                        .getAttachmentConfiguration().getColorAttachments().get(0)
+                        .getLoadPolicy());
     }
 }

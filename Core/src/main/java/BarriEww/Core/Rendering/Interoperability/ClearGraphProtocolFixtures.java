@@ -62,6 +62,7 @@ public final class ClearGraphProtocolFixtures {
     private static final long m_request_byte_capacity = 65536L;
     private static final int m_maximum_section_count = 24;
     private static final long m_clear_pass_identifier = 11L;
+    private static final long m_preserve_pass_identifier = 12L;
     private static final long m_clear_depth_aspect_mask = 2L;
     private static final double[] m_clear_color = {0.25, 0.5, 0.75, 1.0};
     private static final int m_clear_command_byte_size = 48;
@@ -134,13 +135,28 @@ public final class ClearGraphProtocolFixtures {
         PassAttachmentConfiguration attachments = new PassAttachmentConfiguration(
                 List.of(colorAttachment), depthAttachment,
                 new RenderArea(0, 0, m_width, m_height));
+        /* The second pass loads what the first stored, so one execution proves content continuity
+           between two batches instead of only a fresh clear. */
+        AttachmentConfiguration preservedColor = new AttachmentConfiguration(0,
+                ResourceReference.forLeaf(colorHandle, colorRange()), AttachmentLoadPolicy.LOAD,
+                ResourceStorePolicy.STORE, new double[0], WriteCoverage.PRESERVE_UNWRITTEN, false);
+        AttachmentConfiguration preservedDepth = new AttachmentConfiguration(-1,
+                ResourceReference.forLeaf(depthHandle, depthRange()), AttachmentLoadPolicy.LOAD,
+                ResourceStorePolicy.STORE, new double[0], WriteCoverage.PRESERVE_UNWRITTEN, false);
+        PassAttachmentConfiguration preservedAttachments = new PassAttachmentConfiguration(
+                List.of(preservedColor), preservedDepth,
+                new RenderArea(0, 0, m_width, m_height));
         List<GraphOutputDeclaration> outputs = List.of(new GraphOutputDeclaration(
                 "color.readback", ResourceReference.forLeaf(colorHandle, colorRange()),
                 GraphOutputKind.READBACK, ResourceUsage.HOST_READ));
         return new GraphDefinition(801L, 1L,
                 List.of(new RenderPassNode(m_clear_pass_identifier, "clear",
-                        new RenderingDescription(List.of(), List.of(), null, attachments),
-                        PassExecutionDomain.GRAPHICS, PassSideEffect.NONE)),
+                                new RenderingDescription(List.of(), List.of(), null, attachments),
+                                PassExecutionDomain.GRAPHICS, PassSideEffect.NONE),
+                        new RenderPassNode(m_preserve_pass_identifier, "preserve",
+                                new RenderingDescription(List.of(), List.of(), null,
+                                        preservedAttachments), PassExecutionDomain.GRAPHICS,
+                                PassSideEffect.EXTERNAL_EFFECT)),
                 List.of(), List.of(), List.of(), outputs, 0L);
     }
 
@@ -163,6 +179,8 @@ public final class ClearGraphProtocolFixtures {
         MaterialSelectionSnapshot emptySelection =
                 new MaterialSelectionSnapshot(m_execution_identity, Map.of());
         preparation.openPassEditor(m_clear_pass_identifier)
+                .finish(true, emptySelection, List.of(), 1L);
+        preparation.openPassEditor(m_preserve_pass_identifier)
                 .finish(true, emptySelection, List.of(), 1L);
         return new RenderGraphCompiler().compile(preparation.freeze(snapshot),
                 createCapabilities(), RenderingLimits.createDevelopmentDefaults());
@@ -208,6 +226,7 @@ public final class ClearGraphProtocolFixtures {
                             null, "fixtures", "clear pass has no rendering scope", null));
         }
         taskBuilder.beginSubmissionBatch(m_clear_pass_identifier, 0, List.of());
+        taskBuilder.beginSubmissionBatch(m_preserve_pass_identifier, 1, List.of());
         return taskBuilder.finish();
     }
 

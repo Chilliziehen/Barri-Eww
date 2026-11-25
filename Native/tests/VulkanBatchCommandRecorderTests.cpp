@@ -2,6 +2,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdio>
+
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -107,6 +109,22 @@ public:
 
 class FakeCommandSink final : public RenderingCommandSink {
 public:
+    void cmdTransitionImageLayout(VkImage image, VkImageLayout oldLayout,
+                                  VkImageLayout newLayout, VkImageAspectFlags aspectMask,
+                                  std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,
+                                  std::uint32_t baseArrayLayer,
+                                  std::uint32_t arrayLayerCount) noexcept override {
+        (void) image;
+        (void) aspectMask;
+        (void) baseMipLevel;
+        (void) mipLevelCount;
+        (void) baseArrayLayer;
+        (void) arrayLayerCount;
+        ++m_transition_count;
+        m_last_old_layout = oldLayout;
+        m_last_new_layout = newLayout;
+    }
+
     void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept override {
         (void) renderingInfo;
         ++m_begin_rendering_count;
@@ -117,6 +135,9 @@ public:
     }
 
     std::uint32_t m_begin_rendering_count = 0u;
+    std::uint32_t m_transition_count = 0u;
+    VkImageLayout m_last_old_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImageLayout m_last_new_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     std::uint32_t m_end_rendering_count = 0u;
 
     void cmdClearDepthStencilImage(VkImage, VkImageLayout, float, std::uint32_t,
@@ -595,4 +616,141 @@ TEST_CASE("Batch recorder records tasks without an instance when the pass has no
     REQUIRE(recordResult.has_value());
     REQUIRE(sink.m_begin_rendering_count == 0u);
     REQUIRE(sink.m_clear_count == 1u);
+}
+
+TEST_CASE("Batch recorder tracks attachment layouts so load-op reuses them") {
+    FakeDescriptorBackend descriptorBackend;
+    VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+    FakePipelineBackend pipelineBackend;
+    VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
+    FakeBackingAccess backingAccess;
+    FakeCommandSink sink;
+    FakeAttachmentFactory attachmentFactory(920u);
+    VulkanSlotObjects slotObjects;
+    const RenderingResourceSections resources = makeImageResources();
+
+    RenderingEnqueueSections enqueue;
+    ResourceSlot imageSlot;
+    imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
+                                                             Foundation::ResourceKind::IMAGE};
+    imageSlot.m_resource_range = Foundation::ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 2u, 0u, 1u, 0u, 1u, 0u, 0u};
+    imageSlot.m_view_format = 5u;
+    imageSlot.m_view_kind = 3u;
+    imageSlot.m_table_entry_identifier = 1u;
+    enqueue.m_resource_slots.push_back(imageSlot);
+    enqueue.m_submission_batches.push_back(makeSubmissionBatch(200u, 7u, 0u));
+    enqueue.m_submission_batches.push_back(makeSubmissionBatch(201u, 8u, 0u));
+
+    FrameResourceEntry entry;
+    entry.m_resource_handle = imageSlot.m_resource_handle;
+    entry.m_backing_identifier = 2u;
+    entry.m_backing_generation = 1u;
+    entry.m_table_entry_identifier = 1u;
+    FrameResourceTable table(1u, {entry});
+    Rendering::Interoperability::RenderingScopeDescription clearScope;
+    clearScope.m_pass_identifier = 7u;
+    clearScope.m_scope_identifier = 8u;
+    clearScope.m_area_width = 16u;
+    clearScope.m_area_height = 16u;
+    clearScope.m_attachment_window.m_first_index = 0u;
+    clearScope.m_attachment_window.m_item_count = 1u;
+    Rendering::Interoperability::RenderingScopeDescription loadScope = clearScope;
+    loadScope.m_pass_identifier = 8u;
+    loadScope.m_scope_identifier = 9u;
+    loadScope.m_attachment_window.m_first_index = 1u;
+    Rendering::Interoperability::PassAttachmentDescription clearAttachment;
+    clearAttachment.m_pass_identifier = 7u;
+    clearAttachment.m_scope_identifier = 8u;
+    clearAttachment.m_resource_handle = entry.m_resource_handle;
+    clearAttachment.m_resource_range = Foundation::ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 1u, 0u, 1u, 0u, 1u, 0u, 0u};
+    clearAttachment.m_attachment_slot = 0;
+    clearAttachment.m_load_policy = Graph::AttachmentLoadPolicy::CLEAR;
+    clearAttachment.m_clear_values = {0.25f, 0.5f, 0.75f, 1.0f};
+    Rendering::Interoperability::PassAttachmentDescription loadAttachment = clearAttachment;
+    loadAttachment.m_pass_identifier = 8u;
+    loadAttachment.m_scope_identifier = 9u;
+    loadAttachment.m_load_policy = Graph::AttachmentLoadPolicy::LOAD;
+    loadAttachment.m_clear_values = {0.0f, 0.0f, 0.0f, 0.0f};
+    table.retainRenderScopes({clearScope, loadScope}, {clearAttachment, loadAttachment});
+
+    const VulkanBatchCommandRecorderInput recorderInput{
+        table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+        slotObjects, &sink, nullptr, &attachmentFactory};
+    VulkanBatchCommandRecorder recorder(recorderInput);
+    const auto clearResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
+    const auto loadResult = recorder.recordBatch(201u, VK_NULL_HANDLE);
+
+    if (!clearResult.has_value() || !loadResult.has_value()) {
+        UNSCOPED_INFO("record error: "
+                      << (clearResult.has_value() ? loadResult.error() : clearResult.error()));
+    }
+    REQUIRE(clearResult.has_value());
+    REQUIRE(loadResult.has_value());
+    REQUIRE(sink.m_begin_rendering_count == 2u);
+    /* Only the clear batch transitions (UNDEFINED -> attachment); the load batch already sits in the
+       attachment layout, so it must not transition again. */
+    REQUIRE(sink.m_transition_count == 1u);
+    REQUIRE(sink.m_last_old_layout == VK_IMAGE_LAYOUT_UNDEFINED);
+    REQUIRE(sink.m_last_new_layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    REQUIRE(attachmentFactory.m_create_count == 2u);
+    REQUIRE(attachmentFactory.m_destroy_count == 2u);
+}
+
+TEST_CASE("Batch recorder rejects a load-op attachment without a previous layout") {
+    FakeDescriptorBackend descriptorBackend;
+    VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+    FakePipelineBackend pipelineBackend;
+    VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
+    FakeBackingAccess backingAccess;
+    FakeCommandSink sink;
+    FakeAttachmentFactory attachmentFactory(930u);
+    VulkanSlotObjects slotObjects;
+    const RenderingResourceSections resources = makeImageResources();
+
+    RenderingEnqueueSections enqueue;
+    ResourceSlot imageSlot;
+    imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
+                                                             Foundation::ResourceKind::IMAGE};
+    imageSlot.m_resource_range = Foundation::ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 2u, 0u, 1u, 0u, 1u, 0u, 0u};
+    imageSlot.m_view_format = 5u;
+    imageSlot.m_view_kind = 3u;
+    imageSlot.m_table_entry_identifier = 1u;
+    enqueue.m_resource_slots.push_back(imageSlot);
+    enqueue.m_submission_batches.push_back(makeSubmissionBatch(200u, 7u, 0u));
+
+    FrameResourceEntry entry;
+    entry.m_resource_handle = imageSlot.m_resource_handle;
+    entry.m_backing_identifier = 2u;
+    entry.m_backing_generation = 1u;
+    entry.m_table_entry_identifier = 1u;
+    FrameResourceTable table(1u, {entry});
+    Rendering::Interoperability::RenderingScopeDescription scope;
+    scope.m_pass_identifier = 7u;
+    scope.m_scope_identifier = 8u;
+    scope.m_area_width = 16u;
+    scope.m_area_height = 16u;
+    scope.m_attachment_window.m_first_index = 0u;
+    scope.m_attachment_window.m_item_count = 1u;
+    Rendering::Interoperability::PassAttachmentDescription attachment;
+    attachment.m_pass_identifier = 7u;
+    attachment.m_scope_identifier = 8u;
+    attachment.m_resource_handle = entry.m_resource_handle;
+    attachment.m_resource_range = Foundation::ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 1u, 0u, 1u, 0u, 1u, 0u, 0u};
+    attachment.m_attachment_slot = 0;
+    attachment.m_load_policy = Graph::AttachmentLoadPolicy::LOAD;
+    table.retainRenderScopes({scope}, {attachment});
+
+    const VulkanBatchCommandRecorderInput recorderInput{
+        table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+        slotObjects, &sink, nullptr, &attachmentFactory};
+    VulkanBatchCommandRecorder recorder(recorderInput);
+    const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
+
+    REQUIRE_FALSE(recordResult.has_value());
+    REQUIRE(recordResult.error()
+            == "load-op attachment has no previous layout in this execution");
 }

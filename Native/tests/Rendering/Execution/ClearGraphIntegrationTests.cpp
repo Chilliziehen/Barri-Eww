@@ -264,127 +264,129 @@ int main() {
         exitCode = 2;
     }
 
-    std::uint64_t frameTableToken = 0u;
-    if (exitCode == 0) {
+    std::vector<std::byte> firstFrameReadback;
+    std::vector<std::byte> secondFrameReadback;
+    const auto runFrame = [&](std::vector<std::byte>& readbackOut) -> int {
         const std::uint32_t realizeStatus = RenderingRuntimeBoundary::realizeRenderingFrame(
             runtimeToken, realizeRequest.data(), realizeRequest.size(), response.data(),
             response.size());
-        frameTableToken = readUint64(responseView, RenderingProtocol::m_response_subject_token_offset);
+        const std::uint64_t frameTableToken =
+            readUint64(responseView, RenderingProtocol::m_response_subject_token_offset);
         if (realizeStatus != RenderingProtocol::m_operation_status_success
             || frameTableToken == 0u) {
             std::printf("realize failed: status=%u\n", realizeStatus);
-            exitCode = 3;
-        } else {
-            std::printf("realize ok: frameTable=%llu\n",
-                        static_cast<unsigned long long>(frameTableToken));
+            (void) RenderingRuntimeBoundary::releaseRenderingFrameResources(
+                runtimeToken, frameTableToken, response.data(), response.size());
+            return 3;
         }
-    }
-
-    std::uint64_t ticketToken = 0u;
-    if (exitCode == 0) {
         /* The encoder cannot know the runtime's frame table token, so the harness binds it. */
         writeUint64(enqueueRequest, 80u, frameTableToken);
         const std::uint32_t enqueueStatus = RenderingRuntimeBoundary::enqueueRenderingFrame(
             runtimeToken, enqueueRequest.data(), enqueueRequest.size(), response.data(),
             response.size());
-        ticketToken = readUint64(responseView, RenderingProtocol::m_response_subject_token_offset);
-        if (enqueueStatus != RenderingProtocol::m_operation_status_success || ticketToken == 0u) {
+        const std::uint64_t ticketToken =
+            readUint64(responseView, RenderingProtocol::m_response_subject_token_offset);
+        int frameExitCode = 0;
+        if (enqueueStatus != RenderingProtocol::m_operation_status_success
+            || ticketToken == 0u) {
             const std::span<const std::byte> detail = findResponseSection(
                 std::span<const std::byte>(response.data(), response.size()),
                 RenderingProtocol::m_section_detail_text);
             std::printf("enqueue failed: status=%u detail=%.*s\n", enqueueStatus,
                         static_cast<int>(detail.size()),
                         reinterpret_cast<const char*>(detail.data()));
-            exitCode = 4;
+            frameExitCode = 4;
         } else {
-            std::printf("enqueue ok: ticket=%llu\n",
-                        static_cast<unsigned long long>(ticketToken));
-        }
-    }
-
-    if (exitCode == 0) {
-        const std::uint32_t submitStatus =
-            RenderingRuntimeBoundary::submitReadyRenderingExecution(
-                runtimeToken, ticketToken, 0u, response.data(), response.size());
-        if (submitStatus != RenderingProtocol::m_operation_status_success) {
-            std::printf("submit failed: status=%u\n", submitStatus);
-            exitCode = 5;
-        }
-    }
-
-    if (exitCode == 0) {
-        bool isCompleted = false;
-        for (std::uint64_t pollIndex = 0u; pollIndex < m_poll_budget_iterations; ++pollIndex) {
-            const std::uint32_t pollStatus = RenderingRuntimeBoundary::pollRenderingExecution(
-                runtimeToken, ticketToken, 0u, response.data(), response.size());
-            if (pollStatus != RenderingProtocol::m_operation_status_success) {
-                const std::span<const std::byte> detail = findResponseSection(
-                    std::span<const std::byte>(response.data(), response.size()),
-                    RenderingProtocol::m_section_detail_text);
-                std::printf("poll failed: status=%u state=%u detail=%.*s\n", pollStatus,
-                            readUint32(responseView,
-                                RenderingProtocol::m_response_execution_state_offset),
-                            static_cast<int>(detail.size()),
-                            reinterpret_cast<const char*>(detail.data()));
-                exitCode = 6;
-                break;
-            }
-            if (readUint32(responseView, RenderingProtocol::m_response_execution_state_offset)
-                == m_execution_state_completed) {
-                isCompleted = true;
-                break;
-            }
-        }
-        if (!isCompleted && exitCode == 0) {
-            std::printf("execution did not complete within the poll budget\n");
-            exitCode = 7;
-        }
-    }
-
-    if (exitCode == 0) {
-        const std::span<const std::byte> responseBytes(response.data(), response.size());
-        const std::span<const std::byte> readbackBytes = findResponseSection(responseBytes,
-            RenderingProtocol::m_section_data_bytes);
-        if (readbackBytes.size() != m_readback_byte_count) {
-            std::printf("readback section carries %zu bytes, expected %llu\n",
-                        readbackBytes.size(),
-                        static_cast<unsigned long long>(m_readback_byte_count));
-            exitCode = 8;
-        } else {
-            std::size_t matchingValueCount = 0u;
-            const std::size_t texelCount = m_readback_byte_count / 4u;
-            for (std::size_t texelIndex = 0u; texelIndex < texelCount; ++texelIndex) {
-                const auto* texel = reinterpret_cast<const unsigned char*>(
-                    readbackBytes.data() + texelIndex * 4u);
-                if (texel[0] == 64u && texel[1] == 128u && texel[2] == 191u && texel[3] == 255u) {
-                    ++matchingValueCount;
+            const std::uint32_t submitStatus =
+                RenderingRuntimeBoundary::submitReadyRenderingExecution(
+                    runtimeToken, ticketToken, 0u, response.data(), response.size());
+            if (submitStatus != RenderingProtocol::m_operation_status_success) {
+                std::printf("submit failed: status=%u\n", submitStatus);
+                frameExitCode = 5;
+            } else {
+                bool isCompleted = false;
+                for (std::uint64_t pollIndex = 0u; pollIndex < m_poll_budget_iterations;
+                     ++pollIndex) {
+                    const std::uint32_t pollStatus =
+                        RenderingRuntimeBoundary::pollRenderingExecution(
+                            runtimeToken, ticketToken, 0u, response.data(), response.size());
+                    if (pollStatus != RenderingProtocol::m_operation_status_success) {
+                        const std::span<const std::byte> detail = findResponseSection(
+                            std::span<const std::byte>(response.data(), response.size()),
+                            RenderingProtocol::m_section_detail_text);
+                        std::printf("poll failed: status=%u detail=%.*s\n", pollStatus,
+                                    static_cast<int>(detail.size()),
+                                    reinterpret_cast<const char*>(detail.data()));
+                        frameExitCode = 6;
+                        break;
+                    }
+                    if (readUint32(responseView,
+                                   RenderingProtocol::m_response_execution_state_offset)
+                        == m_execution_state_completed) {
+                        isCompleted = true;
+                        break;
+                    }
+                }
+                if (!isCompleted && frameExitCode == 0) {
+                    std::printf("execution did not complete within the poll budget\n");
+                    frameExitCode = 7;
+                }
+                if (isCompleted) {
+                    const std::span<const std::byte> readbackBytes = findResponseSection(
+                        std::span<const std::byte>(response.data(), response.size()),
+                        RenderingProtocol::m_section_data_bytes);
+                    readbackOut.assign(readbackBytes.begin(), readbackBytes.end());
                 }
             }
-            std::printf("readback: rgba(64,128,191,255) texels=%zu/%zu\n", matchingValueCount,
-                        texelCount);
-            if (matchingValueCount != texelCount) {
-                exitCode = 9;
+        }
+        (void) RenderingRuntimeBoundary::releaseRenderingExecution(
+            runtimeToken, ticketToken, response.data(), response.size());
+        (void) RenderingRuntimeBoundary::releaseRenderingFrameResources(
+            runtimeToken, frameTableToken, response.data(), response.size());
+        return frameExitCode;
+    };
+
+    const auto countMatchingTexels = [](const std::vector<std::byte>& readbackBytes) {
+        std::size_t matchingTexelCount = 0u;
+        const std::size_t texelCount = m_readback_byte_count / 4u;
+        for (std::size_t texelIndex = 0u; texelIndex < texelCount; ++texelIndex) {
+            const auto* texel = reinterpret_cast<const unsigned char*>(
+                readbackBytes.data() + texelIndex * 4u);
+            if (texel[0] == 64u && texel[1] == 128u && texel[2] == 191u && texel[3] == 255u) {
+                ++matchingTexelCount;
             }
+        }
+        return matchingTexelCount;
+    };
+
+    if (exitCode == 0) {
+        exitCode = runFrame(firstFrameReadback);
+    }
+    if (exitCode == 0) {
+        exitCode = runFrame(secondFrameReadback);
+    }
+    if (exitCode == 0) {
+        const std::size_t texelCount = m_readback_byte_count / 4u;
+        const std::size_t firstMatching = countMatchingTexels(firstFrameReadback);
+        const std::size_t secondMatching = countMatchingTexels(secondFrameReadback);
+        std::printf("frame 1 readback texels=%zu/%zu, frame 2 readback texels=%zu/%zu\n",
+                    firstMatching, texelCount, secondMatching, texelCount);
+        if (firstFrameReadback.size() != m_readback_byte_count
+            || secondFrameReadback.size() != m_readback_byte_count
+            || firstMatching != texelCount || secondMatching != texelCount) {
+            exitCode = 8;
         }
     }
 
-    if (exitCode == 0 && ticketToken != 0u) {
-        (void) RenderingRuntimeBoundary::releaseRenderingExecution(runtimeToken, ticketToken,
-                                                                   response.data(),
-                                                                   response.size());
+    if (runtimeToken != 0u) {
+        (void) RenderingRuntimeBoundary::destroyRenderingRuntime(runtimeToken, response.data(),
+                                                                 response.size());
     }
-    if (frameTableToken != 0u) {
-        (void) RenderingRuntimeBoundary::releaseRenderingFrameResources(
-            runtimeToken, frameTableToken, response.data(), response.size());
-    }
-    (void) RenderingRuntimeBoundary::destroyRenderingRuntime(runtimeToken, response.data(),
-                                                             response.size());
     RenderingRuntime::installBackendAttachment(nullptr, nullptr);
     /* Tables and tickets must be gone before the device binding, which owns the backings. */
     RenderingRuntime::getTicketRegistry().collectUnreferenced();
     RenderingRuntime::getTableRegistry().collectUnreferenced();
     RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
-
     if (RenderingRuntime::getTableRegistry().size() != 0u
         || RenderingRuntime::getLiveRuntimeCount() != 0u) {
         std::printf("teardown left live objects: tables=%zu runtimes=%zu\n",

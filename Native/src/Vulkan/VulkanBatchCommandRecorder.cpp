@@ -182,7 +182,7 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
         }
         batchSink = scopeSink.get();
     }
-    auto renderingInstance = buildRenderingInstance(batchIdentifier, createdViews);
+    auto renderingInstance = buildRenderingInstance(batchIdentifier, createdViews, *batchSink);
     if (!renderingInstance.has_value()) {
         return std::unexpected(renderingInstance.error());
     }
@@ -279,7 +279,8 @@ std::size_t VulkanBatchCommandRecorder::getMaterializedBindingCount() const noex
 
 std::expected<VulkanBatchCommandRecorder::RenderingInstance, std::string_view>
 VulkanBatchCommandRecorder::buildRenderingInstance(std::uint64_t batchIdentifier,
-                                                   std::vector<VkImageView>& createdViews) {
+                                                   std::vector<VkImageView>& createdViews,
+                                                   RenderingCommandSink& sink) {
     RenderingInstance instance;
     const Rendering::Interoperability::SubmissionBatch* batch = nullptr;
     for (const Rendering::Interoperability::SubmissionBatch& candidate :
@@ -321,11 +322,6 @@ VulkanBatchCommandRecorder::buildRenderingInstance(std::uint64_t batchIdentifier
          attachmentOffset < scope->m_attachment_window.m_item_count; ++attachmentOffset) {
         const Rendering::Interoperability::PassAttachmentDescription& attachment =
             attachments[scope->m_attachment_window.m_first_index + attachmentOffset];
-        if (attachment.m_load_policy == Rendering::Graph::AttachmentLoadPolicy::LOAD) {
-            /* Loading needs the previous layout; the 0.2 path never states it, so the caller must
-               use CLEAR or DISCARD until an explicit layout contract lands. */
-            return std::unexpected("load-op rendering needs an explicit source layout");
-        }
         const Rendering::Interoperability::FrameResourceEntry* entry = nullptr;
         for (const Rendering::Interoperability::FrameResourceEntry& candidate :
              m_recorder_input.m_frame_table.getEntries()) {
@@ -379,12 +375,34 @@ VulkanBatchCommandRecorder::buildRenderingInstance(std::uint64_t batchIdentifier
             return std::unexpected(createdView.error());
         }
         createdViews.push_back(createdView.value());
+        const VkImageLayout attachmentLayout = attachment.isDepthStencilSlot()
+            ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+            : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        const auto layoutKey = std::make_pair(entry->m_backing_identifier,
+                                              static_cast<std::uint32_t>(aspectFlags));
+        const auto trackedLayout = m_attachment_layouts.find(layoutKey);
+        VkImageLayout sourceLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (attachment.m_load_policy == Rendering::Graph::AttachmentLoadPolicy::LOAD) {
+            /* Loading keeps the previous contents, so the transition must start from the layout
+               this execution last left the attachment in. */
+            if (trackedLayout == m_attachment_layouts.end()) {
+                return std::unexpected(
+                    "load-op attachment has no previous layout in this execution");
+            }
+            sourceLayout = trackedLayout->second;
+        }
+        if (sourceLayout != attachmentLayout) {
+            sink.cmdTransitionImageLayout(imageHandles->m_image, sourceLayout, attachmentLayout,
+                                          aspectFlags,
+                                          attachment.m_resource_range.m_base_mipmap_level,
+                                          attachment.m_resource_range.m_mipmap_level_count,
+                                          attachment.m_resource_range.m_base_array_layer,
+                                          attachment.m_resource_range.m_array_layer_count);
+        }
         VkRenderingAttachmentInfo renderingAttachment{};
         renderingAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
         renderingAttachment.imageView = createdView.value();
-        renderingAttachment.imageLayout = isDepth
-            ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
-            : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        renderingAttachment.imageLayout = attachmentLayout;
         renderingAttachment.resolveMode = VK_RESOLVE_MODE_NONE;
         renderingAttachment.loadOp = attachment.m_load_policy
                 == Rendering::Graph::AttachmentLoadPolicy::CLEAR
@@ -394,6 +412,10 @@ VulkanBatchCommandRecorder::buildRenderingInstance(std::uint64_t batchIdentifier
                 == Rendering::Graph::ResourceStorePolicy::STORE
             ? VK_ATTACHMENT_STORE_OP_STORE
             : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        m_attachment_layouts[layoutKey] = attachment.m_store_policy
+                == Rendering::Graph::ResourceStorePolicy::STORE
+            ? attachmentLayout
+            : VK_IMAGE_LAYOUT_UNDEFINED;
         if (isDepth) {
             renderingAttachment.clearValue.depthStencil.depth = attachment.m_clear_values[0];
             renderingAttachment.clearValue.depthStencil.stencil = attachment.m_clear_stencil;

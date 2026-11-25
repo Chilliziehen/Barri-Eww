@@ -53,6 +53,22 @@ public:
 
 class FakeCommandSink final : public RenderingCommandSink {
 public:
+    void cmdTransitionImageLayout(VkImage image, VkImageLayout oldLayout,
+                                  VkImageLayout newLayout, VkImageAspectFlags aspectMask,
+                                  std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,
+                                  std::uint32_t baseArrayLayer,
+                                  std::uint32_t arrayLayerCount) noexcept override {
+        (void) image;
+        (void) aspectMask;
+        (void) baseMipLevel;
+        (void) mipLevelCount;
+        (void) baseArrayLayer;
+        (void) arrayLayerCount;
+        ++m_transition_count;
+        m_last_old_layout = oldLayout;
+        m_last_new_layout = newLayout;
+    }
+
     void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept override {
         (void) renderingInfo;
         ++m_begin_rendering_count;
@@ -63,6 +79,9 @@ public:
     }
 
     std::uint32_t m_begin_rendering_count = 0u;
+    std::uint32_t m_transition_count = 0u;
+    VkImageLayout m_last_old_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImageLayout m_last_new_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     std::uint32_t m_end_rendering_count = 0u;
 
     void cmdClearDepthStencilImage(VkImage image, VkImageLayout imageLayout, float depth,

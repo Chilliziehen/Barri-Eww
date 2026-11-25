@@ -29,6 +29,12 @@ public:
                             std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,
                             std::uint32_t arrayLayerCount) noexcept override;
 
+    void cmdTransitionImageLayout(VkImage image, VkImageLayout oldLayout,
+                                  VkImageLayout newLayout, VkImageAspectFlags aspectMask,
+                                  std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,
+                                  std::uint32_t baseArrayLayer,
+                                  std::uint32_t arrayLayerCount) noexcept override;
+
     void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept override;
 
     void cmdEndRendering() noexcept override;

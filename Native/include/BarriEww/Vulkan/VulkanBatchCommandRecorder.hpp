@@ -11,6 +11,7 @@
 #include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
 
 #include <cstddef>
+#include <map>
 #include <cstdint>
 #include <expected>
 #include <string_view>
@@ -106,13 +107,17 @@ private:
      *         pass owns no rendering scope
      */
     [[nodiscard]] std::expected<RenderingInstance, std::string_view> buildRenderingInstance(
-        std::uint64_t batchIdentifier, std::vector<VkImageView>& createdViews);
+        std::uint64_t batchIdentifier, std::vector<VkImageView>& createdViews,
+        RenderingCommandSink& sink);
 
     void releaseMaterializedObjects() noexcept;
 
     const VulkanBatchCommandRecorderInput& m_recorder_input;
     std::vector<VulkanDescriptorSetHandles> m_descriptor_sets;
     std::vector<VulkanPipelineHandles> m_pipelines;
+    /* Layout each attachment backing is in after the batches recorded so far, so a LOAD pass can
+       transition from the real previous layout instead of guessing. */
+    std::map<std::pair<std::uint64_t, std::uint32_t>, VkImageLayout> m_attachment_layouts;
     bool m_is_materialized = false;
 };
 
