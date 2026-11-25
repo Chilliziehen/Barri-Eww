@@ -328,18 +328,17 @@ int main() {
             exitCode = 8;
         } else {
             std::size_t matchingValueCount = 0u;
-            const std::size_t valueCount = m_readback_byte_count / 4u;
-            for (std::size_t valueIndex = 0u; valueIndex < valueCount; ++valueIndex) {
-                float depthValue = 0.0f;
-                std::memcpy(&depthValue, readbackBytes.data() + valueIndex * 4u,
-                            sizeof(depthValue));
-                if (depthValue == 1.0f) {
+            const std::size_t texelCount = m_readback_byte_count / 4u;
+            for (std::size_t texelIndex = 0u; texelIndex < texelCount; ++texelIndex) {
+                const auto* texel = reinterpret_cast<const unsigned char*>(
+                    readbackBytes.data() + texelIndex * 4u);
+                if (texel[0] == 64u && texel[1] == 128u && texel[2] == 191u && texel[3] == 255u) {
                     ++matchingValueCount;
                 }
             }
-            std::printf("readback: depth values == 1.0: %zu/%zu\n", matchingValueCount,
-                        valueCount);
-            if (matchingValueCount != valueCount) {
+            std::printf("readback: rgba(64,128,191,255) texels=%zu/%zu\n", matchingValueCount,
+                        texelCount);
+            if (matchingValueCount != texelCount) {
                 exitCode = 9;
             }
         }

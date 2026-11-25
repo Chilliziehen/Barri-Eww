@@ -169,6 +169,7 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
         }
         m_is_materialized = true;
     }
+    std::vector<std::uint64_t> clearedScopes;
     const auto& commandBytes = m_recorder_input.m_enqueue.m_command_bytes;
     VulkanSlotObjects& slotObjects = m_recorder_input.m_slot_objects;
     for (const Rendering::Interoperability::RenderTask& task :
@@ -222,6 +223,11 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
         if (sink == nullptr) {
             return std::unexpected("command recording needs a sink or a sink factory");
         }
+        const auto clearResult = clearScopeIfNeeded(task.m_scope_identifier, *sink,
+                                                    clearedScopes);
+        if (!clearResult.has_value()) {
+            return std::unexpected(clearResult.error());
+        }
         RenderingCommandDispatcher dispatcher(
             resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState, *sink);
         const auto dispatchResult = dispatcher.dispatch(commands.value());
@@ -246,6 +252,88 @@ void VulkanBatchCommandRecorder::releaseMaterializedObjects() noexcept {
 
 std::size_t VulkanBatchCommandRecorder::getMaterializedBindingCount() const noexcept {
     return m_descriptor_sets.size();
+}
+
+
+std::expected<void, std::string_view> VulkanBatchCommandRecorder::clearScopeIfNeeded(
+    std::uint64_t scopeIdentifier, RenderingCommandSink& sink,
+    std::vector<std::uint64_t>& clearedScopes) {
+    if (scopeIdentifier == 0u) {
+        return std::expected<void, std::string_view>{};
+    }
+    for (const std::uint64_t clearedScope : clearedScopes) {
+        if (clearedScope == scopeIdentifier) {
+            return std::expected<void, std::string_view>{};
+        }
+    }
+    const Rendering::Interoperability::RenderingScopeDescription* scope =
+        m_recorder_input.m_frame_table.findScope(scopeIdentifier);
+    if (scope == nullptr) {
+        return std::unexpected("task names a rendering scope the frame does not carry");
+    }
+    const auto& attachments = m_recorder_input.m_frame_table.getPassAttachments();
+    if (scope->m_attachment_window.m_first_index > attachments.size()
+        || scope->m_attachment_window.m_item_count
+            > attachments.size() - scope->m_attachment_window.m_first_index) {
+        return std::unexpected("rendering scope attachment window leaves the frame");
+    }
+    for (std::uint32_t attachmentOffset = 0u;
+         attachmentOffset < scope->m_attachment_window.m_item_count; ++attachmentOffset) {
+        const Rendering::Interoperability::PassAttachmentDescription& attachment =
+            attachments[scope->m_attachment_window.m_first_index + attachmentOffset];
+        if (attachment.m_load_policy != Rendering::Graph::AttachmentLoadPolicy::CLEAR) {
+            continue;
+        }
+        const Rendering::Interoperability::FrameResourceEntry* entry = nullptr;
+        for (const Rendering::Interoperability::FrameResourceEntry& candidate :
+             m_recorder_input.m_frame_table.getEntries()) {
+            if (candidate.m_resource_handle == attachment.m_resource_handle) {
+                entry = &candidate;
+                break;
+            }
+        }
+        if (entry == nullptr) {
+            return std::unexpected("clear attachment is not part of the frame table");
+        }
+        const std::optional<VulkanImageHandles> imageHandles =
+            m_recorder_input.m_backing_access.getImage(entry->m_backing_identifier);
+        if (!imageHandles.has_value()) {
+            return std::unexpected("clear attachment has no image backing");
+        }
+        if (attachment.m_attachment_slot
+            == Rendering::Interoperability::PassAttachmentDescription::m_depth_stencil_slot) {
+            VkImageAspectFlags aspectFlags = 0u;
+            if ((attachment.m_resource_range.m_aspect_mask & 2u) != 0u) {
+                aspectFlags |= VK_IMAGE_ASPECT_DEPTH_BIT;
+            }
+            if ((attachment.m_resource_range.m_aspect_mask & 4u) != 0u) {
+                aspectFlags |= VK_IMAGE_ASPECT_STENCIL_BIT;
+            }
+            if (aspectFlags == 0u) {
+                return std::unexpected("clear attachment range has no depth/stencil aspect");
+            }
+            sink.cmdClearDepthStencilImage(
+                imageHandles->m_image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                attachment.m_clear_values[0], attachment.m_clear_stencil, aspectFlags,
+                attachment.m_resource_range.m_base_mipmap_level,
+                attachment.m_resource_range.m_mipmap_level_count,
+                attachment.m_resource_range.m_base_array_layer,
+                attachment.m_resource_range.m_array_layer_count);
+        } else {
+            if ((attachment.m_resource_range.m_aspect_mask & 1u) == 0u) {
+                return std::unexpected("clear attachment range has no colour aspect");
+            }
+            sink.cmdClearColorImage(
+                imageHandles->m_image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                attachment.m_clear_values.data(), VK_IMAGE_ASPECT_COLOR_BIT,
+                attachment.m_resource_range.m_base_mipmap_level,
+                attachment.m_resource_range.m_mipmap_level_count,
+                attachment.m_resource_range.m_base_array_layer,
+                attachment.m_resource_range.m_array_layer_count);
+        }
+    }
+    clearedScopes.push_back(scopeIdentifier);
+    return std::expected<void, std::string_view>{};
 }
 
 } // namespace BarriEww

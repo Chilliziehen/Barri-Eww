@@ -64,6 +64,7 @@ public final class ClearGraphProtocolFixtures {
     private static final int m_maximum_section_count = 24;
     private static final long m_clear_pass_identifier = 11L;
     private static final long m_clear_depth_aspect_mask = 2L;
+    private static final double[] m_clear_color = {0.25, 0.5, 0.75, 1.0};
     private static final int m_clear_command_byte_size = 48;
     private static final int m_transfer_destination_layout = 7;
     private static final ExecutionIdentity m_execution_identity =
@@ -100,8 +101,19 @@ public final class ClearGraphProtocolFixtures {
                         new FormatCapabilities(7, 0b11L, 0b10, true, false)));
     }
 
+    private static ResourceRange colorRange() {
+        return ResourceRange.createImageRange(ImageAspect.COLOR.getAspectMask(), 0, 1, 0, 1);
+    }
+
     private static ResourceRange depthRange() {
         return ResourceRange.createImageRange(ImageAspect.DEPTH.getAspectMask(), 0, 1, 0, 1);
+    }
+
+    private static ImageResourceDescription colorDescription() {
+        return new ImageResourceDescription(ResourceOwnership.TRANSIENT,
+                ImageDimension.TWO_DIMENSIONAL, CommandStreamImageFormat.R8G8B8A8_UNORM, m_width,
+                m_height, 1, 1, 1, 1,
+                Set.of(ResourceUsage.COLOR_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE));
     }
 
     private static ImageResourceDescription depthDescription() {
@@ -111,15 +123,20 @@ public final class ClearGraphProtocolFixtures {
                 Set.of(ResourceUsage.DEPTH_STENCIL_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE));
     }
 
-    private static GraphDefinition buildDefinition(ResourceHandle depthHandle) {
+    private static GraphDefinition buildDefinition(ResourceHandle colorHandle,
+                                                   ResourceHandle depthHandle) {
+        AttachmentConfiguration colorAttachment = new AttachmentConfiguration(0,
+                ResourceReference.forLeaf(colorHandle, colorRange()), AttachmentLoadPolicy.CLEAR,
+                ResourceStorePolicy.STORE, m_clear_color.clone(), WriteCoverage.FULL_RANGE, false);
         AttachmentConfiguration depthAttachment = new AttachmentConfiguration(-1,
                 ResourceReference.forLeaf(depthHandle, depthRange()), AttachmentLoadPolicy.CLEAR,
                 ResourceStorePolicy.STORE, new double[] {1.0, 0.0}, WriteCoverage.FULL_RANGE,
                 false);
-        PassAttachmentConfiguration attachments = new PassAttachmentConfiguration(List.of(),
-                depthAttachment, new RenderArea(0, 0, m_width, m_height));
+        PassAttachmentConfiguration attachments = new PassAttachmentConfiguration(
+                List.of(colorAttachment), depthAttachment,
+                new RenderArea(0, 0, m_width, m_height));
         List<GraphOutputDeclaration> outputs = List.of(new GraphOutputDeclaration(
-                "depth.readback", ResourceReference.forLeaf(depthHandle, depthRange()),
+                "color.readback", ResourceReference.forLeaf(colorHandle, colorRange()),
                 GraphOutputKind.READBACK, ResourceUsage.HOST_READ));
         return new GraphDefinition(801L, 1L,
                 List.of(new RenderPassNode(m_clear_pass_identifier, "clear",
@@ -133,15 +150,16 @@ public final class ClearGraphProtocolFixtures {
      * @throws RenderingOperationException When the definition, preparation or compile fails
      */
     public static FramePlan buildPlan() throws RenderingOperationException {
-        ResourceHandle[] handles = new ResourceHandle[1];
-        LogicalResourceRegistry registry = new LogicalResourceRegistry(801L, 2);
+        ResourceHandle[] handles = new ResourceHandle[2];
+        LogicalResourceRegistry registry = new LogicalResourceRegistry(801L, 4);
         try (ResourceEditTransaction transaction = registry.beginEdit(1L)) {
-            handles[0] = transaction.create(depthDescription(), List.of(), List.of());
+            handles[0] = transaction.create(colorDescription(), List.of(), List.of());
+            handles[1] = transaction.create(depthDescription(), List.of(), List.of());
             transaction.commit();
         }
         LogicalResourceSnapshot snapshot = registry.freeze(m_execution_identity);
         GraphPreparationTransaction preparation = new GraphPreparationTransaction(
-                m_execution_identity, buildDefinition(handles[0]), List.of(),
+                m_execution_identity, buildDefinition(handles[0], handles[1]), List.of(),
                 RenderingLimits.createDevelopmentDefaults(), 1L, new GraphIdentityAllocator());
         MaterialSelectionSnapshot emptySelection =
                 new MaterialSelectionSnapshot(m_execution_identity, Map.of());
@@ -151,9 +169,9 @@ public final class ClearGraphProtocolFixtures {
                 createCapabilities(), RenderingLimits.createDevelopmentDefaults());
     }
 
-    private static ResourceHandle depthHandleOf(FramePlan framePlan) {
+    private static ResourceHandle handleOf(FramePlan framePlan, int lifetimeIndex) {
         List<ResourceLifetime> lifetimes = framePlan.getResourceLifetimes();
-        return lifetimes.get(0).getResourceHandle();
+        return lifetimes.get(lifetimeIndex).getResourceHandle();
     }
 
     /**
@@ -162,8 +180,10 @@ public final class ClearGraphProtocolFixtures {
      */
     public static ResourceRequestBatch buildRequestBatch(FramePlan framePlan) {
         return new ResourceRequestBatch(m_execution_identity,
-                List.of(new ResourceRequestEntry(depthHandleOf(framePlan), 1L, 1L,
-                        depthDescription(), List.of(depthRange()), List.of(), 0L)),
+                List.of(new ResourceRequestEntry(handleOf(framePlan, 0), 1L, 1L,
+                                colorDescription(), List.of(colorRange()), List.of(), 0L),
+                        new ResourceRequestEntry(handleOf(framePlan, 1), 1L, 1L,
+                                depthDescription(), List.of(depthRange()), List.of(), 0L)),
                 List.of(), List.of());
     }
 
@@ -185,7 +205,7 @@ public final class ClearGraphProtocolFixtures {
             MemorySegment commandStream = commandArena.allocate(m_clear_command_byte_size, 8L);
             writeClearDepthStencilCommand(commandStream);
             taskBuilder.appendTask(batchIdentifier, RenderTaskKind.GRAPHICS, 0L, scopeIdentifier,
-                    commandStream.asReadOnly(), List.of(0), List.of());
+                    commandStream.asReadOnly(), List.of(0, 1), List.of());
             return taskBuilder.finish();
         }
     }
@@ -220,7 +240,7 @@ public final class ClearGraphProtocolFixtures {
                     m_maximum_section_count);
             RenderingFrameRequestEncoder.writeEnqueue(writer, 2L, m_execution_identity, 1L,
                     framePlan, taskBatch, requestBatch.getEntries(),
-                    new ReadbackDeclaration("depth.readback", 0L, m_width * m_height * 4));
+                    new ReadbackDeclaration("color.readback", 0L, m_width * m_height * 4));
             return copyOut(writer.finish());
         }
     }
@@ -236,7 +256,7 @@ public final class ClearGraphProtocolFixtures {
         commandStream.set(ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(java.nio.ByteOrder.LITTLE_ENDIAN),
                 2L, (short) 0);
         commandStream.set(m_integer_layout, 4L, m_clear_command_byte_size);
-        commandStream.set(m_integer_layout, 8L, 0);
+        commandStream.set(m_integer_layout, 8L, 1);
         commandStream.set(m_integer_layout, 12L, m_transfer_destination_layout);
         commandStream.set(m_integer_layout, 16L, Float.floatToRawIntBits(1.0f));
         commandStream.set(m_integer_layout, 20L, 0);

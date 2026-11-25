@@ -35,6 +35,40 @@ void VkDeviceCommandSink::cmdClearDepthStencilImage(
                                 &subresourceRange);
 }
 
+void VkDeviceCommandSink::cmdClearColorImage(VkImage image, VkImageLayout imageLayout,
+                                             const float* clearColor,
+                                             VkImageAspectFlags aspectMask,
+                                             std::uint32_t baseMipLevel,
+                                             std::uint32_t mipLevelCount,
+                                             std::uint32_t baseArrayLayer,
+                                             std::uint32_t arrayLayerCount) noexcept {
+    VkClearColorValue clearValue{};
+    for (std::uint32_t component = 0u; component < 4u; ++component) {
+        clearValue.float32[component] = clearColor[component];
+    }
+    VkImageSubresourceRange subresourceRange{};
+    subresourceRange.aspectMask = aspectMask;
+    subresourceRange.baseMipLevel = baseMipLevel;
+    subresourceRange.levelCount = mipLevelCount;
+    subresourceRange.baseArrayLayer = baseArrayLayer;
+    subresourceRange.layerCount = arrayLayerCount;
+    /* The clear overwrites the whole subresource, so discarding its previous layout is safe. */
+    VkImageMemoryBarrier transition{};
+    transition.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    transition.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    transition.newLayout = imageLayout;
+    transition.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    transition.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    transition.image = image;
+    transition.subresourceRange = subresourceRange;
+    transition.dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    vkCmdPipelineBarrier(m_command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0u, 0u, nullptr, 0u, nullptr, 1u,
+                         &transition);
+    vkCmdClearColorImage(m_command_buffer, image, imageLayout, &clearValue, 1u,
+                         &subresourceRange);
+}
+
 void VkDeviceCommandSink::cmdPushConstants(VkPipelineLayout pipelineLayout,
                                            VkShaderStageFlags stageMask, std::uint32_t offset,
                                            std::span<const std::byte> data) noexcept {

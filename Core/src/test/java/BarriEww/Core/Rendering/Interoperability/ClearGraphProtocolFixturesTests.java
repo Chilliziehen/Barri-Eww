@@ -46,7 +46,7 @@ class ClearGraphProtocolFixturesTests {
         assertEquals(1, framePlan.getOutputDeclarations().size());
         assertEquals(BarriEww.Core.Rendering.Graph.GraphOutputKind.READBACK,
                 framePlan.getOutputDeclarations().get(0).getOutputKind());
-        assertEquals("depth.readback", framePlan.getOutputDeclarations().get(0).getOutputName());
+        assertEquals("color.readback", framePlan.getOutputDeclarations().get(0).getOutputName());
         assertEquals(1, framePlan.getPasses().get(0).getPreparedPass()
                 .getRenderingScopes().size());
     }

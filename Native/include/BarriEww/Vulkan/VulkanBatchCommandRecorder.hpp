@@ -62,6 +62,16 @@ private:
 
     [[nodiscard]] std::expected<void, std::string_view> materializePipelines();
 
+    /**
+     * @param std::uint64_t scopeIdentifier Rendering scope of the task, or zero
+     * @param RenderingCommandSink& sink Sink of the current command buffer
+     * @param std::vector<std::uint64_t>& clearedScopes Scopes already cleared in this batch
+     * @return std::expected<void, std::string_view> Success, or the first failing step
+     */
+    [[nodiscard]] std::expected<void, std::string_view> clearScopeIfNeeded(
+        std::uint64_t scopeIdentifier, RenderingCommandSink& sink,
+        std::vector<std::uint64_t>& clearedScopes);
+
     void releaseMaterializedObjects() noexcept;
 
     const VulkanBatchCommandRecorderInput& m_recorder_input;

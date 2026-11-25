@@ -384,6 +384,8 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
             outputEntries.push_back(std::move(outputEntry));
         }
         table->retainOutputs(std::move(outputEntries));
+        table->retainRenderScopes(ownedInput->m_plan.m_rendering_scopes,
+                                  ownedInput->m_plan.m_pass_attachments);
     }
     if (!ownedInput->m_resources.m_uploads.empty()) {
         UploadExecutor* uploadExecutor = runtime->getUploadExecutor();

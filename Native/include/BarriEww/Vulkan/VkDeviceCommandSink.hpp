@@ -24,6 +24,11 @@ public:
                                    std::uint32_t baseArrayLayer,
                                    std::uint32_t arrayLayerCount) noexcept override;
 
+    void cmdClearColorImage(VkImage image, VkImageLayout imageLayout, const float* clearColor,
+                            VkImageAspectFlags aspectMask, std::uint32_t baseMipLevel,
+                            std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,
+                            std::uint32_t arrayLayerCount) noexcept override;
+
     void cmdPushConstants(VkPipelineLayout pipelineLayout, VkShaderStageFlags stageMask,
                           std::uint32_t offset,
                           std::span<const std::byte> data) noexcept override;

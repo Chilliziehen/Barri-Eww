@@ -70,6 +70,20 @@ public:
         m_last_layer_count = arrayLayerCount;
     }
 
+    void cmdClearColorImage(VkImage image, VkImageLayout imageLayout, const float* clearColor,
+                            VkImageAspectFlags aspectMask, std::uint32_t baseMipLevel,
+                            std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,
+                            std::uint32_t arrayLayerCount) noexcept override {
+        (void) image;
+        (void) imageLayout;
+        (void) clearColor;
+        (void) aspectMask;
+        (void) baseMipLevel;
+        (void) mipLevelCount;
+        (void) baseArrayLayer;
+        (void) arrayLayerCount;
+    }
+
     void cmdPushConstants(VkPipelineLayout pipelineLayout, VkShaderStageFlags stageMask,
                           std::uint32_t offset,
                           std::span<const std::byte> data) noexcept override {

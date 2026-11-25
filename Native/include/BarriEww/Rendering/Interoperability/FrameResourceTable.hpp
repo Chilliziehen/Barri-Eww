@@ -118,6 +118,43 @@ public:
     }
 
     /**
+     * @note ThreadSafety: Set once before publication.
+     * Rendering scopes and their attachments, so the recorder can honour a clear/load contract
+     * without the realize input.
+     *
+     * @param std::vector<RenderingScopeDescription> scopes Frozen scopes of the plan
+     * @param std::vector<PassAttachmentDescription> attachments Their attachment rows
+     */
+    void retainRenderScopes(std::vector<RenderingScopeDescription> scopes,
+                            std::vector<PassAttachmentDescription> attachments) {
+        m_render_scopes = std::move(scopes);
+        m_pass_attachments = std::move(attachments);
+    }
+
+    [[nodiscard]] const std::vector<RenderingScopeDescription>& getRenderScopes() const noexcept {
+        return m_render_scopes;
+    }
+
+    [[nodiscard]] const std::vector<PassAttachmentDescription>& getPassAttachments()
+        const noexcept {
+        return m_pass_attachments;
+    }
+
+    /**
+     * @param std::uint64_t scopeIdentifier Scope to resolve
+     * @return const RenderingScopeDescription* Scope, or null when the frame has none
+     */
+    [[nodiscard]] const RenderingScopeDescription* findScope(std::uint64_t scopeIdentifier)
+        const noexcept {
+        for (const RenderingScopeDescription& scope : m_render_scopes) {
+            if (scope.m_scope_identifier == scopeIdentifier) {
+                return &scope;
+            }
+        }
+        return nullptr;
+    }
+
+    /**
      * @param const std::string& outputName Named output to resolve
      * @return const FrameOutputEntry* Entry, or null when the name is not a realized output
      */
@@ -138,6 +175,8 @@ private:
     std::shared_ptr<const RenderingMaterialSections> m_materials;
     std::vector<std::byte> m_material_data_bytes;
     std::vector<FrameOutputEntry> m_outputs;
+    std::vector<RenderingScopeDescription> m_render_scopes;
+    std::vector<PassAttachmentDescription> m_pass_attachments;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

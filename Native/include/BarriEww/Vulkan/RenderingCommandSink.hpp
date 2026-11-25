@@ -26,6 +26,22 @@ public:
                                            std::uint32_t baseArrayLayer,
                                            std::uint32_t arrayLayerCount) noexcept = 0;
 
+    /**
+     * @param VkImage image Image to overwrite
+     * @param VkImageLayout imageLayout Layout the clear runs in
+     * @param const float* clearColor Four RGBA clear values
+     * @param VkImageAspectFlags aspectMask Cleared aspect (colour only)
+     * @param std::uint32_t baseMipLevel First cleared mip
+     * @param std::uint32_t mipLevelCount Cleared mip count
+     * @param std::uint32_t baseArrayLayer First cleared layer
+     * @param std::uint32_t arrayLayerCount Cleared layer count
+     */
+    virtual void cmdClearColorImage(VkImage image, VkImageLayout imageLayout,
+                                    const float* clearColor, VkImageAspectFlags aspectMask,
+                                    std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,
+                                    std::uint32_t baseArrayLayer,
+                                    std::uint32_t arrayLayerCount) noexcept = 0;
+
     virtual void cmdPushConstants(VkPipelineLayout pipelineLayout,
                                   VkShaderStageFlags stageMask, std::uint32_t offset,
                                   std::span<const std::byte> data) noexcept = 0;
