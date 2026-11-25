@@ -19,6 +19,16 @@ extern "C" std::uint32_t barriEwwAttachVulkanDeviceVersion1(
         responseBytes, responseCapacity);
 }
 
+extern "C" std::uint32_t barriEwwImportExternalImageVersion1(
+    std::uint64_t runtimeToken, std::uint64_t registrationToken, std::uint64_t imageHandle,
+    std::uint32_t neutralFormat, std::uint32_t width, std::uint32_t height,
+    std::uint32_t initialLayout, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept {
+    return BarriEww::Rendering::Interoperability::RenderingRuntimeBoundary::importExternalImage(
+        runtimeToken, registrationToken, imageHandle, neutralFormat, width, height,
+        initialLayout, responseBytes, responseCapacity);
+}
+
 extern "C" std::uint32_t barriEwwRealizeRenderingFrameVersion1(
     std::uint64_t runtimeToken, const void* requestBytes, std::uint64_t requestByteCount,
     void* responseBytes, std::uint64_t responseCapacity) noexcept {

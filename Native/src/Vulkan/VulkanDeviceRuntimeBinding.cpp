@@ -49,6 +49,30 @@ VulkanRuntimeBinder& VulkanDeviceRuntimeBinding::getBinder() noexcept {
     return m_binder;
 }
 
+std::expected<std::uint64_t, std::string_view> VulkanDeviceRuntimeBinding::importExternalImage(
+    std::uintptr_t imageHandle, std::uint32_t aspectMask, std::uint32_t initialLayout) {
+    const auto backing = m_binder.getResourceDriver().importExternalImage(
+        reinterpret_cast<VkImage>(imageHandle));
+    if (!backing.has_value()) {
+        return std::unexpected(backing.error());
+    }
+    /* The host states the layout it left the image in; recording it lets a LOAD pass transition
+       from something real instead of guessing. */
+    m_binder.getImageStateCache().record(backing->m_backing_identifier, aspectMask,
+                                         static_cast<VkImageLayout>(initialLayout));
+    return backing->m_backing_identifier;
+}
+
+std::expected<std::uint64_t, std::string_view> VulkanDeviceRuntimeBinding::importExternalBuffer(
+    std::uintptr_t bufferHandle, std::uint64_t byteSize) {
+    const auto backing = m_binder.getResourceDriver().importExternalBuffer(
+        reinterpret_cast<VkBuffer>(bufferHandle), byteSize);
+    if (!backing.has_value()) {
+        return std::unexpected(backing.error());
+    }
+    return backing->m_backing_identifier;
+}
+
 bool VulkanDeviceRuntimeBinding::attachWithContext(
     Rendering::Interoperability::RenderingRuntime& runtime, void* context) {
     if (context == nullptr) {

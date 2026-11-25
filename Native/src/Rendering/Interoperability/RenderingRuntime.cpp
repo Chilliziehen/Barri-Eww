@@ -69,6 +69,10 @@ void RenderingRuntime::retainDeviceOwner(std::unique_ptr<RuntimeDeviceOwner> dev
     m_device_owner = std::move(deviceOwner);
 }
 
+RuntimeDeviceOwner* RenderingRuntime::getDeviceOwner() const noexcept {
+    return m_device_owner.get();
+}
+
 void RenderingRuntime::attachFrameOutputReader(
     std::unique_ptr<FrameOutputReader> frameOutputReader) {
     m_frame_output_reader = std::move(frameOutputReader);

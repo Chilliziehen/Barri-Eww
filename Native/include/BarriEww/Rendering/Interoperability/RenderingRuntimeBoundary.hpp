@@ -51,6 +51,27 @@ public:
      * @param std::uint64_t responseCapacity Response capacity
      * @return std::uint32_t Operation status
      */
+    /**
+     * @note ThreadSafety: Owner thread, after attach and before the realize that uses the token.
+     * Registers a host image so a BORROWED request can resolve to it through its token.
+     *
+     * @param std::uint64_t runtimeToken Runtime token
+     * @param std::uint64_t registrationToken Token the request carries
+     * @param std::uint64_t imageHandle Borrowed host image handle
+     * @param std::uint32_t neutralFormat Neutral format code of that image
+     * @param std::uint32_t width Image width in texels
+     * @param std::uint32_t height Image height in texels
+     * @param std::uint32_t initialLayout VkImageLayout the host left the image in
+     * @param void* responseBytes Caller-owned response buffer
+     * @param std::uint64_t responseCapacity Response capacity
+     * @return std::uint32_t Operation status
+     */
+    [[nodiscard]] static std::uint32_t importExternalImage(
+        std::uint64_t runtimeToken, std::uint64_t registrationToken, std::uint64_t imageHandle,
+        std::uint32_t neutralFormat, std::uint32_t width, std::uint32_t height,
+        std::uint32_t initialLayout, void* responseBytes,
+        std::uint64_t responseCapacity) noexcept;
+
     [[nodiscard]] static std::uint32_t realizeRenderingFrame(
         std::uint64_t runtimeToken, const void* requestBytes, std::uint64_t requestByteCount,
         void* responseBytes, std::uint64_t responseCapacity) noexcept;

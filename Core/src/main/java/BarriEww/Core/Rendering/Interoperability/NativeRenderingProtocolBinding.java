@@ -21,6 +21,8 @@ import java.util.Objects;
 public final class NativeRenderingProtocolBinding implements AutoCloseable {
     public static final String m_attach_device_symbol_name =
             "barriEwwAttachVulkanDeviceVersion1";
+    public static final String m_import_image_symbol_name =
+            "barriEwwImportExternalImageVersion1";
     public static final String m_create_symbol_name = "barriEwwCreateRenderingRuntimeVersion1";
     public static final String m_realize_symbol_name = "barriEwwRealizeRenderingFrameVersion1";
     public static final String m_enqueue_symbol_name = "barriEwwEnqueueRenderingFrameVersion1";
@@ -36,6 +38,7 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
 
     private final Arena m_library_arena;
     private final MethodHandle m_attach_device_handle;
+    private final MethodHandle m_import_image_handle;
     private final MethodHandle m_create_handle;
     private final MethodHandle m_realize_handle;
     private final MethodHandle m_enqueue_handle;
@@ -49,6 +52,7 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
     private boolean m_is_closed;
 
     private NativeRenderingProtocolBinding(Arena libraryArena, MethodHandle attachDeviceHandle,
+                                           MethodHandle importImageHandle,
                                            MethodHandle createHandle,
                                            MethodHandle realizeHandle,
                                            MethodHandle enqueueHandle, MethodHandle pollHandle,
@@ -59,6 +63,7 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
                                            MethodHandle destroyHandle) {
         m_library_arena = libraryArena;
         m_attach_device_handle = attachDeviceHandle;
+        m_import_image_handle = importImageHandle;
         m_create_handle = createHandle;
         m_realize_handle = realizeHandle;
         m_enqueue_handle = enqueueHandle;
@@ -99,6 +104,12 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
                             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
                                     ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
                                     ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
+                                    ValueLayout.ADDRESS, ValueLayout.JAVA_LONG)),
+                    resolve(linker, library, m_import_image_symbol_name,
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+                                    ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+                                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
                                     ValueLayout.ADDRESS, ValueLayout.JAVA_LONG)),
                     resolve(linker, library, m_create_symbol_name, requestDescriptor),
                     resolve(linker, library, m_realize_symbol_name, tokenRequestDescriptor),
@@ -155,6 +166,28 @@ public final class NativeRenderingProtocolBinding implements AutoCloseable {
                                   MemorySegment response) throws RenderingInvocationException {
         return invoke(m_attach_device_handle, runtimeToken, physicalDevice, logicalDevice,
                 graphicsQueue, graphicsQueueFamily, response, response.byteSize());
+    }
+
+    /**
+     * @note ThreadSafety: Owner thread, after attach and before the realize that uses the token.
+     * Registers a host image so a BORROWED request resolves to it.
+     *
+     * @param long runtimeToken Runtime token
+     * @param long registrationToken Token the borrowed request carries
+     * @param long imageHandle Borrowed VkImage handle
+     * @param int neutralFormat Neutral format code of that image
+     * @param int width Image width in texels
+     * @param int height Image height in texels
+     * @param int initialLayout VkImageLayout the host left the image in
+     * @param MemorySegment response Caller-owned response buffer
+     * @return int Operation status
+     * @throws RenderingInvocationException When the native call itself fails
+     */
+    public int importExternalImage(long runtimeToken, long registrationToken, long imageHandle,
+                                   int neutralFormat, int width, int height, int initialLayout,
+                                   MemorySegment response) throws RenderingInvocationException {
+        return invoke(m_import_image_handle, runtimeToken, registrationToken, imageHandle,
+                neutralFormat, width, height, initialLayout, response, response.byteSize());
     }
 
     public int realizeRenderingFrame(long runtimeToken, MemorySegment request,

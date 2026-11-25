@@ -113,11 +113,41 @@ VulkanResourceDriver::createImage(const ImageAllocationRequest& request) {
     return backing;
 }
 
+std::expected<VulkanResourceDriver::DriverBacking, std::string_view>
+VulkanResourceDriver::importExternalImage(VkImage image) {
+    if (image == VK_NULL_HANDLE) {
+        return std::unexpected("imported image handle is required");
+    }
+    DriverBacking backing;
+    backing.m_backing_identifier = m_next_backing_identifier++;
+    backing.m_backing_generation = 1u;
+    backing.m_capability_mask = 0u;
+    m_image_backings.insert_or_assign(backing.m_backing_identifier,
+                                      ImageBacking{image, VK_NULL_HANDLE, true});
+    return backing;
+}
+
+std::expected<VulkanResourceDriver::DriverBacking, std::string_view>
+VulkanResourceDriver::importExternalBuffer(VkBuffer buffer, std::uint64_t byteSize) {
+    if (buffer == VK_NULL_HANDLE || byteSize == 0u) {
+        return std::unexpected("imported buffer handle and byte size are required");
+    }
+    DriverBacking backing;
+    backing.m_backing_identifier = m_next_backing_identifier++;
+    backing.m_backing_generation = 1u;
+    backing.m_capability_mask = 0u;
+    m_buffer_backings.insert_or_assign(backing.m_backing_identifier,
+                                       BufferBacking{buffer, VK_NULL_HANDLE, byteSize, true});
+    return backing;
+}
+
 void VulkanResourceDriver::destroyBacking(std::uint64_t backingIdentifier) noexcept {
     const auto bufferIterator = m_buffer_backings.find(backingIdentifier);
     if (bufferIterator != m_buffer_backings.end()) {
-        m_buffer_allocator.destroyBuffer(bufferIterator->second.m_buffer);
-        m_buffer_allocator.freeMemory(bufferIterator->second.m_memory);
+        if (!bufferIterator->second.m_is_borrowed) {
+            m_buffer_allocator.destroyBuffer(bufferIterator->second.m_buffer);
+            m_buffer_allocator.freeMemory(bufferIterator->second.m_memory);
+        }
         m_buffer_backings.erase(bufferIterator);
         return;
     }
@@ -128,8 +158,10 @@ void VulkanResourceDriver::destroyBacking(std::uint64_t backingIdentifier) noexc
     if (imageIterator == m_image_backings.end()) {
         return;
     }
-    m_image_allocator->destroyImage(imageIterator->second.m_image);
-    m_image_allocator->freeMemory(imageIterator->second.m_memory);
+    if (!imageIterator->second.m_is_borrowed) {
+        m_image_allocator->destroyImage(imageIterator->second.m_image);
+        m_image_allocator->freeMemory(imageIterator->second.m_memory);
+    }
     m_image_backings.erase(imageIterator);
 }
 

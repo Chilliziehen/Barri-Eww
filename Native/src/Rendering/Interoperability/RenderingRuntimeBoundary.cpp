@@ -306,6 +306,58 @@ std::uint32_t RenderingRuntimeBoundary::attachVulkanDevice(
                                 "attachVulkanDevice", "ok", runtimeToken);
 }
 
+std::uint32_t RenderingRuntimeBoundary::importExternalImage(
+    std::uint64_t runtimeToken, std::uint64_t registrationToken, std::uint64_t imageHandle,
+    std::uint32_t neutralFormat, std::uint32_t width, std::uint32_t height,
+    std::uint32_t initialLayout, void* responseBytes, std::uint64_t responseCapacity) noexcept {
+    const std::shared_ptr<RenderingRuntime> runtime = acquireRuntime(runtimeToken);
+    if (runtime == nullptr) {
+        return writeStaleRuntime(responseBytes, responseCapacity, runtimeToken,
+                                 "importExternalImage");
+    }
+    VulkanResourceManager* resourceManager = runtime->getResourceManager();
+    RuntimeDeviceOwner* deviceOwner = runtime->getDeviceOwner();
+    if (resourceManager == nullptr || deviceOwner == nullptr) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_validation, "importExternalImage",
+                                    "runtime has no attached device backend to import through");
+    }
+    if (registrationToken == 0u || imageHandle == 0u || width == 0u || height == 0u) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_invalid_argument,
+                                    m_failure_phase_validation, "importExternalImage",
+                                    "registration token, image handle and extent are required");
+    }
+    /* The aspect follows the neutral format the request will use: 5 is D32, 6 is D24S8. */
+    const std::uint32_t aspectMask = neutralFormat == 5u ? 2u : (neutralFormat == 6u ? 6u : 1u);
+    const auto backingIdentifier = deviceOwner->importExternalImage(
+        static_cast<std::uintptr_t>(imageHandle), aspectMask, initialLayout);
+    if (!backingIdentifier.has_value()) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_operation_failed,
+                                    m_failure_phase_validation, "importExternalImage",
+                                    std::string(backingIdentifier.error()));
+    }
+    VulkanResourceManager::ExternalBackingKey importKey;
+    importKey.m_resource_kind = Foundation::ResourceKind::IMAGE;
+    importKey.m_format = neutralFormat;
+    importKey.m_width = width;
+    importKey.m_height = height;
+    ResourceDriver::DriverBacking backing;
+    backing.m_backing_identifier = backingIdentifier.value();
+    backing.m_backing_generation = 1u;
+    if (!resourceManager->importExternalBacking(registrationToken, importKey, backing)) {
+        return writeFailureResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                    RenderingProtocol::m_operation_status_invalid_argument,
+                                    m_failure_phase_validation, "importExternalImage",
+                                    "registration token is already used");
+    }
+    return writeSuccessResponse(responseBytes, responseCapacity, runtimeToken, 0u,
+                                static_cast<std::uint32_t>(runtime->getState()), 0u,
+                                "importExternalImage", "ok", registrationToken);
+}
+
 std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
     std::uint64_t runtimeToken, const void* requestBytes, std::uint64_t requestByteCount,
     void* responseBytes, std::uint64_t responseCapacity) noexcept {

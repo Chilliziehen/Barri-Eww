@@ -7,6 +7,7 @@
 #include "BarriEww/Vulkan/VkDeviceImageAllocator.hpp"
 #include "BarriEww/Vulkan/VkDevicePipelineBackend.hpp"
 #include "BarriEww/Vulkan/VkDeviceUploadBackend.hpp"
+#include "BarriEww/Vulkan/VulkanCommandPool.hpp"
 #include "BarriEww/Vulkan/VulkanDeviceRuntimeBinding.hpp"
 
 #include <cstdio>
@@ -414,39 +415,97 @@ int main() {
         std::printf("frame 1 did not expose both image backings\n");
         exitCode = 17;
     }
+    BarriEww::VkDeviceCommandBackend hostCommandBackend(logicalDevice, graphicsQueue);
+    BarriEww::VkDeviceUploadBackend uploadBackend(physicalDevice, logicalDevice);
+    BarriEww::VulkanCommandPool commandPool(hostCommandBackend, graphicsFamily, graphicsQueue);
+    BarriEww::VkDeviceBufferAllocator hostBufferAllocator(physicalDevice, logicalDevice,
+                                                          graphicsFamily);
+    BarriEww::VkDeviceImageAllocator hostImageAllocator(physicalDevice, logicalDevice);
+    BarriEww::VulkanResourceDriver hostDriver(hostBufferAllocator, hostImageAllocator);
+    auto createHostImage = [&](std::uint32_t neutralFormat, std::uint64_t usageMask,
+                               VkImageLayout clearedLayout) -> VkImage {
+        BarriEww::Rendering::Interoperability::ResourceDriver::ImageAllocationRequest request;
+        request.m_format = neutralFormat;
+        request.m_width = m_width_of_fixture;
+        request.m_height = m_height_of_fixture;
+        request.m_depth = 1u;
+        request.m_mipmap_level_count = 1u;
+        request.m_layer_count = 1u;
+        request.m_sample_count = 1u;
+        request.m_dimension = 2u;
+        request.m_usage_mask = usageMask;
+        const auto backing = hostDriver.createImage(request);
+        if (!backing.has_value()) {
+            return VK_NULL_HANDLE;
+        }
+        const auto handles = hostDriver.getImage(backing->m_backing_identifier);
+        if (!handles.has_value()) {
+            return VK_NULL_HANDLE;
+        }
+        const auto cleared = commandPool.execute(
+            [&](VkCommandBuffer commandBuffer) -> std::expected<void, std::string_view> {
+                const VkImageAspectFlags aspectFlags = neutralFormat == 1u
+                    ? VK_IMAGE_ASPECT_COLOR_BIT
+                    : VK_IMAGE_ASPECT_DEPTH_BIT;
+                uploadBackend.cmdImageBarrier(commandBuffer, handles->m_image,
+                                              VK_IMAGE_LAYOUT_UNDEFINED, clearedLayout,
+                                              aspectFlags, 0u, 1u);
+                VkImageSubresourceRange range{};
+                range.aspectMask = aspectFlags;
+                range.levelCount = 1u;
+                range.layerCount = 1u;
+                if (neutralFormat == 1u) {
+                    VkClearColorValue clearValue{};
+                    clearValue.float32[0] = 0.25f;
+                    clearValue.float32[1] = 0.5f;
+                    clearValue.float32[2] = 0.75f;
+                    clearValue.float32[3] = 1.0f;
+                    vkCmdClearColorImage(commandBuffer, handles->m_image, clearedLayout,
+                                         &clearValue, 1u, &range);
+                } else {
+                    VkClearDepthStencilValue clearValue{};
+                    clearValue.depth = 1.0f;
+                    vkCmdClearDepthStencilImage(commandBuffer, handles->m_image, clearedLayout,
+                                                &clearValue, 1u, &range);
+                }
+                return std::expected<void, std::string_view>{};
+            },
+            5000000000u);
+        if (!cleared.has_value()) {
+            return VK_NULL_HANDLE;
+        }
+        return handles->m_image;
+    };
+
     if (exitCode == 0) {
-        /* Import frame 1's colour backing under the token the load-only fixture requests: that frame
-           never writes the colour, so its pixels can only come from the imported contents. */
-        const auto acquiredRuntime = RenderingRuntime::getRuntimeRegistry().acquire(
-            runtimeToken, RenderingRuntime::m_library_owner_token);
-        VulkanResourceManager* resourceManager = acquiredRuntime.has_value()
-            ? acquiredRuntime.value()->getResourceManager()
-            : nullptr;
-        if (resourceManager == nullptr) {
-            std::printf("runtime has no resource manager for the import\n");
-            exitCode = 18;
+        /* Import host-owned images under the tokens the load-only fixture requests: that frame never
+           writes them, so its pixels can only come from the imported contents. */
+        const VkImage hostColour = createHostImage(1u, 2u | 128u,
+                                                   VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        const VkImage hostDepth = createHostImage(
+            5u, 4u | 128u, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        if (hostColour == VK_NULL_HANDLE || hostDepth == VK_NULL_HANDLE) {
+            std::printf("host image creation failed\n");
+            exitCode = 19;
         } else {
-            VulkanResourceManager::ExternalBackingKey importKey;
-            importKey.m_resource_kind = BarriEww::Rendering::Foundation::ResourceKind::IMAGE;
-            importKey.m_format = 1u;
-            importKey.m_width = m_width_of_fixture;
-            importKey.m_height = m_height_of_fixture;
-            ResourceDriver::DriverBacking colourBacking;
-            colourBacking.m_backing_identifier = firstFrameImageBackings[0];
-            colourBacking.m_backing_generation = 1u;
-            if (!resourceManager->importExternalBacking(m_colour_registration_token, importKey,
-                                                        colourBacking)) {
-                std::printf("importing the colour backing failed\n");
-                exitCode = 19;
-            }
-            VulkanResourceManager::ExternalBackingKey depthKey = importKey;
-            depthKey.m_format = 5u;
-            ResourceDriver::DriverBacking depthBacking;
-            depthBacking.m_backing_identifier = firstFrameImageBackings[1];
-            depthBacking.m_backing_generation = 1u;
-            if (!resourceManager->importExternalBacking(m_depth_registration_token, depthKey,
-                                                        depthBacking)) {
-                std::printf("importing the depth backing failed\n");
+            const std::uint32_t colourImportStatus =
+                RenderingRuntimeBoundary::importExternalImage(
+                    runtimeToken, m_colour_registration_token,
+                    reinterpret_cast<std::uint64_t>(hostColour), 1u, m_width_of_fixture,
+                    m_height_of_fixture,
+                    static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL),
+                    response.data(), response.size());
+            const std::uint32_t depthImportStatus =
+                RenderingRuntimeBoundary::importExternalImage(
+                    runtimeToken, m_depth_registration_token,
+                    reinterpret_cast<std::uint64_t>(hostDepth), 5u, m_width_of_fixture,
+                    m_height_of_fixture,
+                    static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL),
+                    response.data(), response.size());
+            if (colourImportStatus != RenderingProtocol::m_operation_status_success
+                || depthImportStatus != RenderingProtocol::m_operation_status_success) {
+                std::printf("importing host images failed: colour=%u depth=%u\n",
+                            colourImportStatus, depthImportStatus);
                 exitCode = 20;
             }
         }

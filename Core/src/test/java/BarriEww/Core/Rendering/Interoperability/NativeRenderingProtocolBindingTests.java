@@ -137,4 +137,28 @@ class NativeRenderingProtocolBindingTests {
             binding.close();
         }
     }
+
+    @Test
+    void importExternalImageValidatesTokensHandlesAndAttachment() throws Exception {
+        NativeRenderingProtocolBinding binding = openBinding();
+        byte[] createRequestBytes = RenderingProtocolGoldenGenerator.buildRuntimeCreateRequest();
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment request = arena.allocate(createRequestBytes.length, 8L);
+            MemorySegment.copy(createRequestBytes, 0, request, ValueLayout.JAVA_BYTE, 0L,
+                    createRequestBytes.length);
+            MemorySegment response = arena.allocate(4096L, 8L);
+            assertEquals(0, binding.createRenderingRuntime(request, response));
+            long runtimeToken = response.get(m_long_layout, 32L);
+
+            /* Unknown runtime token is rejected before the device attachment is even consulted. */
+            assertEquals(3, binding.importExternalImage(999L, 1L, 1L, 1, 16, 16, 2, response));
+            /* Without an attached device the runtime reports it cannot import. */
+            assertEquals(5, binding.importExternalImage(runtimeToken, 1L, 1L, 1, 16, 16, 2,
+                    response));
+
+            assertEquals(0, binding.destroyRenderingRuntime(runtimeToken, response));
+        } finally {
+            binding.close();
+        }
+    }
 }

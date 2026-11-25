@@ -71,6 +71,13 @@ public:
     static bool attachWithContext(Rendering::Interoperability::RenderingRuntime& runtime,
                                  void* context);
 
+    [[nodiscard]] std::expected<std::uint64_t, std::string_view> importExternalImage(
+        std::uintptr_t imageHandle, std::uint32_t aspectMask,
+        std::uint32_t initialLayout) override;
+
+    [[nodiscard]] std::expected<std::uint64_t, std::string_view> importExternalBuffer(
+        std::uintptr_t bufferHandle, std::uint64_t byteSize) override;
+
 private:
     VulkanDeviceRuntimeBinding(VkPhysicalDevice physicalDevice, VkDevice logicalDevice,
                                VkQueue graphicsQueue, std::uint32_t graphicsQueueFamily,

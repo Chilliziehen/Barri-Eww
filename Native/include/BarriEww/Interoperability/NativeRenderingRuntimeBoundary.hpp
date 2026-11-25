@@ -54,6 +54,24 @@ BARRIEWW_RENDERING_FFM_EXPORT std::uint32_t barriEwwAttachVulkanDeviceVersion1(
     std::uint64_t graphicsQueue, std::uint32_t graphicsQueueFamily, void* responseBytes,
     std::uint64_t responseCapacity) noexcept;
 
+/**
+ * @param std::uint64_t runtimeToken Runtime token
+ * @param std::uint64_t registrationToken Token the borrowed request carries
+ * @param std::uint64_t imageHandle Borrowed host image handle
+ * @param std::uint32_t neutralFormat Neutral format code
+ * @param std::uint32_t width Image width in texels
+ * @param std::uint32_t height Image height in texels
+ * @param std::uint32_t initialLayout VkImageLayout the host left the image in
+ * @param void* responseBytes Caller-owned response buffer
+ * @param std::uint64_t responseCapacity Response capacity
+ * @return std::uint32_t Operation status
+ */
+BARRIEWW_RENDERING_FFM_EXPORT std::uint32_t barriEwwImportExternalImageVersion1(
+    std::uint64_t runtimeToken, std::uint64_t registrationToken, std::uint64_t imageHandle,
+    std::uint32_t neutralFormat, std::uint32_t width, std::uint32_t height,
+    std::uint32_t initialLayout, void* responseBytes,
+    std::uint64_t responseCapacity) noexcept;
+
 BARRIEWW_RENDERING_FFM_EXPORT std::uint32_t barriEwwRealizeRenderingFrameVersion1(
     std::uint64_t runtimeToken, const void* requestBytes, std::uint64_t requestByteCount,
     void* responseBytes, std::uint64_t responseCapacity) noexcept;

@@ -53,6 +53,11 @@ public:
      */
     [[nodiscard]] VulkanResourceDriver& getResourceDriver() noexcept;
 
+    /**
+     * @return VulkanImageStateCache& Layout state shared by every execution this runtime records
+     */
+    [[nodiscard]] VulkanImageStateCache& getImageStateCache() noexcept;
+
 private:
     VulkanBufferAllocator& m_buffer_allocator;
     VulkanImageAllocator& m_image_allocator;

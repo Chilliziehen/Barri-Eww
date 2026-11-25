@@ -41,6 +41,25 @@ public:
     void destroyBacking(std::uint64_t backingIdentifier) noexcept override;
 
     /**
+     * @note ThreadSafety: Owner thread; the host keeps the image alive for as long as the runtime
+     * uses it.
+     * Registers an image the host created, so a BORROWED request can resolve to it. The driver never
+     * destroys a borrowed image or its memory.
+     *
+     * @param VkImage image Borrowed host image
+     * @return std::expected<DriverBacking, std::string_view> Backing identity, or a stable reason
+     */
+    [[nodiscard]] std::expected<DriverBacking, std::string_view> importExternalImage(VkImage image);
+
+    /**
+     * @param VkBuffer buffer Borrowed host buffer
+     * @param std::uint64_t byteSize Its byte size, used for range checks
+     * @return std::expected<DriverBacking, std::string_view> Backing identity, or a stable reason
+     */
+    [[nodiscard]] std::expected<DriverBacking, std::string_view> importExternalBuffer(
+        VkBuffer buffer, std::uint64_t byteSize);
+
+    /**
      * @param std::uint64_t backingIdentifier Backing to look up
      * @return bool Whether the backing is a live buffer allocation
      */
@@ -57,11 +76,13 @@ private:
         VkBuffer m_buffer = VK_NULL_HANDLE;
         VkDeviceMemory m_memory = VK_NULL_HANDLE;
         std::uint64_t m_byte_size = 0u;
+        bool m_is_borrowed = false;
     };
 
     struct ImageBacking {
         VkImage m_image = VK_NULL_HANDLE;
         VkDeviceMemory m_memory = VK_NULL_HANDLE;
+        bool m_is_borrowed = false;
     };
 
     VulkanBufferAllocator& m_buffer_allocator;

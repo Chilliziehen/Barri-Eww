@@ -35,6 +35,36 @@ class RenderingRuntime;
 class RuntimeDeviceOwner {
 public:
     virtual ~RuntimeDeviceOwner() = default;
+
+    /**
+     * @note ThreadSafety: Owner thread, before the realize that uses the token.
+     * Registers a host image so a BORROWED request can resolve to it. Backends that cannot import
+     * report it instead of pretending the image is usable.
+     *
+     * @param std::uintptr_t imageHandle Borrowed host image handle
+     * @param std::uint32_t aspectMask Image aspect the host will use
+     * @param std::uint32_t initialLayout VkImageLayout the host left the image in
+     * @return std::expected<std::uint64_t, std::string_view> Backing identity, or a stable reason
+     */
+    virtual std::expected<std::uint64_t, std::string_view> importExternalImage(
+        std::uintptr_t imageHandle, std::uint32_t aspectMask, std::uint32_t initialLayout) {
+        (void) imageHandle;
+        (void) aspectMask;
+        (void) initialLayout;
+        return std::unexpected("this device backend does not import host images");
+    }
+
+    /**
+     * @param std::uintptr_t bufferHandle Borrowed host buffer handle
+     * @param std::uint64_t byteSize Its byte size
+     * @return std::expected<std::uint64_t, std::string_view> Backing identity, or a stable reason
+     */
+    virtual std::expected<std::uint64_t, std::string_view> importExternalBuffer(
+        std::uintptr_t bufferHandle, std::uint64_t byteSize) {
+        (void) bufferHandle;
+        (void) byteSize;
+        return std::unexpected("this device backend does not import host buffers");
+    }
 };
 
 /**
@@ -133,6 +163,11 @@ public:
      * @param std::unique_ptr<RuntimeDeviceOwner> deviceOwner Owner to adopt
      */
     void retainDeviceOwner(std::unique_ptr<RuntimeDeviceOwner> deviceOwner);
+
+    /**
+     * @return RuntimeDeviceOwner* Attached device chain, or null when create had no device
+     */
+    [[nodiscard]] RuntimeDeviceOwner* getDeviceOwner() const noexcept;
 
     /**
      * @return FrameOutputReader* Attached reader, or null when readback cannot run

@@ -67,4 +67,8 @@ VulkanResourceDriver& VulkanRuntimeBinder::getResourceDriver() noexcept {
     return *m_resource_driver;
 }
 
+VulkanImageStateCache& VulkanRuntimeBinder::getImageStateCache() noexcept {
+    return *m_image_state_cache;
+}
+
 } // namespace BarriEww
