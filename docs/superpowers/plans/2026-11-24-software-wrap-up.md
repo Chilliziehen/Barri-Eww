@@ -126,11 +126,10 @@ Java 逐字节比对写入器输出；Native 解码同一文件并断言原始�
 
 ## 8. 已知阻塞（2026-11-25）
 
-- **`ClearPassHelper.buildTasks` 暂不可接入**：0.2 路径尚未实现真正的动态渲染（image view +
-  `vkCmdBeginRendering/EndRendering`）。带 scope 的 GRAPHICS 任务需要一条可解析的非空命令流，
-  而空流、未知操作码都会被拒绝；同时 `vkCmdClearDepthStencilImage` 在渲染实例内非法。因此 clear
-  pass 目前由批次录制器按 `loadOp=CLEAR` 直接清屏（`vkCmdClearColorImage`/`vkCmdClearDepthStencilImage`），
-  真机已能读回正确像素；等动态渲染落地后再把 helper 的 buildTasks 接上。
+- ~~**`ClearPassHelper.buildTasks` 暂不可接入**~~ **已解除（2026-11-25，commit 6f64e3a）**：0.2
+  路径已实现真动态渲染（`RenderingScopeAttachmentFactory` + `vkCmdBeginRendering/EndRendering`），
+  并允许“只有作用域、没有任务”的批次；真机读回 256/256 texel == (64,128,191,255)。剩余工作是把
+  `ClearPassHelper` 接到 `PassExecutionHelper.prepare/buildTasks`（可直接用 scope-only 批次）。
 - `AssetResourcePreparer`（G05）已实现但没有生产调用方；`FramePipeline` 提供了资产准备回调位，
   接线需要宿主提供 `AssetSnapshot` 与 upload producer 标识。
 
