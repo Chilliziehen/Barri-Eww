@@ -53,6 +53,18 @@ public:
 
 class FakeCommandSink final : public RenderingCommandSink {
 public:
+    void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept override {
+        (void) renderingInfo;
+        ++m_begin_rendering_count;
+    }
+
+    void cmdEndRendering() noexcept override {
+        ++m_end_rendering_count;
+    }
+
+    std::uint32_t m_begin_rendering_count = 0u;
+    std::uint32_t m_end_rendering_count = 0u;
+
     void cmdClearDepthStencilImage(VkImage image, VkImageLayout imageLayout, float depth,
                                    std::uint32_t stencil, VkImageAspectFlags aspectMask,
                                    std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,

@@ -19,6 +19,10 @@ using namespace BarriEww::Rendering::Interoperability;
 namespace {
 
 class FakeCommandBackend final : public VulkanCommandBackend {
+    [[nodiscard]] VkDevice logicalDevice() const noexcept override {
+        return VK_NULL_HANDLE;
+    }
+
 public:
     std::expected<VkCommandPool, std::string_view> createPool(std::uint32_t queueFamilyIndex,
                                                               VkCommandPoolCreateFlags flags) override {
@@ -170,6 +174,18 @@ public:
 
 class FakeSink final : public RenderingCommandSink {
 public:
+    void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept override {
+        (void) renderingInfo;
+        ++m_begin_rendering_count;
+    }
+
+    void cmdEndRendering() noexcept override {
+        ++m_end_rendering_count;
+    }
+
+    std::uint32_t m_begin_rendering_count = 0u;
+    std::uint32_t m_end_rendering_count = 0u;
+
     void cmdClearDepthStencilImage(VkImage, VkImageLayout, float, std::uint32_t,
                                    VkImageAspectFlags, std::uint32_t, std::uint32_t,
                                    std::uint32_t, std::uint32_t) noexcept override {
@@ -334,6 +350,18 @@ TEST_CASE("Execution backend factory assembles a recording bundle") {
     request.m_batch_identifiers = {200u};
     request.m_frame_table = makeFrameTable();
     request.m_enqueue = makeEnqueueSections();
+    {
+        /* The recorder resolves the batch's pass to decide whether a rendering instance is opened. */
+        auto enqueueWithBatch = std::make_shared<RenderingEnqueueSections>(
+            *request.m_enqueue);
+        Rendering::Interoperability::SubmissionBatch batch;
+        batch.m_batch_identifier = 200u;
+        batch.m_pass_identifier = 7u;
+        batch.m_task_window.m_first_index = 0u;
+        batch.m_task_window.m_item_count = 1u;
+        enqueueWithBatch->m_submission_batches.push_back(batch);
+        request.m_enqueue = enqueueWithBatch;
+    }
 
     auto backend = factory.create(request);
     REQUIRE(backend.has_value());
@@ -361,6 +389,18 @@ TEST_CASE("Execution backend factory refuses requests without a frame table") {
     ExecutionBackendCreateRequest request;
     request.m_batch_identifiers = {200u};
     request.m_enqueue = makeEnqueueSections();
+    {
+        /* The recorder resolves the batch's pass to decide whether a rendering instance is opened. */
+        auto enqueueWithBatch = std::make_shared<RenderingEnqueueSections>(
+            *request.m_enqueue);
+        Rendering::Interoperability::SubmissionBatch batch;
+        batch.m_batch_identifier = 200u;
+        batch.m_pass_identifier = 7u;
+        batch.m_task_window.m_first_index = 0u;
+        batch.m_task_window.m_item_count = 1u;
+        enqueueWithBatch->m_submission_batches.push_back(batch);
+        request.m_enqueue = enqueueWithBatch;
+    }
     REQUIRE_FALSE(factory.create(request).has_value());
 
     ExecutionBackendCreateRequest withoutEnqueue;

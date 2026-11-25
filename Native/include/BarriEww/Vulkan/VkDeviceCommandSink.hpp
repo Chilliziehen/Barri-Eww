@@ -29,6 +29,10 @@ public:
                             std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,
                             std::uint32_t arrayLayerCount) noexcept override;
 
+    void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept override;
+
+    void cmdEndRendering() noexcept override;
+
     void cmdPushConstants(VkPipelineLayout pipelineLayout, VkShaderStageFlags stageMask,
                           std::uint32_t offset,
                           std::span<const std::byte> data) noexcept override;

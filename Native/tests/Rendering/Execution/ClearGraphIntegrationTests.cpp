@@ -123,7 +123,8 @@ int main() {
     VkApplicationInfo applicationInfo{};
     applicationInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     applicationInfo.pApplicationName = "BarriEwwClearGraphIntegrationTests";
-    applicationInfo.apiVersion = VK_API_VERSION_1_1;
+    /* Dynamic rendering is core in 1.3; requesting 1.1 would need the KHR extension instead. */
+    applicationInfo.apiVersion = VK_API_VERSION_1_3;
     std::vector<const char*> instanceExtensions;
 #if defined(__APPLE__)
     instanceExtensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
@@ -194,12 +195,30 @@ int main() {
             break;
         }
     }
-    VkPhysicalDeviceFeatures features{};
+    /* Dynamic rendering is a Vulkan 1.3 feature; without enabling it vkCmdBeginRendering is not
+       usable, so the device query decides whether the clear graph path can run at all. */
+    VkPhysicalDeviceVulkan13Features supportedVulkan13Features{};
+    supportedVulkan13Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    VkPhysicalDeviceFeatures2 supportedFeatures{};
+    supportedFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    supportedFeatures.pNext = &supportedVulkan13Features;
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &supportedFeatures);
+    if (supportedVulkan13Features.dynamicRendering != VK_TRUE) {
+        std::printf("device does not support dynamic rendering\n");
+        vkDestroyInstance(instance, nullptr);
+        return 1;
+    }
+    VkPhysicalDeviceVulkan13Features enabledVulkan13Features{};
+    enabledVulkan13Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    enabledVulkan13Features.dynamicRendering = VK_TRUE;
+    enabledVulkan13Features.synchronization2 = supportedVulkan13Features.synchronization2;
+    VkPhysicalDeviceFeatures enabledFeatures{};
     VkDeviceCreateInfo deviceCreateInfo{};
     deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    deviceCreateInfo.pNext = &enabledVulkan13Features;
     deviceCreateInfo.queueCreateInfoCount = 1u;
     deviceCreateInfo.pQueueCreateInfos = &queueCreateInfo;
-    deviceCreateInfo.pEnabledFeatures = &features;
+    deviceCreateInfo.pEnabledFeatures = &enabledFeatures;
     deviceCreateInfo.enabledExtensionCount =
         static_cast<std::uint32_t>(deviceExtensions.size());
     deviceCreateInfo.ppEnabledExtensionNames =
@@ -270,7 +289,12 @@ int main() {
             response.size());
         ticketToken = readUint64(responseView, RenderingProtocol::m_response_subject_token_offset);
         if (enqueueStatus != RenderingProtocol::m_operation_status_success || ticketToken == 0u) {
-            std::printf("enqueue failed: status=%u\n", enqueueStatus);
+            const std::span<const std::byte> detail = findResponseSection(
+                std::span<const std::byte>(response.data(), response.size()),
+                RenderingProtocol::m_section_detail_text);
+            std::printf("enqueue failed: status=%u detail=%.*s\n", enqueueStatus,
+                        static_cast<int>(detail.size()),
+                        reinterpret_cast<const char*>(detail.data()));
             exitCode = 4;
         } else {
             std::printf("enqueue ok: ticket=%llu\n",

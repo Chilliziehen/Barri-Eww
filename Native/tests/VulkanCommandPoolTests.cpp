@@ -12,6 +12,10 @@ using namespace BarriEww;
 namespace {
 
 class FakeCommandBackend final : public VulkanCommandBackend {
+    [[nodiscard]] VkDevice logicalDevice() const noexcept override {
+        return VK_NULL_HANDLE;
+    }
+
 public:
     enum class FailurePoint : std::uint8_t {
         NONE = 0,

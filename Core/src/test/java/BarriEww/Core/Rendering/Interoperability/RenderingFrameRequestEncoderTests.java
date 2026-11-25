@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import BarriEww.Core.CommandStream.CommandStreamBufferMemoryKind;
 import BarriEww.Core.CommandStream.CommandStreamImageFormat;
-import BarriEww.Core.Rendering.Execution.FrameStage;
 import BarriEww.Core.Rendering.Execution.RenderTaskBatch;
 import BarriEww.Core.Rendering.Execution.RenderTaskBuilder;
 import BarriEww.Core.Rendering.Execution.RenderTaskKind;
@@ -346,12 +345,14 @@ class RenderingFrameRequestEncoderTests {
                                 List.of(), null));
             }
         }
+        /* A batch whose pass owns a rendering scope may carry no task: the scope is the work. */
         RenderTaskBuilder zeroTaskBuilder = new RenderTaskBuilder(encoded.m_frame_plan,
                 new FrameResourceView(m_execution_identity, 7L),
                 RenderingLimits.createDevelopmentDefaults());
         zeroTaskBuilder.beginSubmissionBatch(clearPassIdentifier, 0, List.of());
-        assertThrows(RenderingOperationException.class, zeroTaskBuilder::finish);
-        assertEquals(FrameStage.CREATED.name().isEmpty(), false);
+        RenderTaskBatch scopeOnlyBatch = zeroTaskBuilder.finish();
+        assertTrue(scopeOnlyBatch.getTasks().isEmpty());
+        assertTrue(scopeOnlyBatch.getSubmissionBatches().get(0).isScopeOnly());
     }
 
     private static List<Integer> allUseIndices(FramePlan framePlan, long passIdentifier) {

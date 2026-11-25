@@ -2,6 +2,7 @@
 
 #include "BarriEww/Rendering/Interoperability/ExecutionBackendFactory.hpp"
 #include "BarriEww/Vulkan/VulkanBackingAccess.hpp"
+#include "BarriEww/Vulkan/VkDeviceScopeAttachmentFactory.hpp"
 #include "BarriEww/Vulkan/VulkanBatchCommandRecorder.hpp"
 #include "BarriEww/Vulkan/VulkanCommandBackend.hpp"
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
@@ -59,6 +60,7 @@ private:
     std::uint32_t m_queue_family_index;
     std::uint64_t m_device_generation;
     RenderingCommandSinkFactory* m_sink_factory = nullptr;
+    std::unique_ptr<VkDeviceScopeAttachmentFactory> m_attachment_factory;
 };
 
 } // namespace BarriEww

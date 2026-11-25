@@ -42,6 +42,16 @@ public:
                                     std::uint32_t baseArrayLayer,
                                     std::uint32_t arrayLayerCount) noexcept = 0;
 
+    /**
+     * @param VkRenderingInfo& renderingInfo Dynamic rendering instance to open
+     */
+    virtual void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept = 0;
+
+    /**
+     * Closes the dynamic rendering instance opened by cmdBeginRendering.
+     */
+    virtual void cmdEndRendering() noexcept = 0;
+
     virtual void cmdPushConstants(VkPipelineLayout pipelineLayout,
                                   VkShaderStageFlags stageMask, std::uint32_t offset,
                                   std::span<const std::byte> data) noexcept = 0;

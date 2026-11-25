@@ -85,6 +85,10 @@ public:
 };
 
 class FakeCommandBackend final : public VulkanCommandBackend {
+    [[nodiscard]] VkDevice logicalDevice() const noexcept override {
+        return VK_NULL_HANDLE;
+    }
+
 public:
     std::expected<VkCommandPool, std::string_view> createPool(
         std::uint32_t queueFamilyIndex, VkCommandPoolCreateFlags flags) override {

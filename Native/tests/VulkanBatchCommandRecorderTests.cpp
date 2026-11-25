@@ -107,6 +107,18 @@ public:
 
 class FakeCommandSink final : public RenderingCommandSink {
 public:
+    void cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept override {
+        (void) renderingInfo;
+        ++m_begin_rendering_count;
+    }
+
+    void cmdEndRendering() noexcept override {
+        ++m_end_rendering_count;
+    }
+
+    std::uint32_t m_begin_rendering_count = 0u;
+    std::uint32_t m_end_rendering_count = 0u;
+
     void cmdClearDepthStencilImage(VkImage, VkImageLayout, float, std::uint32_t,
                                    VkImageAspectFlags, std::uint32_t, std::uint32_t,
                                    std::uint32_t, std::uint32_t) noexcept override {
@@ -257,6 +269,48 @@ RenderingMaterialSections makeFullMaterialSections(std::vector<std::byte>& dataB
     return materials;
 }
 
+Rendering::Interoperability::SubmissionBatch makeSubmissionBatch(std::uint64_t batchIdentifier,
+                                                                 std::uint64_t passIdentifier,
+                                                                 std::uint32_t taskCount) {
+    Rendering::Interoperability::SubmissionBatch batch;
+    batch.m_batch_identifier = batchIdentifier;
+    batch.m_pass_identifier = passIdentifier;
+    batch.m_task_window.m_first_index = 0u;
+    batch.m_task_window.m_item_count = taskCount;
+    return batch;
+}
+
+/** Fake attachment factory: hands out incrementing handles and counts create/destroy pairs. */
+class FakeAttachmentFactory final : public RenderingScopeAttachmentFactory {
+public:
+    explicit FakeAttachmentFactory(std::uintptr_t firstHandle) : m_next_handle(firstHandle) {
+    }
+
+    [[nodiscard]] std::expected<VkImageView, std::string_view> createImageView(
+        VkImage image, VkFormat format, VkImageAspectFlags aspectMask,
+        std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,
+        std::uint32_t baseArrayLayer, std::uint32_t arrayLayerCount) override {
+        (void) image;
+        (void) format;
+        (void) aspectMask;
+        (void) baseMipLevel;
+        (void) mipLevelCount;
+        (void) baseArrayLayer;
+        (void) arrayLayerCount;
+        ++m_create_count;
+        return reinterpret_cast<VkImageView>(m_next_handle++);
+    }
+
+    void destroyImageView(VkImageView imageView) noexcept override {
+        (void) imageView;
+        ++m_destroy_count;
+    }
+
+    std::uintptr_t m_next_handle;
+    std::uint32_t m_create_count = 0u;
+    std::uint32_t m_destroy_count = 0u;
+};
+
 RenderingResourceSections makeImageResources() {
     RenderingResourceSections resources;
     ResourceRequestDescription imageRequest;
@@ -332,6 +386,7 @@ TEST_CASE("Batch recorder materializes sets and pipelines then records commands"
     task.m_command_stream_index = 0u;
     task.m_task_kind = RenderTask::m_kind_graphics;
     enqueue.m_render_tasks.push_back(task);
+    enqueue.m_submission_batches.push_back(makeSubmissionBatch(200u, 7u, 1u));
 
     FrameResourceEntry entry;
     entry.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
@@ -416,30 +471,18 @@ TEST_CASE("Batch recorder reports missing material sections and allocation failu
     }
 }
 
-TEST_CASE("Batch recorder clears a CLEAR scope once per batch") {
+TEST_CASE("Batch recorder opens one dynamic rendering instance per batch scope") {
     FakeDescriptorBackend descriptorBackend;
     VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
     FakePipelineBackend pipelineBackend;
     VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
     FakeBackingAccess backingAccess;
     FakeCommandSink sink;
+    FakeAttachmentFactory attachmentFactory(900u);
     VulkanSlotObjects slotObjects;
     const RenderingResourceSections resources = makeImageResources();
 
     RenderingEnqueueSections enqueue;
-    std::vector<std::byte> commandBytes(48u, std::byte{0});
-    writeUint16(commandBytes, 0u, RenderingCommandLayout::m_opcode_clear_depth_stencil_image);
-    writeUint32(commandBytes, 4u, 48u);
-    writeUint32(commandBytes, 8u, 0u);
-    writeUint32(commandBytes, 12u, 7u);
-    writeUint32(commandBytes, 24u, 2u);
-    writeUint32(commandBytes, 32u, 1u);
-    writeUint32(commandBytes, 40u, 1u);
-    enqueue.m_command_bytes = commandBytes;
-    CommandStream stream;
-    stream.m_command_blob_relative_offset = 0u;
-    stream.m_byte_count = 48u;
-    enqueue.m_command_streams.push_back(stream);
     ResourceSlot imageSlot;
     imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
                                                              Foundation::ResourceKind::IMAGE};
@@ -449,20 +492,10 @@ TEST_CASE("Batch recorder clears a CLEAR scope once per batch") {
     imageSlot.m_view_kind = 3u;
     imageSlot.m_table_entry_identifier = 1u;
     enqueue.m_resource_slots.push_back(imageSlot);
-    for (std::uint64_t taskIdentifier : {1000u, 1001u}) {
-        RenderTask task;
-        task.m_task_identifier = taskIdentifier;
-        task.m_pass_identifier = 7u;
-        task.m_batch_identifier = 200u;
-        task.m_scope_identifier = 8u;
-        task.m_command_stream_index = 0u;
-        task.m_task_kind = RenderTask::m_kind_graphics;
-        enqueue.m_render_tasks.push_back(task);
-    }
+    enqueue.m_submission_batches.push_back(makeSubmissionBatch(200u, 7u, 0u));
 
     FrameResourceEntry entry;
-    entry.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
-                                                         Foundation::ResourceKind::IMAGE};
+    entry.m_resource_handle = imageSlot.m_resource_handle;
     entry.m_backing_identifier = 2u;
     entry.m_backing_generation = 1u;
     entry.m_table_entry_identifier = 1u;
@@ -487,7 +520,7 @@ TEST_CASE("Batch recorder clears a CLEAR scope once per batch") {
 
     const VulkanBatchCommandRecorderInput recorderInput{
         table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
-        slotObjects, &sink};
+        slotObjects, &sink, nullptr, &attachmentFactory};
     VulkanBatchCommandRecorder recorder(recorderInput);
     const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
 
@@ -495,19 +528,23 @@ TEST_CASE("Batch recorder clears a CLEAR scope once per batch") {
         UNSCOPED_INFO("record error: " << recordResult.error());
     }
     REQUIRE(recordResult.has_value());
-    REQUIRE(sink.m_color_clear_count == 1u);
-    REQUIRE(sink.m_clear_count == 2u);
+    REQUIRE(sink.m_begin_rendering_count == 1u);
+    REQUIRE(sink.m_end_rendering_count == 1u);
+    REQUIRE(attachmentFactory.m_create_count == 1u);
+    REQUIRE(attachmentFactory.m_destroy_count == 1u);
 }
 
-TEST_CASE("Batch recorder reports a scope the frame does not carry") {
+TEST_CASE("Batch recorder records tasks without an instance when the pass has no scope") {
     FakeDescriptorBackend descriptorBackend;
     VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
     FakePipelineBackend pipelineBackend;
     VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
     FakeBackingAccess backingAccess;
     FakeCommandSink sink;
+    FakeAttachmentFactory attachmentFactory(910u);
     VulkanSlotObjects slotObjects;
-    RenderingResourceSections resources;
+    const RenderingResourceSections resources = makeImageResources();
+
     RenderingEnqueueSections enqueue;
     std::vector<std::byte> commandBytes(48u, std::byte{0});
     writeUint16(commandBytes, 0u, RenderingCommandLayout::m_opcode_clear_depth_stencil_image);
@@ -521,22 +558,41 @@ TEST_CASE("Batch recorder reports a scope the frame does not carry") {
     stream.m_command_blob_relative_offset = 0u;
     stream.m_byte_count = 48u;
     enqueue.m_command_streams.push_back(stream);
+    ResourceSlot imageSlot;
+    imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
+                                                             Foundation::ResourceKind::IMAGE};
+    imageSlot.m_resource_range = Foundation::ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 2u, 0u, 1u, 0u, 1u, 0u, 0u};
+    imageSlot.m_view_format = 5u;
+    imageSlot.m_view_kind = 3u;
+    imageSlot.m_table_entry_identifier = 1u;
+    enqueue.m_resource_slots.push_back(imageSlot);
     RenderTask task;
     task.m_task_identifier = 1000u;
     task.m_pass_identifier = 7u;
     task.m_batch_identifier = 200u;
-    task.m_scope_identifier = 99u;
     task.m_command_stream_index = 0u;
     task.m_task_kind = RenderTask::m_kind_graphics;
     enqueue.m_render_tasks.push_back(task);
-    FrameResourceTable table(1u, {});
+    enqueue.m_submission_batches.push_back(makeSubmissionBatch(200u, 7u, 1u));
+
+    FrameResourceEntry entry;
+    entry.m_resource_handle = imageSlot.m_resource_handle;
+    entry.m_backing_identifier = 2u;
+    entry.m_backing_generation = 1u;
+    entry.m_table_entry_identifier = 1u;
+    FrameResourceTable table(1u, {entry});
 
     const VulkanBatchCommandRecorderInput recorderInput{
         table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
-        slotObjects, &sink};
+        slotObjects, &sink, nullptr, &attachmentFactory};
     VulkanBatchCommandRecorder recorder(recorderInput);
     const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
 
-    REQUIRE_FALSE(recordResult.has_value());
-    REQUIRE(recordResult.error() == "task names a rendering scope the frame does not carry");
+    if (!recordResult.has_value()) {
+        UNSCOPED_INFO("record error: " << recordResult.error());
+    }
+    REQUIRE(recordResult.has_value());
+    REQUIRE(sink.m_begin_rendering_count == 0u);
+    REQUIRE(sink.m_clear_count == 1u);
 }

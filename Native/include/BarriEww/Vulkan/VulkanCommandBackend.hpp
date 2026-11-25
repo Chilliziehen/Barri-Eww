@@ -17,6 +17,11 @@ class VulkanCommandBackend {
 public:
     virtual ~VulkanCommandBackend() = default;
 
+    /**
+     * @return VkDevice Borrowed device that owns every object this backend creates
+     */
+    [[nodiscard]] virtual VkDevice logicalDevice() const noexcept = 0;
+
     [[nodiscard]] virtual std::expected<VkCommandPool, std::string_view> createPool(
         std::uint32_t queueFamilyIndex, VkCommandPoolCreateFlags flags) = 0;
 

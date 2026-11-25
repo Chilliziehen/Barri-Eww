@@ -14,6 +14,10 @@ using namespace BarriEww::Rendering;
 namespace {
 
 class FakeCommandBackend final : public VulkanCommandBackend {
+    [[nodiscard]] VkDevice logicalDevice() const noexcept override {
+        return VK_NULL_HANDLE;
+    }
+
 public:
     struct BatchFailureGuard {
         bool m_fail_begin = false;

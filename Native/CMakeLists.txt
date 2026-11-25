@@ -126,6 +126,7 @@ if(BARRIEWW_BACKEND_VULKAN)
             src/Vulkan/VulkanRuntimeBinder.cpp
             src/Vulkan/VulkanDeviceRuntimeBinding.cpp
             src/Vulkan/VulkanFrameOutputReader.cpp
+            src/Vulkan/VkDeviceScopeAttachmentFactory.cpp
             src/Vulkan/VkDeviceCommandBackend.cpp
             src/Vulkan/VkDeviceImageAllocator.cpp
             src/Vulkan/VulkanResourceDriver.cpp

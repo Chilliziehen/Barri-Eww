@@ -17,6 +17,8 @@ class VkDeviceCommandBackend final : public VulkanCommandBackend {
 public:
     VkDeviceCommandBackend(VkDevice logicalDevice, VkQueue graphicsQueue);
 
+    [[nodiscard]] VkDevice logicalDevice() const noexcept override { return m_logical_device; }
+
     [[nodiscard]] std::expected<VkCommandPool, std::string_view> createPool(
         std::uint32_t queueFamilyIndex, VkCommandPoolCreateFlags flags) override;
 

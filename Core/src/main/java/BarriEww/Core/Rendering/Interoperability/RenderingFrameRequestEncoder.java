@@ -578,9 +578,8 @@ public final class RenderingFrameRequestEncoder {
                                          List<int[]> taskUseWindows,
                                          List<int[]> taskUploadWindows)
             throws RenderingOperationException {
-        if (tasks.isEmpty()) {
-            return;
-        }
+        /* The section must exist even with zero tasks: a batch whose work is its rendering scope
+           publishes no task, and the protocol still expects the (empty) task table. */
         MemorySegment taskSection = writer.beginSection(
                 RenderingProtocolSection.m_render_tasks,
                 RenderingProtocolRecordLayout.m_render_task_stride, tasks.size());
@@ -605,9 +604,6 @@ public final class RenderingFrameRequestEncoder {
                                                     List<SubmissionBatchDescription> batches,
                                                     List<int[]> taskUseWindows)
             throws RenderingOperationException {
-        if (batches.isEmpty()) {
-            return;
-        }
         Map<Long, Integer> taskRowIndexes = new HashMap<>();
         for (int taskIndex = 0; taskIndex < tasks.size(); taskIndex++) {
             taskRowIndexes.put(tasks.get(taskIndex).getTaskIdentifier(), taskIndex);

@@ -3,7 +3,6 @@ package BarriEww.Core.Rendering.Interoperability;
 import BarriEww.Core.CommandStream.CommandStreamImageFormat;
 import BarriEww.Core.Rendering.Execution.RenderTaskBatch;
 import BarriEww.Core.Rendering.Execution.RenderTaskBuilder;
-import BarriEww.Core.Rendering.Execution.RenderTaskKind;
 import BarriEww.Core.Rendering.Foundation.DeviceCapabilities;
 import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
 import BarriEww.Core.Rendering.Foundation.FormatCapabilities;
@@ -199,15 +198,17 @@ public final class ClearGraphProtocolFixtures {
         RenderTaskBuilder taskBuilder = new RenderTaskBuilder(framePlan,
                 new FrameResourceView(m_execution_identity, 1L),
                 RenderingLimits.createDevelopmentDefaults());
-        long batchIdentifier = taskBuilder.beginSubmissionBatch(m_clear_pass_identifier, 0,
-                List.of());
-        try (Arena commandArena = Arena.ofConfined()) {
-            MemorySegment commandStream = commandArena.allocate(m_clear_command_byte_size, 8L);
-            writeClearDepthStencilCommand(commandStream);
-            taskBuilder.appendTask(batchIdentifier, RenderTaskKind.GRAPHICS, 0L, scopeIdentifier,
-                    commandStream.asReadOnly(), List.of(0, 1), List.of());
-            return taskBuilder.finish();
+        /* The clear lives in the rendering scope, not in a command stream: the batch carries no task
+           and the recorder opens/ends a dynamic rendering instance for it. `scopeIdentifier` is read
+           so the intent stays visible next to the scope the plan froze. */
+        if (scopeIdentifier == 0L) {
+            throw new RenderingOperationException(new BarriEww.Core.Rendering.Foundation
+                    .RenderingFailure(BarriEww.Core.Rendering.Foundation.RenderingErrorCode
+                            .INVALID_ARGUMENT, m_execution_identity, m_clear_pass_identifier,
+                            null, "fixtures", "clear pass has no rendering scope", null));
         }
+        taskBuilder.beginSubmissionBatch(m_clear_pass_identifier, 0, List.of());
+        return taskBuilder.finish();
     }
 
     /**
@@ -243,28 +244,6 @@ public final class ClearGraphProtocolFixtures {
                     new ReadbackDeclaration("color.readback", 0L, m_width * m_height * 4));
             return copyOut(writer.finish());
         }
-    }
-
-    /**
-     * Writes the 0.2 ClearDepthStencilImage command of the documented layout: opcode 0x0044,
-     * 48-byte record, depth slot 0, transfer-destination layout, depth clear value 1.0, depth
-     * aspect, one mip and one layer.
-     */
-    private static void writeClearDepthStencilCommand(MemorySegment commandStream) {
-        commandStream.set(ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(java.nio.ByteOrder.LITTLE_ENDIAN),
-                0L, (short) 0x0044);
-        commandStream.set(ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(java.nio.ByteOrder.LITTLE_ENDIAN),
-                2L, (short) 0);
-        commandStream.set(m_integer_layout, 4L, m_clear_command_byte_size);
-        commandStream.set(m_integer_layout, 8L, 1);
-        commandStream.set(m_integer_layout, 12L, m_transfer_destination_layout);
-        commandStream.set(m_integer_layout, 16L, Float.floatToRawIntBits(1.0f));
-        commandStream.set(m_integer_layout, 20L, 0);
-        commandStream.set(m_integer_layout, 24L, (int) m_clear_depth_aspect_mask);
-        commandStream.set(m_integer_layout, 28L, 0);
-        commandStream.set(m_integer_layout, 32L, 1);
-        commandStream.set(m_integer_layout, 36L, 0);
-        commandStream.set(m_integer_layout, 40L, 1);
     }
 
     private static final ValueLayout.OfInt m_integer_layout =

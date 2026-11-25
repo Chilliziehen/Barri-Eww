@@ -15,6 +15,7 @@ public final class SubmissionBatchDescription {
     private final List<Long> m_task_identifiers;
     private final List<Long> m_predecessor_batch_identifiers;
     private final List<Integer> m_resource_use_indices;
+    private final boolean m_is_scope_only;
 
     /**
      * @param long submissionBatchIdentifier Batch identity; positive
@@ -29,6 +30,25 @@ public final class SubmissionBatchDescription {
                                       int stableOrderIndex, List<Long> taskIdentifiers,
                                       List<Long> predecessorBatchIdentifiers,
                                       List<Integer> resourceUseIndices) {
+        this(submissionBatchIdentifier, passIdentifier, stableOrderIndex, taskIdentifiers,
+                predecessorBatchIdentifiers, resourceUseIndices, false);
+    }
+
+    /**
+     * @param long submissionBatchIdentifier Batch identity; positive
+     * @param long passIdentifier Owning live pass; positive
+     * @param int stableOrderIndex Stable batch order; non-negative
+     * @param List<Long> taskIdentifiers Tasks of this batch in stable order
+     * @param List<Long> predecessorBatchIdentifiers Explicit predecessor batches
+     * @param List<Integer> resourceUseIndices Union of the batch resource uses
+     * @param boolean isScopeOnly Whether the batch's work is its rendering scope, not its tasks
+     * @throws IllegalArgumentException When an identity, index or task list is invalid
+     */
+    public SubmissionBatchDescription(long submissionBatchIdentifier, long passIdentifier,
+                                      int stableOrderIndex, List<Long> taskIdentifiers,
+                                      List<Long> predecessorBatchIdentifiers,
+                                      List<Integer> resourceUseIndices,
+                                      boolean isScopeOnly) {
         if (submissionBatchIdentifier <= 0L || passIdentifier <= 0L) {
             throw new IllegalArgumentException("Batch and pass identities must be positive");
         }
@@ -38,7 +58,7 @@ public final class SubmissionBatchDescription {
         }
         List<Long> copiedTaskIdentifiers = List.copyOf(
                 Objects.requireNonNull(taskIdentifiers, "taskIdentifiers"));
-        if (copiedTaskIdentifiers.isEmpty()) {
+        if (copiedTaskIdentifiers.isEmpty() && !isScopeOnly) {
             throw new IllegalArgumentException("A submission batch needs at least one task");
         }
         for (Long taskIdentifier : copiedTaskIdentifiers) {
@@ -55,6 +75,14 @@ public final class SubmissionBatchDescription {
                         "predecessorBatchIdentifiers"));
         m_resource_use_indices = List.copyOf(
                 Objects.requireNonNull(resourceUseIndices, "resourceUseIndices"));
+        m_is_scope_only = isScopeOnly;
+    }
+
+    /**
+     * @return boolean Whether the batch's work is its rendering scope rather than its tasks
+     */
+    public boolean isScopeOnly() {
+        return m_is_scope_only;
     }
 
     /**

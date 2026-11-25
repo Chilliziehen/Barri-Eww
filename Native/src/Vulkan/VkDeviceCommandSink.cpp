@@ -69,6 +69,14 @@ void VkDeviceCommandSink::cmdClearColorImage(VkImage image, VkImageLayout imageL
                          &subresourceRange);
 }
 
+void VkDeviceCommandSink::cmdBeginRendering(const VkRenderingInfo& renderingInfo) noexcept {
+    vkCmdBeginRendering(m_command_buffer, &renderingInfo);
+}
+
+void VkDeviceCommandSink::cmdEndRendering() noexcept {
+    vkCmdEndRendering(m_command_buffer);
+}
+
 void VkDeviceCommandSink::cmdPushConstants(VkPipelineLayout pipelineLayout,
                                            VkShaderStageFlags stageMask, std::uint32_t offset,
                                            std::span<const std::byte> data) noexcept {

@@ -248,7 +248,9 @@ public final class RenderTaskBuilder implements AutoCloseable {
             batchDescriptions.add(new SubmissionBatchDescription(batch.m_batch_identifier,
                     batch.m_pass_identifier, batch.m_stable_order_index,
                     List.copyOf(batch.m_task_identifiers), batch.m_predecessor_batch_identifiers,
-                    List.of()));
+                    List.of(),
+                    batch.m_task_identifiers.isEmpty()
+                        && hasRenderingScope(batch.m_pass_identifier)));
         }
         return List.copyOf(batchDescriptions);
     }
@@ -268,7 +270,11 @@ public final class RenderTaskBuilder implements AutoCloseable {
     public RenderTaskBatch finish() throws RenderingOperationException {
         requireOpen();
         for (MutableBatch batch : m_batches.values()) {
-            if (batch.m_task_identifiers.isEmpty()) {
+            if (batch.m_task_identifiers.isEmpty()
+                && !hasRenderingScope(batch.m_pass_identifier)) {
+                /* A batch may carry no task only when the pass itself owns a rendering scope: the
+                   scope's clear/load contract is the work. Everything else would be an empty
+                   submission claiming a pass it never executed. */
                 throw failure(RenderingErrorCode.INVALID_ARGUMENT, batch.m_pass_identifier,
                         "finish", "submission batch has no task");
             }
@@ -381,6 +387,16 @@ public final class RenderTaskBuilder implements AutoCloseable {
         throw failure(RenderingErrorCode.INVALID_ARGUMENT, passIdentifier, operationName,
                 "rendering scope is not part of the prepared pass: "
                         + renderingScopeIdentifier);
+    }
+
+    private boolean hasRenderingScope(long passIdentifier) {
+        for (BarriEww.Core.Rendering.Graph.PlannedPass plannedPass :
+                m_frame_plan.getPasses()) {
+            if (plannedPass.getPassIdentifier() == passIdentifier) {
+                return !plannedPass.getPreparedPass().getRenderingScopes().isEmpty();
+            }
+        }
+        return false;
     }
 
     private void requireCompleteUseSubset() throws RenderingOperationException {

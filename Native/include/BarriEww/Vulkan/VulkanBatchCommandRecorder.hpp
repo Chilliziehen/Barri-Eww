@@ -4,6 +4,7 @@
 #include "BarriEww/Rendering/Interoperability/RenderingRequestDecoder.hpp"
 #include "BarriEww/Vulkan/BatchCommandRecorder.hpp"
 #include "BarriEww/Vulkan/RenderingCommandSink.hpp"
+#include "BarriEww/Vulkan/RenderingScopeAttachmentFactory.hpp"
 #include "BarriEww/Vulkan/VulkanBackingAccess.hpp"
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
@@ -32,6 +33,7 @@ struct VulkanBatchCommandRecorderInput {
     VulkanSlotObjects& m_slot_objects;
     RenderingCommandSink* m_sink = nullptr;
     RenderingCommandSinkFactory* m_sink_factory = nullptr;
+    RenderingScopeAttachmentFactory* m_attachment_factory = nullptr;
 };
 
 /**
@@ -68,9 +70,43 @@ private:
      * @param std::vector<std::uint64_t>& clearedScopes Scopes already cleared in this batch
      * @return std::expected<void, std::string_view> Success, or the first failing step
      */
-    [[nodiscard]] std::expected<void, std::string_view> clearScopeIfNeeded(
-        std::uint64_t scopeIdentifier, RenderingCommandSink& sink,
-        std::vector<std::uint64_t>& clearedScopes);
+    /**
+     * @note ThreadSafety: Value with its own attachment storage; {@link #info} refreshes the pointers
+     * the Vulkan structure needs, so a moved instance never dangles.
+     * One dynamic rendering instance: the Vulkan structure plus the attachment rows it points at.
+     */
+    struct RenderingInstance {
+        std::vector<VkRenderingAttachmentInfo> m_color_attachments;
+        VkRenderingAttachmentInfo m_depth_attachment{};
+        bool m_has_depth_attachment = false;
+        VkRenderingInfo m_info{};
+
+        /**
+         * @return VkRenderingInfo& Structure pointing at this instance's own storage
+         */
+        VkRenderingInfo& info() noexcept {
+            m_info.pColorAttachments =
+                m_color_attachments.empty() ? nullptr : m_color_attachments.data();
+            m_info.pDepthAttachment = m_has_depth_attachment ? &m_depth_attachment : nullptr;
+            return m_info;
+        }
+
+        /**
+         * @return bool Whether the instance carries any attachment
+         */
+        [[nodiscard]] bool hasAttachments() const noexcept {
+            return m_info.renderArea.extent.width != 0u;
+        }
+    };
+
+    /**
+     * @param std::uint64_t batchIdentifier Batch being recorded
+     * @param std::vector<VkImageView>& createdViews Views this batch created; destroyed by the caller
+     * @return std::expected<RenderingInstance, std::string_view> Instance to open, empty when the
+     *         pass owns no rendering scope
+     */
+    [[nodiscard]] std::expected<RenderingInstance, std::string_view> buildRenderingInstance(
+        std::uint64_t batchIdentifier, std::vector<VkImageView>& createdViews);
 
     void releaseMaterializedObjects() noexcept;
 

@@ -1,5 +1,7 @@
 #include "BarriEww/Vulkan/VulkanBatchCommandRecorder.hpp"
 
+#include "BarriEww/Vulkan/VulkanFormatMapping.hpp"
+
 #include "BarriEww/Rendering/Interoperability/RenderingCommandStream.hpp"
 #include "BarriEww/Vulkan/RenderingCommandDispatcher.hpp"
 
@@ -169,8 +171,25 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
         }
         m_is_materialized = true;
     }
-    std::vector<std::uint64_t> clearedScopes;
     const auto& commandBytes = m_recorder_input.m_enqueue.m_command_bytes;
+    std::vector<VkImageView> createdViews;
+    std::unique_ptr<RenderingCommandSink> scopeSink;
+    RenderingCommandSink* batchSink = m_recorder_input.m_sink;
+    if (m_recorder_input.m_sink_factory != nullptr) {
+        scopeSink = m_recorder_input.m_sink_factory->create(commandBuffer);
+        if (!scopeSink) {
+            return std::unexpected("command sink factory returned no sink");
+        }
+        batchSink = scopeSink.get();
+    }
+    auto renderingInstance = buildRenderingInstance(batchIdentifier, createdViews);
+    if (!renderingInstance.has_value()) {
+        return std::unexpected(renderingInstance.error());
+    }
+    const bool hasRenderingInstance = renderingInstance->hasAttachments();
+    if (hasRenderingInstance) {
+        batchSink->cmdBeginRendering(renderingInstance->info());
+    }
     VulkanSlotObjects& slotObjects = m_recorder_input.m_slot_objects;
     for (const Rendering::Interoperability::RenderTask& task :
          m_recorder_input.m_enqueue.m_render_tasks) {
@@ -212,8 +231,8 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
             }
         }
         std::unique_ptr<RenderingCommandSink> ownedSink;
-        RenderingCommandSink* sink = m_recorder_input.m_sink;
-        if (m_recorder_input.m_sink_factory != nullptr) {
+        RenderingCommandSink* sink = batchSink;
+        if (m_recorder_input.m_sink_factory != nullptr && scopeSink == nullptr) {
             ownedSink = m_recorder_input.m_sink_factory->create(commandBuffer);
             if (!ownedSink) {
                 return std::unexpected("command sink factory returned no sink");
@@ -223,16 +242,19 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
         if (sink == nullptr) {
             return std::unexpected("command recording needs a sink or a sink factory");
         }
-        const auto clearResult = clearScopeIfNeeded(task.m_scope_identifier, *sink,
-                                                    clearedScopes);
-        if (!clearResult.has_value()) {
-            return std::unexpected(clearResult.error());
-        }
         RenderingCommandDispatcher dispatcher(
             resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState, *sink);
         const auto dispatchResult = dispatcher.dispatch(commands.value());
         if (!dispatchResult.has_value()) {
             return std::unexpected(dispatchResult.error());
+        }
+    }
+    if (hasRenderingInstance) {
+        batchSink->cmdEndRendering();
+    }
+    for (const VkImageView createdView : createdViews) {
+        if (m_recorder_input.m_attachment_factory != nullptr) {
+            m_recorder_input.m_attachment_factory->destroyImageView(createdView);
         }
     }
     return std::expected<void, std::string_view>{};
@@ -255,21 +277,38 @@ std::size_t VulkanBatchCommandRecorder::getMaterializedBindingCount() const noex
 }
 
 
-std::expected<void, std::string_view> VulkanBatchCommandRecorder::clearScopeIfNeeded(
-    std::uint64_t scopeIdentifier, RenderingCommandSink& sink,
-    std::vector<std::uint64_t>& clearedScopes) {
-    if (scopeIdentifier == 0u) {
-        return std::expected<void, std::string_view>{};
-    }
-    for (const std::uint64_t clearedScope : clearedScopes) {
-        if (clearedScope == scopeIdentifier) {
-            return std::expected<void, std::string_view>{};
+std::expected<VulkanBatchCommandRecorder::RenderingInstance, std::string_view>
+VulkanBatchCommandRecorder::buildRenderingInstance(std::uint64_t batchIdentifier,
+                                                   std::vector<VkImageView>& createdViews) {
+    RenderingInstance instance;
+    const Rendering::Interoperability::SubmissionBatch* batch = nullptr;
+    for (const Rendering::Interoperability::SubmissionBatch& candidate :
+         m_recorder_input.m_enqueue.m_submission_batches) {
+        if (candidate.m_batch_identifier == batchIdentifier) {
+            batch = &candidate;
+            break;
         }
     }
-    const Rendering::Interoperability::RenderingScopeDescription* scope =
-        m_recorder_input.m_frame_table.findScope(scopeIdentifier);
+    if (batch == nullptr) {
+        return std::unexpected("submission batch is not part of the enqueue request");
+    }
+    const Rendering::Interoperability::RenderingScopeDescription* scope = nullptr;
+    for (const Rendering::Interoperability::RenderingScopeDescription& candidate :
+         m_recorder_input.m_frame_table.getRenderScopes()) {
+        if (candidate.m_pass_identifier != batch->m_pass_identifier) {
+            continue;
+        }
+        if (scope != nullptr) {
+            return std::unexpected("a pass owns more than one rendering scope; the 0.2 recorder "
+                                   "supports one dynamic rendering instance per pass");
+        }
+        scope = &candidate;
+    }
     if (scope == nullptr) {
-        return std::unexpected("task names a rendering scope the frame does not carry");
+        return instance;
+    }
+    if (m_recorder_input.m_attachment_factory == nullptr) {
+        return std::unexpected("dynamic rendering needs a scope attachment factory");
     }
     const auto& attachments = m_recorder_input.m_frame_table.getPassAttachments();
     if (scope->m_attachment_window.m_first_index > attachments.size()
@@ -277,12 +316,15 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::clearScopeIfNe
             > attachments.size() - scope->m_attachment_window.m_first_index) {
         return std::unexpected("rendering scope attachment window leaves the frame");
     }
+
     for (std::uint32_t attachmentOffset = 0u;
          attachmentOffset < scope->m_attachment_window.m_item_count; ++attachmentOffset) {
         const Rendering::Interoperability::PassAttachmentDescription& attachment =
             attachments[scope->m_attachment_window.m_first_index + attachmentOffset];
-        if (attachment.m_load_policy != Rendering::Graph::AttachmentLoadPolicy::CLEAR) {
-            continue;
+        if (attachment.m_load_policy == Rendering::Graph::AttachmentLoadPolicy::LOAD) {
+            /* Loading needs the previous layout; the 0.2 path never states it, so the caller must
+               use CLEAR or DISCARD until an explicit layout contract lands. */
+            return std::unexpected("load-op rendering needs an explicit source layout");
         }
         const Rendering::Interoperability::FrameResourceEntry* entry = nullptr;
         for (const Rendering::Interoperability::FrameResourceEntry& candidate :
@@ -293,47 +335,85 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::clearScopeIfNe
             }
         }
         if (entry == nullptr) {
-            return std::unexpected("clear attachment is not part of the frame table");
+            return std::unexpected("scope attachment is not part of the frame table");
+        }
+        VkFormat format = VK_FORMAT_UNDEFINED;
+        for (const Rendering::Interoperability::ResourceSlot& slot :
+             m_recorder_input.m_enqueue.m_resource_slots) {
+            if (slot.m_resource_handle == attachment.m_resource_handle) {
+                /* The slot carries the neutral format code, not a VkFormat value. */
+                format = mapCommandStreamImageFormat(
+                    static_cast<CommandStreamImageFormat>(slot.m_view_format));
+                break;
+            }
+        }
+        if (format == VK_FORMAT_UNDEFINED) {
+            return std::unexpected("scope attachment has no resolvable view format");
         }
         const std::optional<VulkanImageHandles> imageHandles =
             m_recorder_input.m_backing_access.getImage(entry->m_backing_identifier);
         if (!imageHandles.has_value()) {
-            return std::unexpected("clear attachment has no image backing");
+            return std::unexpected("scope attachment has no image backing");
         }
-        if (attachment.m_attachment_slot
-            == Rendering::Interoperability::PassAttachmentDescription::m_depth_stencil_slot) {
-            VkImageAspectFlags aspectFlags = 0u;
-            if ((attachment.m_resource_range.m_aspect_mask & 2u) != 0u) {
-                aspectFlags |= VK_IMAGE_ASPECT_DEPTH_BIT;
-            }
-            if ((attachment.m_resource_range.m_aspect_mask & 4u) != 0u) {
-                aspectFlags |= VK_IMAGE_ASPECT_STENCIL_BIT;
-            }
-            if (aspectFlags == 0u) {
-                return std::unexpected("clear attachment range has no depth/stencil aspect");
-            }
-            sink.cmdClearDepthStencilImage(
-                imageHandles->m_image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-                attachment.m_clear_values[0], attachment.m_clear_stencil, aspectFlags,
-                attachment.m_resource_range.m_base_mipmap_level,
-                attachment.m_resource_range.m_mipmap_level_count,
-                attachment.m_resource_range.m_base_array_layer,
-                attachment.m_resource_range.m_array_layer_count);
+        const bool isDepth = attachment.isDepthStencilSlot();
+        VkImageAspectFlags aspectFlags = 0u;
+        if ((attachment.m_resource_range.m_aspect_mask & 1u) != 0u) {
+            aspectFlags |= VK_IMAGE_ASPECT_COLOR_BIT;
+        }
+        if ((attachment.m_resource_range.m_aspect_mask & 2u) != 0u) {
+            aspectFlags |= VK_IMAGE_ASPECT_DEPTH_BIT;
+        }
+        if ((attachment.m_resource_range.m_aspect_mask & 4u) != 0u) {
+            aspectFlags |= VK_IMAGE_ASPECT_STENCIL_BIT;
+        }
+        if (aspectFlags == 0u) {
+            return std::unexpected("scope attachment range has no usable aspect");
+        }
+        const auto createdView = m_recorder_input.m_attachment_factory->createImageView(
+            imageHandles->m_image, format, aspectFlags,
+            attachment.m_resource_range.m_base_mipmap_level,
+            attachment.m_resource_range.m_mipmap_level_count,
+            attachment.m_resource_range.m_base_array_layer,
+            attachment.m_resource_range.m_array_layer_count);
+        if (!createdView.has_value()) {
+            return std::unexpected(createdView.error());
+        }
+        createdViews.push_back(createdView.value());
+        VkRenderingAttachmentInfo renderingAttachment{};
+        renderingAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        renderingAttachment.imageView = createdView.value();
+        renderingAttachment.imageLayout = isDepth
+            ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+            : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        renderingAttachment.resolveMode = VK_RESOLVE_MODE_NONE;
+        renderingAttachment.loadOp = attachment.m_load_policy
+                == Rendering::Graph::AttachmentLoadPolicy::CLEAR
+            ? VK_ATTACHMENT_LOAD_OP_CLEAR
+            : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        renderingAttachment.storeOp = attachment.m_store_policy
+                == Rendering::Graph::ResourceStorePolicy::STORE
+            ? VK_ATTACHMENT_STORE_OP_STORE
+            : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        if (isDepth) {
+            renderingAttachment.clearValue.depthStencil.depth = attachment.m_clear_values[0];
+            renderingAttachment.clearValue.depthStencil.stencil = attachment.m_clear_stencil;
+            instance.m_depth_attachment = renderingAttachment;
+            instance.m_has_depth_attachment = true;
         } else {
-            if ((attachment.m_resource_range.m_aspect_mask & 1u) == 0u) {
-                return std::unexpected("clear attachment range has no colour aspect");
+            for (std::uint32_t component = 0u; component < 4u; ++component) {
+                renderingAttachment.clearValue.color.float32[component] =
+                    attachment.m_clear_values[component];
             }
-            sink.cmdClearColorImage(
-                imageHandles->m_image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                attachment.m_clear_values.data(), VK_IMAGE_ASPECT_COLOR_BIT,
-                attachment.m_resource_range.m_base_mipmap_level,
-                attachment.m_resource_range.m_mipmap_level_count,
-                attachment.m_resource_range.m_base_array_layer,
-                attachment.m_resource_range.m_array_layer_count);
+            instance.m_color_attachments.push_back(renderingAttachment);
         }
     }
-    clearedScopes.push_back(scopeIdentifier);
-    return std::expected<void, std::string_view>{};
+    instance.m_info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    instance.m_info.renderArea = VkRect2D{{scope->m_area_x, scope->m_area_y},
+                                          {scope->m_area_width, scope->m_area_height}};
+    instance.m_info.layerCount = 1u;
+    instance.m_info.colorAttachmentCount =
+        static_cast<std::uint32_t>(instance.m_color_attachments.size());
+    return instance;
 }
 
 } // namespace BarriEww

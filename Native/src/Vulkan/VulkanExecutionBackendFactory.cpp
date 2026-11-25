@@ -26,7 +26,8 @@ public:
                           std::uint32_t queueFamilyIndex, std::uint64_t deviceGeneration,
                           const Rendering::Interoperability::ExecutionBackendCreateRequest&
                               request,
-                          RenderingCommandSinkFactory& sinkFactory)
+                          RenderingCommandSinkFactory& sinkFactory,
+                          RenderingScopeAttachmentFactory* attachmentFactory)
         : m_frame_table(request.m_frame_table),
           m_enqueue_sections(request.m_enqueue),
           m_descriptor_allocator(descriptorBackend),
@@ -34,7 +35,7 @@ public:
           m_recorder_input{*m_frame_table, /*resources=*/m_empty_resources,
                            *m_enqueue_sections, backingAccess, m_descriptor_allocator,
                            m_pipeline_allocator, m_slot_objects, /*sink=*/nullptr,
-                           &sinkFactory},
+                           &sinkFactory, attachmentFactory},
           m_recorder(m_recorder_input),
           m_execution_backend(commandBackend, queue, queueFamilyIndex, deviceGeneration,
                               request.m_batch_identifiers) {
@@ -80,7 +81,11 @@ VulkanExecutionBackendFactory::VulkanExecutionBackendFactory(
       m_pipeline_backend(pipelineBackend),
       m_queue(queue),
       m_queue_family_index(queueFamilyIndex),
-      m_device_generation(deviceGeneration) {
+      m_device_generation(deviceGeneration),
+      m_attachment_factory(commandBackend.logicalDevice() == VK_NULL_HANDLE
+                               ? nullptr
+                               : std::make_unique<VkDeviceScopeAttachmentFactory>(
+                                     commandBackend.logicalDevice())) {
 }
 
 std::expected<std::unique_ptr<Rendering::Interoperability::ExecutionBackend>, std::string_view>
@@ -96,7 +101,8 @@ VulkanExecutionBackendFactory::create(
         std::make_unique<VulkanExecutionBundle>(
             m_command_backend, m_backing_access, m_descriptor_backend, m_pipeline_backend,
             m_queue, m_queue_family_index, m_device_generation, request,
-            m_sink_factory != nullptr ? *m_sink_factory : *this));
+            m_sink_factory != nullptr ? *m_sink_factory : *this,
+            m_attachment_factory.get()));
 }
 
 std::unique_ptr<RenderingCommandSink> VulkanExecutionBackendFactory::create(
