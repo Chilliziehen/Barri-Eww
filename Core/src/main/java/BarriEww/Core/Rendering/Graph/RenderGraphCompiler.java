@@ -356,8 +356,27 @@ public final class RenderGraphCompiler {
     private List<ResourceRange> initialRanges(GraphCompilationWorkspace workspace,
                                               ResourceHandle resourceHandle)
             throws RenderingOperationException {
-        return new ArrayList<>(workspace.m_frozen_graph.getResourceSnapshot()
+        List<ResourceRange> ranges = new ArrayList<>(workspace.m_frozen_graph.getResourceSnapshot()
                 .getInitialContentRanges(resourceHandle));
+        /* A BORROWED resource is initialized by its owner, not by this execution: the whole range is
+           valid at entry, which is what lets a frame load an imported resource it never wrote. */
+        if (workspace.m_frozen_graph.getResourceSnapshot().getDescription(resourceHandle)
+                .getOwnership() == BarriEww.Core.Rendering.Resources.ResourceOwnership.BORROWED) {
+            BarriEww.Core.Rendering.Resources.ResourceDescription description =
+                    workspace.m_frozen_graph.getResourceSnapshot().getDescription(resourceHandle);
+            ResourceRange wholeRange = null;
+            if (description instanceof BarriEww.Core.Rendering.Resources.ImageResourceDescription
+                    imageDescription) {
+                wholeRange = imageDescription.getWholeRange();
+            } else if (description instanceof BarriEww.Core.Rendering.Resources
+                    .BufferResourceDescription bufferDescription) {
+                wholeRange = bufferDescription.getWholeRange();
+            }
+            if (wholeRange != null && !ranges.contains(wholeRange)) {
+                ranges.add(wholeRange);
+            }
+        }
+        return ranges;
     }
 
     private List<ResourceHandle> collectLiveResourceHandles(GraphCompilationWorkspace workspace)

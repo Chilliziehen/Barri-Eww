@@ -25,6 +25,10 @@ namespace {
 constexpr std::uint32_t m_execution_state_completed = 5u;
 constexpr std::uint64_t m_poll_budget_iterations = 100000u;
 constexpr std::uint64_t m_readback_byte_count = 16u * 16u * 4u;
+constexpr std::uint32_t m_width_of_fixture = 16u;
+constexpr std::uint32_t m_height_of_fixture = 16u;
+constexpr std::uint64_t m_colour_registration_token = 9001u;
+constexpr std::uint64_t m_depth_registration_token = 9002u;
 
 std::vector<std::byte> readFixture(const std::string& directory, const char* fileName) {
     const std::string absolutePath = directory + "/" + fileName;
@@ -114,7 +118,12 @@ int main() {
         readFixture(fixtureDirectory, "ClearGraphRealizationRequestVersionOne.bin");
     std::vector<std::byte> enqueueRequest =
         readFixture(fixtureDirectory, "ClearGraphEnqueueRequestVersionOne.bin");
-    if (createRequest.empty() || realizeRequest.empty() || enqueueRequest.empty()) {
+    std::vector<std::byte> loadOnlyRealizeRequest =
+        readFixture(fixtureDirectory, "ClearGraphLoadOnlyRealizationRequestVersionOne.bin");
+    std::vector<std::byte> loadOnlyEnqueueRequest =
+        readFixture(fixtureDirectory, "ClearGraphLoadOnlyEnqueueRequestVersionOne.bin");
+    if (createRequest.empty() || realizeRequest.empty() || enqueueRequest.empty()
+        || loadOnlyRealizeRequest.empty() || loadOnlyEnqueueRequest.empty()) {
         return 1;
     }
     std::printf("fixtures loaded: create=%zu realize=%zu enqueue=%zu\n", createRequest.size(),
@@ -266,23 +275,48 @@ int main() {
 
     std::vector<std::byte> firstFrameReadback;
     std::vector<std::byte> secondFrameReadback;
-    const auto runFrame = [&](std::vector<std::byte>& readbackOut) -> int {
+    std::vector<std::byte> loadOnlyReadback;
+    std::uint64_t firstFrameImageBackings[2] = {0u, 0u};
+    const auto runFrame = [&](std::vector<std::byte>& realizeBytes,
+                              std::vector<std::byte>& enqueueBytes,
+                              std::vector<std::byte>& readbackOut,
+                              std::uint64_t* imageBackingsOut) -> int {
         const std::uint32_t realizeStatus = RenderingRuntimeBoundary::realizeRenderingFrame(
-            runtimeToken, realizeRequest.data(), realizeRequest.size(), response.data(),
+            runtimeToken, realizeBytes.data(), realizeBytes.size(), response.data(),
             response.size());
         const std::uint64_t frameTableToken =
             readUint64(responseView, RenderingProtocol::m_response_subject_token_offset);
         if (realizeStatus != RenderingProtocol::m_operation_status_success
             || frameTableToken == 0u) {
-            std::printf("realize failed: status=%u\n", realizeStatus);
+            const std::span<const std::byte> detail = findResponseSection(
+                std::span<const std::byte>(response.data(), response.size()),
+                RenderingProtocol::m_section_detail_text);
+            std::printf("realize failed: status=%u detail=%.*s\n", realizeStatus,
+                        static_cast<int>(detail.size()),
+                        reinterpret_cast<const char*>(detail.data()));
             (void) RenderingRuntimeBoundary::releaseRenderingFrameResources(
                 runtimeToken, frameTableToken, response.data(), response.size());
             return 3;
         }
+        if (imageBackingsOut != nullptr) {
+            const auto sourceTable = RenderingRuntime::getTableRegistry().acquire(
+                frameTableToken, runtimeToken);
+            std::size_t imageIndex = 0u;
+            if (sourceTable.has_value()) {
+                for (const auto& tableEntry : sourceTable.value()->getEntries()) {
+                    if (tableEntry.m_resource_handle.m_resource_kind
+                            == BarriEww::Rendering::Foundation::ResourceKind::IMAGE
+                        && imageIndex < 2u) {
+                        imageBackingsOut[imageIndex] = tableEntry.m_backing_identifier;
+                        ++imageIndex;
+                    }
+                }
+            }
+        }
         /* The encoder cannot know the runtime's frame table token, so the harness binds it. */
-        writeUint64(enqueueRequest, 80u, frameTableToken);
+        writeUint64(enqueueBytes, 80u, frameTableToken);
         const std::uint32_t enqueueStatus = RenderingRuntimeBoundary::enqueueRenderingFrame(
-            runtimeToken, enqueueRequest.data(), enqueueRequest.size(), response.data(),
+            runtimeToken, enqueueBytes.data(), enqueueBytes.size(), response.data(),
             response.size());
         const std::uint64_t ticketToken =
             readUint64(responseView, RenderingProtocol::m_response_subject_token_offset);
@@ -360,20 +394,72 @@ int main() {
     };
 
     if (exitCode == 0) {
-        exitCode = runFrame(firstFrameReadback);
+        exitCode = runFrame(realizeRequest, enqueueRequest, firstFrameReadback,
+                            firstFrameImageBackings);
     }
     if (exitCode == 0) {
-        exitCode = runFrame(secondFrameReadback);
+        exitCode = runFrame(realizeRequest, enqueueRequest, secondFrameReadback, nullptr);
     }
+    if (exitCode == 0 && (firstFrameImageBackings[0] == 0u || firstFrameImageBackings[1] == 0u)) {
+        std::printf("frame 1 did not expose both image backings\n");
+        exitCode = 17;
+    }
+    if (exitCode == 0) {
+        /* Import frame 1's colour backing under the token the load-only fixture requests: that frame
+           never writes the colour, so its pixels can only come from the imported contents. */
+        const auto acquiredRuntime = RenderingRuntime::getRuntimeRegistry().acquire(
+            runtimeToken, RenderingRuntime::m_library_owner_token);
+        VulkanResourceManager* resourceManager = acquiredRuntime.has_value()
+            ? acquiredRuntime.value()->getResourceManager()
+            : nullptr;
+        if (resourceManager == nullptr) {
+            std::printf("runtime has no resource manager for the import\n");
+            exitCode = 18;
+        } else {
+            VulkanResourceManager::ExternalBackingKey importKey;
+            importKey.m_resource_kind = BarriEww::Rendering::Foundation::ResourceKind::IMAGE;
+            importKey.m_format = 1u;
+            importKey.m_width = m_width_of_fixture;
+            importKey.m_height = m_height_of_fixture;
+            ResourceDriver::DriverBacking colourBacking;
+            colourBacking.m_backing_identifier = firstFrameImageBackings[0];
+            colourBacking.m_backing_generation = 1u;
+            if (!resourceManager->importExternalBacking(m_colour_registration_token, importKey,
+                                                        colourBacking)) {
+                std::printf("importing the colour backing failed\n");
+                exitCode = 19;
+            }
+            VulkanResourceManager::ExternalBackingKey depthKey = importKey;
+            depthKey.m_format = 5u;
+            ResourceDriver::DriverBacking depthBacking;
+            depthBacking.m_backing_identifier = firstFrameImageBackings[1];
+            depthBacking.m_backing_generation = 1u;
+            if (!resourceManager->importExternalBacking(m_depth_registration_token, depthKey,
+                                                        depthBacking)) {
+                std::printf("importing the depth backing failed\n");
+                exitCode = 20;
+            }
+        }
+    }
+    if (exitCode == 0) {
+        exitCode = runFrame(loadOnlyRealizeRequest, loadOnlyEnqueueRequest, loadOnlyReadback,
+                            nullptr);
+    }
+
     if (exitCode == 0) {
         const std::size_t texelCount = m_readback_byte_count / 4u;
         const std::size_t firstMatching = countMatchingTexels(firstFrameReadback);
         const std::size_t secondMatching = countMatchingTexels(secondFrameReadback);
-        std::printf("frame 1 readback texels=%zu/%zu, frame 2 readback texels=%zu/%zu\n",
-                    firstMatching, texelCount, secondMatching, texelCount);
+        const std::size_t loadOnlyMatching = countMatchingTexels(loadOnlyReadback);
+        std::printf("frame 1 texels=%zu/%zu, frame 2 texels=%zu/%zu, "
+                    "load-only frame texels=%zu/%zu\n",
+                    firstMatching, texelCount, secondMatching, texelCount, loadOnlyMatching,
+                    texelCount);
         if (firstFrameReadback.size() != m_readback_byte_count
             || secondFrameReadback.size() != m_readback_byte_count
-            || firstMatching != texelCount || secondMatching != texelCount) {
+            || loadOnlyReadback.size() != m_readback_byte_count
+            || firstMatching != texelCount || secondMatching != texelCount
+            || loadOnlyMatching != texelCount) {
             exitCode = 8;
         }
     }

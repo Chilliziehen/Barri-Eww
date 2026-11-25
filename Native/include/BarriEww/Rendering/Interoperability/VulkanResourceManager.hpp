@@ -26,6 +26,32 @@ public:
     }
 
     /**
+     * @note ThreadSafety: Owner thread; the host finishes registering before the first realize.
+     * Physical description of an imported resource, used to reject a request whose description does
+     * not match what the host actually imported.
+     */
+    struct ExternalBackingKey {
+        Foundation::ResourceKind m_resource_kind = Foundation::ResourceKind::IMAGE;
+        std::uint32_t m_format = 0u;
+        std::uint32_t m_width = 0u;
+        std::uint32_t m_height = 0u;
+        std::uint64_t m_byte_size = 0u;
+    };
+
+    /**
+     * @note ThreadSafety: Owner thread; called before the realize that uses the token.
+     * Registers a backing the host owns under an external registration token, so a BORROWED request
+     * resolves to it instead of allocating. The manager never destroys an imported backing.
+     *
+     * @param std::uint64_t token Non-zero registration token
+     * @param ExternalBackingKey key Physical description the request must match
+     * @param ResourceDriver::DriverBacking backing Host-owned backing
+     * @return bool Whether the token was free and the backing was registered
+     */
+    bool importExternalBacking(std::uint64_t token, ExternalBackingKey key,
+                               ResourceDriver::DriverBacking backing);
+
+    /**
      * @note ThreadSafety: Owner thread; the driver must still be alive. Idempotent.
      * Destroys every backing that outlived the frames which used it. The owner calls this while
      * the driver is alive (the runtime does it on close), because the manager cannot know when the
@@ -75,10 +101,21 @@ private:
     [[nodiscard]] StoredBacking* findStoredBacking(
         const Foundation::ResourceHandle& resourceHandle) noexcept;
 
+    /**
+     * @note ThreadSafety: Owner thread only.
+     * One host-owned backing reachable through an external registration token.
+     */
+    struct ImportedBacking {
+        std::uint64_t m_token = 0u;
+        ExternalBackingKey m_key;
+        ResourceDriver::DriverBacking m_backing;
+    };
+
     ResourceDriver& m_driver;
     std::uint64_t m_next_backing_identifier = 1u;
     std::uint64_t m_next_table_entry_identifier = 1u;
     std::vector<StoredBacking> m_stored_backings;
+    std::vector<ImportedBacking> m_imported_backings;
 };
 
 } // namespace BarriEww::Rendering::Interoperability

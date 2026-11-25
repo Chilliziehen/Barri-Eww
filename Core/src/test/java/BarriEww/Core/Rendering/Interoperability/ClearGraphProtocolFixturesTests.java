@@ -57,4 +57,25 @@ class ClearGraphProtocolFixturesTests {
                         .getAttachmentConfiguration().getColorAttachments().get(0)
                         .getLoadPolicy());
     }
+
+    @Test
+    void loadOnlyFixtureCompilesAsBorrowedAndAsksForOneScope() throws Exception {
+        var framePlan = ClearGraphProtocolFixtures.buildLoadOnlyPlan();
+
+        /* The frame never writes: the compiler accepts it only because BORROWED resources count as
+           initialized at entry. */
+        assertEquals(1, framePlan.getPasses().size());
+        assertEquals(1, framePlan.getPasses().get(0).getPreparedPass()
+                .getRenderingScopes().size());
+        assertEquals(BarriEww.Core.Rendering.Graph.AttachmentLoadPolicy.LOAD,
+                framePlan.getPasses().get(0).getPreparedPass().getRenderingScopes().get(0)
+                        .getAttachmentConfiguration().getColorAttachments().get(0)
+                        .getLoadPolicy());
+        assertEquals(1, framePlan.getOutputDeclarations().size());
+
+        byte[] realize = ClearGraphProtocolFixtures.buildLoadOnlyRealizeRequest();
+        byte[] enqueue = ClearGraphProtocolFixtures.buildLoadOnlyEnqueueRequest();
+        assertTrue(realize.length > 96);
+        assertTrue(enqueue.length > 96);
+    }
 }

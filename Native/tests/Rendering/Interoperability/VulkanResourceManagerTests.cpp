@@ -277,3 +277,63 @@ TEST_CASE("Frame table retains material sections and their data bytes") {
             == std::vector<std::byte>{std::byte{0x11}, std::byte{0x22}});
     manager.releaseTable(*table.value());
 }
+
+TEST_CASE("Resource manager resolves a borrowed request to its imported backing") {
+    FakeResourceDriver driver;
+    VulkanResourceManager manager(driver);
+    const RenderingResourceSections resources = decodeResources();
+
+    VulkanResourceManager::ExternalBackingKey importKey;
+    importKey.m_resource_kind = BarriEww::Rendering::Foundation::ResourceKind::IMAGE;
+    importKey.m_format = 1u;
+    importKey.m_width = 320u;
+    importKey.m_height = 240u;
+    ResourceDriver::DriverBacking importedBacking;
+    importedBacking.m_backing_identifier = 500u;
+    importedBacking.m_backing_generation = 2u;
+    REQUIRE(manager.importExternalBacking(77u, importKey, importedBacking));
+    /* The same token cannot be registered twice. */
+    REQUIRE_FALSE(manager.importExternalBacking(77u, importKey, importedBacking));
+
+    RenderingResourceSections borrowedResources = resources;
+    borrowedResources.m_requests[0].m_ownership =
+        BarriEww::Rendering::Resources::ResourceOwnership::BORROWED;
+    borrowedResources.m_requests[0].m_external_registration_token = 77u;
+    const auto table = manager.realize(borrowedResources);
+
+    if (!table.has_value()) {
+        UNSCOPED_INFO("realize error: " << table.error());
+    }
+    REQUIRE(table.has_value());
+    REQUIRE(table.value()->getEntries()[0].m_backing_identifier == 500u);
+    /* The colour is host-imported and the fixture's buffer is persistent, so releasing the table
+       destroys neither backing. */
+    manager.releaseTable(*table.value());
+    REQUIRE(driver.m_destroy_count == 0u);
+    REQUIRE(manager.releasePersistentBackings() == 1u);
+    REQUIRE(driver.m_destroy_count == 1u);
+}
+
+TEST_CASE("Resource manager rejects borrowed requests it cannot resolve") {
+    FakeResourceDriver driver;
+    VulkanResourceManager manager(driver);
+    RenderingResourceSections resources = decodeResources();
+    resources.m_requests[0].m_ownership =
+        BarriEww::Rendering::Resources::ResourceOwnership::BORROWED;
+    resources.m_requests[0].m_external_registration_token = 1234u;
+    const auto table = manager.realize(resources);
+    REQUIRE_FALSE(table.has_value());
+    REQUIRE(table.error() == "borrowed resource has no external registration");
+
+    VulkanResourceManager::ExternalBackingKey wrongKey;
+    wrongKey.m_resource_kind = BarriEww::Rendering::Foundation::ResourceKind::IMAGE;
+    wrongKey.m_format = 7u;
+    wrongKey.m_width = 8u;
+    wrongKey.m_height = 8u;
+    ResourceDriver::DriverBacking importedBacking;
+    importedBacking.m_backing_identifier = 501u;
+    REQUIRE(manager.importExternalBacking(1234u, wrongKey, importedBacking));
+    const auto mismatched = manager.realize(resources);
+    REQUIRE_FALSE(mismatched.has_value());
+    REQUIRE(mismatched.error() == "imported resource description differs from its registration");
+}

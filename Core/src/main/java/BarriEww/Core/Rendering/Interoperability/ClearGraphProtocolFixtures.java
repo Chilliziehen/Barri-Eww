@@ -69,6 +69,10 @@ public final class ClearGraphProtocolFixtures {
     private static final int m_transfer_destination_layout = 7;
     private static final ExecutionIdentity m_execution_identity =
             new ExecutionIdentity(801L, 1L, 7L, 0L);
+    private static final ExecutionIdentity m_load_only_execution_identity =
+            new ExecutionIdentity(802L, 1L, 8L, 0L);
+    private static final long m_color_registration_token = 9001L;
+    private static final long m_depth_registration_token = 9002L;
 
     private ClearGraphProtocolFixtures() {
     }
@@ -93,6 +97,14 @@ public final class ClearGraphProtocolFixtures {
         Path enqueueFixture = outputDirectory.resolve("ClearGraphEnqueueRequestVersionOne.bin");
         Files.write(enqueueFixture, buildEnqueueRequest());
         System.out.println("wrote " + enqueueFixture);
+        Path loadOnlyRealizeFixture =
+            outputDirectory.resolve("ClearGraphLoadOnlyRealizationRequestVersionOne.bin");
+        Files.write(loadOnlyRealizeFixture, buildLoadOnlyRealizeRequest());
+        System.out.println("wrote " + loadOnlyRealizeFixture);
+        Path loadOnlyEnqueueFixture =
+            outputDirectory.resolve("ClearGraphLoadOnlyEnqueueRequestVersionOne.bin");
+        Files.write(loadOnlyEnqueueFixture, buildLoadOnlyEnqueueRequest());
+        System.out.println("wrote " + loadOnlyEnqueueFixture);
     }
 
     private static DeviceCapabilities createCapabilities() {
@@ -114,6 +126,20 @@ public final class ClearGraphProtocolFixtures {
                 ImageDimension.TWO_DIMENSIONAL, CommandStreamImageFormat.R8G8B8A8_UNORM, m_width,
                 m_height, 1, 1, 1, 1,
                 Set.of(ResourceUsage.COLOR_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE));
+    }
+
+    private static ImageResourceDescription borrowedColorDescription() {
+        return new ImageResourceDescription(ResourceOwnership.BORROWED,
+                ImageDimension.TWO_DIMENSIONAL, CommandStreamImageFormat.R8G8B8A8_UNORM, m_width,
+                m_height, 1, 1, 1, 1,
+                Set.of(ResourceUsage.COLOR_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE));
+    }
+
+    private static ImageResourceDescription borrowedDepthDescription() {
+        return new ImageResourceDescription(ResourceOwnership.BORROWED,
+                ImageDimension.TWO_DIMENSIONAL, CommandStreamImageFormat.D32_FLOAT, m_width,
+                m_height, 1, 1, 1, 1,
+                Set.of(ResourceUsage.DEPTH_STENCIL_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE));
     }
 
     private static ImageResourceDescription depthDescription() {
@@ -164,6 +190,97 @@ public final class ClearGraphProtocolFixtures {
                 ResourceReference.forLeaf(depthHandle, depthRange()), AttachmentLoadPolicy.LOAD,
                 ResourceStorePolicy.STORE, new double[0], WriteCoverage.PRESERVE_UNWRITTEN, false);
         return List.of(preservedColor, preservedDepth);
+    }
+
+    private static GraphDefinition buildLoadOnlyDefinition(ResourceHandle colorHandle,
+                                                           ResourceHandle depthHandle) {
+        List<AttachmentConfiguration> preserved = preservedAttachments(colorHandle, depthHandle);
+        return new GraphDefinition(802L, 1L,
+                List.of(new RenderPassNode(m_preserve_pass_identifier, "preserve",
+                        new RenderingDescription(List.of(), List.of(), null,
+                                new PassAttachmentConfiguration(List.of(preserved.get(0)),
+                                        preserved.get(1),
+                                        new RenderArea(0, 0, m_width, m_height))),
+                        PassExecutionDomain.GRAPHICS, PassSideEffect.EXTERNAL_EFFECT)),
+                List.of(), List.of(), List.of(),
+                List.of(new GraphOutputDeclaration("color.readback",
+                        ResourceReference.forLeaf(colorHandle, colorRange()),
+                        GraphOutputKind.READBACK, ResourceUsage.HOST_READ)),
+                0L);
+    }
+
+    /**
+     * @return FramePlan Plan of a frame that only loads imported attachments
+     * @throws RenderingOperationException When the definition, preparation or compile fails
+     */
+    public static FramePlan buildLoadOnlyPlan() throws RenderingOperationException {
+        ResourceHandle[] handles = new ResourceHandle[2];
+        LogicalResourceRegistry registry = new LogicalResourceRegistry(802L, 4);
+        try (ResourceEditTransaction transaction = registry.beginEdit(1L)) {
+            handles[0] = transaction.create(borrowedColorDescription(), List.of(), List.of());
+            handles[1] = transaction.create(borrowedDepthDescription(), List.of(), List.of());
+            transaction.commit();
+        }
+        LogicalResourceSnapshot snapshot = registry.freeze(m_load_only_execution_identity);
+        GraphPreparationTransaction preparation = new GraphPreparationTransaction(
+                m_load_only_execution_identity, buildLoadOnlyDefinition(handles[0], handles[1]),
+                List.of(), RenderingLimits.createDevelopmentDefaults(), 1L,
+                new GraphIdentityAllocator());
+        MaterialSelectionSnapshot emptySelection =
+                new MaterialSelectionSnapshot(m_load_only_execution_identity, Map.of());
+        preparation.openPassEditor(m_preserve_pass_identifier)
+                .finish(true, emptySelection, List.of(), 1L);
+        return new RenderGraphCompiler().compile(preparation.freeze(snapshot),
+                createCapabilities(), RenderingLimits.createDevelopmentDefaults());
+    }
+
+    /**
+     * @return byte[] Realize request of the load-only frame (imported attachments by token)
+     * @throws RenderingOperationException When the request cannot be encoded
+     */
+    public static byte[] buildLoadOnlyRealizeRequest() throws RenderingOperationException {
+        FramePlan framePlan = buildLoadOnlyPlan();
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(m_request_byte_capacity, 8L);
+            RenderingRequestWriter writer = new RenderingRequestWriter(target,
+                    m_maximum_section_count);
+            RenderingFrameRequestEncoder.writeRealize(writer, 3L, m_load_only_execution_identity,
+                    framePlan, buildLoadOnlyRequestBatch(framePlan));
+            return copyOut(writer.finish());
+        }
+    }
+
+    /**
+     * @return byte[] Enqueue request of the load-only frame with the colour readback
+     * @throws RenderingOperationException When the request cannot be encoded
+     */
+    public static byte[] buildLoadOnlyEnqueueRequest() throws RenderingOperationException {
+        FramePlan framePlan = buildLoadOnlyPlan();
+        RenderTaskBuilder taskBuilder = new RenderTaskBuilder(framePlan,
+                new FrameResourceView(m_load_only_execution_identity, 1L),
+                RenderingLimits.createDevelopmentDefaults());
+        taskBuilder.beginSubmissionBatch(m_preserve_pass_identifier, 0, List.of());
+        RenderTaskBatch taskBatch = taskBuilder.finish();
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(m_request_byte_capacity, 8L);
+            RenderingRequestWriter writer = new RenderingRequestWriter(target,
+                    m_maximum_section_count);
+            RenderingFrameRequestEncoder.writeEnqueue(writer, 4L, m_load_only_execution_identity,
+                    1L, framePlan, taskBatch, buildLoadOnlyRequestBatch(framePlan).getEntries(),
+                    new ReadbackDeclaration("color.readback", 0L, m_width * m_height * 4));
+            return copyOut(writer.finish());
+        }
+    }
+
+    private static ResourceRequestBatch buildLoadOnlyRequestBatch(FramePlan framePlan) {
+        return new ResourceRequestBatch(m_load_only_execution_identity,
+                List.of(new ResourceRequestEntry(handleOf(framePlan, 0), 1L, 1L,
+                                borrowedColorDescription(), List.of(colorRange()), List.of(),
+                                m_color_registration_token),
+                        new ResourceRequestEntry(handleOf(framePlan, 1), 1L, 1L,
+                                borrowedDepthDescription(), List.of(depthRange()), List.of(),
+                                m_depth_registration_token)),
+                List.of(), List.of());
     }
 
     /**

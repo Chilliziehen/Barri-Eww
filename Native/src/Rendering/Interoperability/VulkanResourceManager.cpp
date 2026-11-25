@@ -72,6 +72,20 @@ VulkanResourceManager::StoredBacking* VulkanResourceManager::findStoredBacking(
     return nullptr;
 }
 
+bool VulkanResourceManager::importExternalBacking(std::uint64_t token, ExternalBackingKey key,
+                                                  ResourceDriver::DriverBacking backing) {
+    if (token == 0u) {
+        return false;
+    }
+    for (const ImportedBacking& imported : m_imported_backings) {
+        if (imported.m_token == token) {
+            return false;
+        }
+    }
+    m_imported_backings.push_back(ImportedBacking{token, key, backing});
+    return true;
+}
+
 std::expected<std::shared_ptr<FrameResourceTable>, std::string_view>
 VulkanResourceManager::realize(const RenderingResourceSections& resources) {
     std::vector<FrameResourceEntry> entries;
@@ -83,6 +97,48 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources) {
             static_cast<std::size_t>(request.m_description_index);
         const bool isPersistent = isPersistentOwnership(request.m_ownership);
         const std::uint64_t signature = descriptionSignature(request, resources);
+        if (request.m_ownership == Resources::ResourceOwnership::BORROWED) {
+            /* The host owns this backing: resolve the registration token instead of allocating. */
+            const ImportedBacking* imported = nullptr;
+            for (const ImportedBacking& candidate : m_imported_backings) {
+                if (candidate.m_token == request.m_external_registration_token) {
+                    imported = &candidate;
+                    break;
+                }
+            }
+            if (imported == nullptr) {
+                return std::unexpected("borrowed resource has no external registration");
+            }
+            bool keyMatches = imported->m_key.m_resource_kind
+                == request.m_resource_handle.m_resource_kind;
+            if (keyMatches && request.m_resource_handle.m_resource_kind
+                    == Foundation::ResourceKind::IMAGE) {
+                const ImageDescription& description = resources.m_image_descriptions[
+                    static_cast<std::size_t>(request.m_description_index)];
+                keyMatches = imported->m_key.m_format == description.m_format
+                    && imported->m_key.m_width == description.m_width
+                    && imported->m_key.m_height == description.m_height;
+            } else if (keyMatches) {
+                const BufferDescription& description = resources.m_buffer_descriptions[
+                    static_cast<std::size_t>(request.m_description_index)];
+                keyMatches = imported->m_key.m_byte_size == description.m_byte_size;
+            }
+            if (!keyMatches) {
+                return std::unexpected(
+                    "imported resource description differs from its registration");
+            }
+            FrameResourceEntry entry;
+            entry.m_resource_handle = request.m_resource_handle;
+            entry.m_resource_range = request.m_initial_range_window.m_item_count != 0u
+                ? resources.m_ranges[request.m_initial_range_window.m_first_index]
+                : wholeRangeOf(request, resources);
+            entry.m_backing_identifier = imported->m_backing.m_backing_identifier;
+            entry.m_backing_generation = imported->m_backing.m_backing_generation;
+            entry.m_capability_mask = imported->m_backing.m_capability_mask;
+            entry.m_table_entry_identifier = m_next_table_entry_identifier++;
+            entries.push_back(entry);
+            continue;
+        }
         if (isPersistent) {
             /* A persistent resource keeps its backing across executions: a later frame must see
                the same memory, not a fresh allocation. */
@@ -183,14 +239,20 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources,
 
 void VulkanResourceManager::releaseTable(FrameResourceTable& table) noexcept {
     for (const FrameResourceEntry& entry : table.getEntries()) {
-        bool isStoredBacking = false;
+        bool isOwnedElsewhere = false;
         for (const StoredBacking& stored : m_stored_backings) {
             if (stored.m_backing.m_backing_identifier == entry.m_backing_identifier) {
-                isStoredBacking = true;
+                isOwnedElsewhere = true;
                 break;
             }
         }
-        if (!isStoredBacking) {
+        for (const ImportedBacking& imported : m_imported_backings) {
+            if (imported.m_backing.m_backing_identifier == entry.m_backing_identifier) {
+                isOwnedElsewhere = true;
+                break;
+            }
+        }
+        if (!isOwnedElsewhere) {
             m_driver.destroyBacking(entry.m_backing_identifier);
         }
     }
