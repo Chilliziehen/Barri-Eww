@@ -121,6 +121,40 @@ public final class NativeRenderingFrameTransport implements RenderingFrameTransp
     }
 
     @Override
+    public void releaseExecution(long runtimeToken, long ticketToken)
+            throws RenderingOperationException {
+        final NativeRenderingProtocolBinding binding = requireBinding("releaseExecution");
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment response = arena.allocate(m_response_byte_capacity, 8L);
+            final int operationStatus;
+            try {
+                operationStatus = binding.releaseRenderingExecution(runtimeToken, ticketToken,
+                        response);
+            } catch (NativeRenderingProtocolBinding.RenderingInvocationException invocationFailure) {
+                throw failure("releaseExecution", "the release call failed", invocationFailure);
+            }
+            requireSuccess(response, operationStatus, "releaseExecution");
+        }
+    }
+
+    @Override
+    public void releaseFrameResources(long runtimeToken, long frameTableToken)
+            throws RenderingOperationException {
+        final NativeRenderingProtocolBinding binding = requireBinding("releaseFrameResources");
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment response = arena.allocate(m_response_byte_capacity, 8L);
+            final int operationStatus;
+            try {
+                operationStatus = binding.releaseRenderingFrameResources(runtimeToken,
+                        frameTableToken, response);
+            } catch (NativeRenderingProtocolBinding.RenderingInvocationException invocationFailure) {
+                throw failure("releaseFrameResources", "the release call failed", invocationFailure);
+            }
+            requireSuccess(response, operationStatus, "releaseFrameResources");
+        }
+    }
+
+    @Override
     public void close() {
         if (m_binding != null) {
             m_binding.close();

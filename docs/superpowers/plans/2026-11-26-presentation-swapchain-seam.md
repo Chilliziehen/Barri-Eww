@@ -285,3 +285,32 @@ barriEwwSubmitReadyRenderingExecutionVersion1
 **仍未验证**：游戏内实际像素。`screencapture`/agent-desktop 截图都被系统权限拒绝
 （Screen Recording / Accessibility 未授权），需要人工授权后截一张图确认清屏色是引擎的
 (0.05, 0.10, 0.20) 而不是呈现运行时内置的 (0.08, 0.72, 0.93)。
+
+### 7.7 真正的最后一公里：帧表/票泄漏（同日第五轮）
+
+修完视图生命周期后客户端不崩了，但屏幕仍是"接管色"而不是引擎色。继续用日志/截图二分：
+
+1. 把 fallback 清屏改成纯蓝 → 屏幕**变蓝**：说明 `vkQueuePresentKHR` 能上屏，问题不在呈现。
+2. 把引擎清屏改成纯红 → 屏幕仍是蓝：说明引擎那一帧没被呈现。
+3. 打开诊断后看到真正的错误：`realizeRenderingFrame: registry capacity is exhausted`。
+
+根因：`RenderingFrameExecutor.execute` 每帧 `realize`（发布帧表）与 `enqueue`（发号票），却**从不释放**
+——`RenderingFrameTransport` 没有释放能力。几百帧后运行时的表/票注册表耗尽，此后每帧 realize 失败，
+协调器回退到内置清屏，"接管色"就一直留在屏幕上。
+
+修复：
+
+- `RenderingFrameTransport` 新增 `releaseExecution(token)`、`releaseFrameResources(token)`；
+  `NativeRenderingFrameTransport` 走既有 FFM 释放入口。
+- `RenderingFrameExecutor.execute` 在 `finally` 里按"票 → 帧表"顺序释放，帧失败也释放；释放失败只吞掉，
+  不覆盖本帧自身的结论。
+- 用例：执行器测试断言成功与失败两条路径都释放；`PresentationFrameNativeTests` 用真实 Native 断言
+  "未知 token 触发边界自身的 releaseExecution/releaseFrameResources 拒绝"（证明调用真的到达边界）。
+
+**真机像素证据**：修复后同一客户端连续 **4226 帧成功、0 失败**，把 `SwapchainPresentationFrame` 的清屏
+改成纯红后，游戏窗口整屏呈现**纯红**（截图 `/tmp/screen-game5.png` 时段）——即引擎的 `PRESENTATION`
+输出真的上屏了；此前同一位置显示的是呈现运行时内置的青色。正式配色 `(0.05, 0.10, 0.20)` 已恢复。
+
+附带发现（记录，未处理）：把同一张交换链图像以 **READBACK** 模式再跑一帧（诊断探针）会让之后每帧
+realize 都返回 `INVALID_ARGUMENT in responseReader: response magic is not BERO`；去掉探针即恢复。
+在把"回读 + 呈现"混用之前需要单独排查 `VulkanFrameOutputReader` 对交换链图像的处理。

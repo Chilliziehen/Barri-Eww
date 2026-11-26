@@ -132,6 +132,14 @@ final class SwapchainPresentationFrameTests {
                                            long afterReceiptSequence) {
             return new FrameProgress(m_native_state, 1L, new byte[0]);
         }
+
+        @Override
+        public void releaseExecution(long runtimeToken, long ticketToken) {
+        }
+
+        @Override
+        public void releaseFrameResources(long runtimeToken, long frameTableToken) {
+        }
     }
 
     private static RenderingRuntimeHost createHost(FakeTransport transport) {

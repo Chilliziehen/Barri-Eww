@@ -52,6 +52,7 @@ class HostColorFrameTests {
     /** Fake transport that replays one scripted progress snapshot. */
     private static final class FakeTransport implements RenderingFrameTransport {
         private final Deque<FrameProgress> m_progress = new ArrayDeque<>();
+        private final java.util.List<String> m_events = new java.util.ArrayList<>();
 
         @Override
         public long realizeFrame(long runtimeToken, byte[] request) {
@@ -74,6 +75,16 @@ class HostColorFrameTests {
                 ? new FrameProgress(FrameProgress.m_native_state_completed, 1L, new byte[0])
                 : m_progress.removeFirst();
         }
+        @Override
+        public void releaseExecution(long runtimeToken, long ticketToken) {
+            m_events.add("release-ticket:" + ticketToken);
+        }
+
+        @Override
+        public void releaseFrameResources(long runtimeToken, long frameTableToken) {
+            m_events.add("release-table:" + frameTableToken);
+        }
+
     }
 
     @Test

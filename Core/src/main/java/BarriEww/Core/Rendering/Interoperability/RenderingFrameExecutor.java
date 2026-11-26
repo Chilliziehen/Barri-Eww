@@ -85,19 +85,47 @@ public final class RenderingFrameExecutor {
         m_transport.submitReady(m_runtime_token, ticketToken);
 
         FrameProgress lastProgress = null;
-        for (long pollIndex = 0L; pollIndex < m_poll_budget_iterations; ++pollIndex) {
-            lastProgress = m_transport.pollExecution(m_runtime_token, ticketToken, 0L);
-            if (lastProgress.isCompleted()) {
-                return new FrameExecutionOutcome(frameTableToken, ticketToken,
-                        lastProgress.getLastReceiptSequence(), lastProgress.getReadbackBytes());
+        try {
+            for (long pollIndex = 0L; pollIndex < m_poll_budget_iterations; ++pollIndex) {
+                lastProgress = m_transport.pollExecution(m_runtime_token, ticketToken, 0L);
+                if (lastProgress.isCompleted()) {
+                    return new FrameExecutionOutcome(frameTableToken, ticketToken,
+                            lastProgress.getLastReceiptSequence(),
+                            lastProgress.getReadbackBytes());
+                }
+                if (lastProgress.isTerminal()) {
+                    throw failure("execute", "execution ended in native state "
+                            + lastProgress.getNativeState(), null);
+                }
             }
-            if (lastProgress.isTerminal()) {
-                throw failure("execute",
-                        "execution ended in native state " + lastProgress.getNativeState(), null);
-            }
+            throw failure("execute", "execution did not complete within the poll budget; last state "
+                    + (lastProgress == null ? "unknown" : lastProgress.getNativeState()), null);
+        } finally {
+            /* A frame that is never released keeps its table and ticket in the runtime registry, so
+               a long-lived surface exhausts the registry and stops rendering entirely. */
+            releaseQuietly(ticketToken, frameTableToken);
         }
-        throw failure("execute", "execution did not complete within the poll budget; last state "
-                + (lastProgress == null ? "unknown" : lastProgress.getNativeState()), null);
+    }
+
+    /**
+     * @note ThreadSafety: Runs on the thread that owns the runtime, while unwinding one execution.
+     * Releases the frame's registry entries even when the frame itself failed; a release failure is
+     * contained because it must not replace the frame's own outcome.
+     *
+     * @param long ticketToken Execution ticket to drop
+     * @param long frameTableToken Published frame table to drop
+     */
+    private void releaseQuietly(long ticketToken, long frameTableToken) {
+        try {
+            m_transport.releaseExecution(m_runtime_token, ticketToken);
+        } catch (RenderingOperationException releaseFailure) {
+            return;
+        }
+        try {
+            m_transport.releaseFrameResources(m_runtime_token, frameTableToken);
+        } catch (RenderingOperationException releaseFailure) {
+            /* The ticket is already gone; nothing else can be dropped here. */
+        }
     }
 
     private static byte[] copyOut(MemorySegment envelope) {

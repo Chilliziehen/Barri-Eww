@@ -80,6 +80,47 @@ class PresentationFrameNativeTests {
         }
     }
 
+    @Test
+    void releasingUnknownRegistryEntriesReportsTheBoundaryFailure() throws Exception {
+        String nativeLibraryPath = System.getProperty("barrieww.nativeLibraryPath");
+        assertTrue(nativeLibraryPath != null && !nativeLibraryPath.isBlank(),
+                "barrieww.nativeLibraryPath is required");
+        byte[] createRequestBytes = RenderingRuntimeRequestWriter.buildCreateRequest(
+                new PresentationBootstrapHandles(11L, 22L, 33L, 44L, 55L, 55L, 0, 0),
+                RenderingLimits.createDevelopmentDefaults());
+        NativeRenderingProtocolBinding binding =
+                NativeRenderingProtocolBinding.open(Path.of(nativeLibraryPath));
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment request = arena.allocate(createRequestBytes.length, 8L);
+            MemorySegment.copy(createRequestBytes, 0, request, ValueLayout.JAVA_BYTE, 0L,
+                    createRequestBytes.length);
+            MemorySegment response = arena.allocate(65536L, 8L);
+            assertEquals(RenderingResponseView.m_operation_status_success,
+                    binding.createRenderingRuntime(request, response));
+            long runtimeToken = response.get(m_long_layout, 32L);
+
+            NativeRenderingFrameTransport transport =
+                    new NativeRenderingFrameTransport(Path.of(nativeLibraryPath), runtimeToken);
+            try {
+                /* An unknown token is the boundary's own rejection, so the call really reached it. */
+                assertTrue(org.junit.jupiter.api.Assertions.assertThrows(
+                        BarriEww.Core.Rendering.Foundation.RenderingOperationException.class,
+                        () -> transport.releaseExecution(runtimeToken, 999999L))
+                        .getMessage().contains("releaseExecution"));
+                assertTrue(org.junit.jupiter.api.Assertions.assertThrows(
+                        BarriEww.Core.Rendering.Foundation.RenderingOperationException.class,
+                        () -> transport.releaseFrameResources(runtimeToken, 999999L))
+                        .getMessage().contains("releaseFrameResources"));
+            } finally {
+                transport.close();
+                assertEquals(RenderingResponseView.m_operation_status_success,
+                        binding.destroyRenderingRuntime(runtimeToken, response));
+            }
+        } finally {
+            binding.close();
+        }
+    }
+
     private static byte[] encodeRealize(HostColorFrame frame) throws Exception {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment target = arena.allocate(262144L, 8L);

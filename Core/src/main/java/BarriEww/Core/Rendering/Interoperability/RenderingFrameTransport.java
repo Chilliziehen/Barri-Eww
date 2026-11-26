@@ -45,11 +45,35 @@ public interface RenderingFrameTransport extends AutoCloseable {
             throws BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 
     /**
+     * @note ThreadSafety: Call on the thread that owns the runtime, after the execution is terminal.
+     * Drops the execution ticket so the runtime stops holding it.
+     *
+     * @param long runtimeToken Runtime that owns the execution
+     * @param long ticketToken Terminal execution ticket
+     * @throws BarriEww.Core.Rendering.Foundation.RenderingOperationException When the release fails
+     */
+    void releaseExecution(long runtimeToken, long ticketToken)
+            throws BarriEww.Core.Rendering.Foundation.RenderingOperationException;
+
+    /**
+     * @note ThreadSafety: Call after every use of the frame is over.
+     * Drops the published frame table so its backings stop being retained. A frame that is never
+     * released exhausts the runtime's registry.
+     *
+     * @param long runtimeToken Runtime that published the table
+     * @param long frameTableToken Token returned by {@link #realizeFrame}
+     * @throws BarriEww.Core.Rendering.Foundation.RenderingOperationException When the release fails
+     */
+    void releaseFrameResources(long runtimeToken, long frameTableToken)
+            throws BarriEww.Core.Rendering.Foundation.RenderingOperationException;
+
+    /**
      * @note ThreadSafety: Owner thread; idempotent.
      * Releases anything this transport opened. Narrowing the signature keeps callers free of the
      * checked exception AutoCloseable declares.
      */
     @Override
+
     default void close() {
     }
 }

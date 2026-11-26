@@ -137,6 +137,14 @@ final class RenderingRuntimeHostTests {
                 BarriEww.Core.Rendering.Interoperability.FrameProgress.m_native_state_completed,
                 2L, m_readback_bytes);
         }
+
+        @Override
+        public void releaseExecution(long runtimeToken, long ticketToken) {
+        }
+
+        @Override
+        public void releaseFrameResources(long runtimeToken, long frameTableToken) {
+        }
     }
 
     @Test

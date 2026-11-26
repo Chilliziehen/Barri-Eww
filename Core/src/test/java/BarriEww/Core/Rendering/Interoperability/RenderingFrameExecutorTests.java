@@ -142,6 +142,8 @@ class RenderingFrameExecutorTests {
     private static final class FakeTransport implements RenderingFrameTransport {
         private final Deque<FrameProgress> m_progress = new ArrayDeque<>();
         private final List<byte[]> m_requests = new ArrayList<>();
+        private final List<Long> m_released_ticket_tokens = new ArrayList<>();
+        private final List<Long> m_released_table_tokens = new ArrayList<>();
         private boolean m_realize_fails;
         private long m_frame_table_token = 501L;
         private long m_ticket_token = 601L;
@@ -177,6 +179,31 @@ class RenderingFrameExecutorTests {
                 ? new FrameProgress(FrameProgress.m_native_state_submitted, 1L, new byte[0])
                 : m_progress.removeFirst();
         }
+
+        @Override
+        public void releaseExecution(long runtimeToken, long ticketToken) {
+            m_released_ticket_tokens.add(ticketToken);
+        }
+
+        @Override
+        public void releaseFrameResources(long runtimeToken, long frameTableToken) {
+            m_released_table_tokens.add(frameTableToken);
+        }
+    }
+
+    @Test
+    void aFailedExecutionStillReleasesItsRegistryEntries() throws Exception {
+        PreparedFrame frame = prepareClearFrame();
+        FakeTransport transport = new FakeTransport();
+        transport.m_progress.add(
+            new FrameProgress(FrameProgress.m_native_state_failed, 1L, new byte[0]));
+        RenderingFrameExecutor executor = new RenderingFrameExecutor(transport, 9L, 16L);
+
+        assertThrows(RenderingOperationException.class,
+            () -> executor.execute(frame.m_plan, frame.m_requests, frame.m_tasks, null));
+
+        assertEquals(List.of(601L), transport.m_released_ticket_tokens);
+        assertEquals(List.of(501L), transport.m_released_table_tokens);
     }
 
     @Test
@@ -198,6 +225,10 @@ class RenderingFrameExecutorTests {
         assertEquals(3L, outcome.getLastReceiptSequence());
         assertArrayEquals(expectedReadback, outcome.getReadbackBytes());
         assertEquals(2, transport.m_requests.size());
+        /* The frame's registry entries are dropped as soon as the frame is terminal: a surface that
+           never releases them exhausts the runtime registry after a few hundred frames. */
+        assertEquals(List.of(601L), transport.m_released_ticket_tokens);
+        assertEquals(List.of(501L), transport.m_released_table_tokens);
         /* The enqueue request must carry the realized frame table token in its header. */
         MemorySegment enqueueRequest = MemorySegment.ofArray(transport.m_requests.get(1));
         assertEquals(501L, enqueueRequest.get(java.lang.foreign.ValueLayout.JAVA_LONG_UNALIGNED
