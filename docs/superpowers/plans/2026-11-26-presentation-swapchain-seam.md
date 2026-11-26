@@ -176,19 +176,41 @@ windows/linux，既没有 macOS 分支也没有 arm64；而 `Mod/build.gradle.kt
 image**，句柄域不通用——宿主 loader 造的 `VkPhysicalDevice` 到了我们这份 loader 的 trampoline 里
 就是 Invalid。
 
+### 7.3 假设被推翻，真因是"宿主根本没有 loader"
+
+按"两份 loader"假说做了一次对照：把库的 loader 依赖改成 `/opt/homebrew/lib/libvulkan.1.dylib`
+（`install_name_tool -change`，只作用于 `/tmp` 里的副本，不动仓库），客户端行为**完全不变**，
+同样的 `Invalid physicalDevice`。
+
+改用直接取证：启动客户端并轮询进程的动态库，它只加载了 LWJGL 解压出的那一份 ICD：
+
 ```
-otool -L  →  @rpath/libvulkan.1.dylib (current version 1.4.0)
-otool -l  →  LC_RPATH /Users/liuchenwenjun/VulkanSDK/1.4.363.1/macOS/lib
+/private/var/folders/.../lwjgl_liuchenwenjun/3.4.1-snapshot/arm64/libMoltenVK.dylib
 ```
 
-候选修法（按侵入性排序）：
+**进程里没有 `libvulkan.1.dylib`**。也就是说 Minecraft/LWJGL 直接调用 MoltenVK（ICD 级），
+而我们的库链接 Khronos loader——两者句柄域天然不通用，与 rpath 指向哪一份 loader 无关。
 
-1. 不链接 loader，改 `dlsym(RTLD_DEFAULT, "vkGetInstanceProcAddr")` 取宿主的入口，再按
-   `vkGetInstanceProcAddr(hostInstance, ...)` 取其余入口；需要把 Native 侧全局 `vk*` 调用改为经注入
-   的 dispatch。与"借用宿主设备"的原则一致，最正确也最费力。
-2. 把 rpath 指向宿主 loader（例如 `/opt/homebrew/lib`）以验证"两份 loader"假设；只适合当诊断手段，
-   不适合交付（机器相关）。
+结论（已排除的与待办的分开写）：
+
+- 已排除：Homebrew loader 与 SDK loader 的路径差异；`VK_KHR_portability_subset` 之类设备创建问题。
+- 真因：**调用链选错了实现**。宿主用 MoltenVK，我们用 loader。
+- 因此修复必须让 Native 侧不再自带实现选择，而是**绑定宿主已加载的实现**。曾尝试最小改动
+  （把 `BarriEwwNative` 的 `Vulkan::Vulkan` 改为 PRIVATE + FFM 库加
+  `-undefined dynamic_lookup`），但静态库的 PRIVATE 依赖仍以 `$<LINK_ONLY:...>` 传给最终链接，
+  dylib 仍带 `@rpath/libvulkan.1.dylib`；要真正剥离就得把 Vulkan 从静态库里拿掉、逐个测试目标
+  自行链接，爆炸半径过大，已回退（`Native/CMakeLists.txt` 与基线一致）。
+
+待办（按侵入性排序）：
+
+1. **运行时 dispatch 注入**：库内不直接引用 `vk*` 全局符号，改为启动时
+   `dlsym(RTLD_DEFAULT, "vkGetInstanceProcAddr")`（宿主以 RTLD_GLOBAL dlopen 时可见），
+   取不到再退回 `vn` 系统 loader；所有调用经该表的 `vkGetInstanceProcAddr(hostInstance, ...)`。
+   与"借用宿主设备"的原则一致，是正确方向，但要改动 Native 侧所有 Vulkan 调用点。
+2. **macOS 特化**：链接 MoltenVK（`$VULKAN_SDK/lib/libMoltenVK.dylib`）以便与宿主同实现。
+   代价是引入第二份 MoltenVK 状态，只适合作权宜手段。
 
 未验证：修复后能否在游戏里看到引擎清屏色。
+
 
 
