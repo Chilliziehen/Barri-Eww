@@ -97,8 +97,17 @@ VulkanDeviceCapabilityProvider::query(
     } catch (const std::invalid_argument& invalidHandles) {
         return std::unexpected(invalidHandles.what());
     }
+    return queryPhysicalDevice(context->physicalDevice(), create.m_device_generation);
+}
+
+std::expected<Rendering::Interoperability::DeviceCapabilityFacts, std::string_view>
+VulkanDeviceCapabilityProvider::queryPhysicalDevice(VkPhysicalDevice physicalDevice,
+                                                    std::uint64_t deviceGeneration) {
+    if (physicalDevice == VK_NULL_HANDLE) {
+        return std::unexpected("physical device handle must not be VK_NULL_HANDLE");
+    }
     VkPhysicalDeviceProperties properties{};
-    vkGetPhysicalDeviceProperties(context->physicalDevice(), &properties);
+    vkGetPhysicalDeviceProperties(physicalDevice, &properties);
 
     VkPhysicalDeviceVulkan12Features features12{};
     features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
@@ -108,10 +117,10 @@ VulkanDeviceCapabilityProvider::query(
     features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
     features2.pNext = &features12;
     features12.pNext = &features13;
-    vkGetPhysicalDeviceFeatures2(context->physicalDevice(), &features2);
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &features2);
 
     VulkanCapabilityInputs inputs;
-    inputs.m_device_generation = create.m_device_generation;
+    inputs.m_device_generation = deviceGeneration;
     inputs.m_graphics_queue_identifier = 0u;
     inputs.m_graphics_queue_flags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT
         | VK_QUEUE_TRANSFER_BIT;
@@ -144,12 +153,12 @@ VulkanDeviceCapabilityProvider::query(
     formatInputs.reserve(neutralFormats.size());
     for (const CommandStreamImageFormat imageFormat : neutralFormats) {
         const VkFormatFeatureFlags features =
-            optimalFeaturesOf(context->physicalDevice(), imageFormat);
+            optimalFeaturesOf(physicalDevice, imageFormat);
         const VkImageUsageFlags usage = isDepthFormat(imageFormat)
             ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
             : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         const std::uint32_t sampleCountBits =
-            probeSampleCounts(context->physicalDevice(), imageFormat, usage);
+            probeSampleCounts(physicalDevice, imageFormat, usage);
         VulkanFormatCapabilityInput formatInput;
         formatInput.m_format_code = static_cast<std::uint32_t>(imageFormat);
         formatInput.m_features = features;

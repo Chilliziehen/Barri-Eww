@@ -6,17 +6,16 @@ import BarriEww.Mod.BarriEwwClientInitializer;
 import BarriEww.Mod.CorePresentationRuntimeFactory;
 import BarriEww.Mod.MinecraftClearTakeoverReadiness;
 import BarriEww.Mod.MinecraftVulkanBootstrapHandles;
-import BarriEww.Mod.MinecraftHostColorTexture;
 import BarriEww.Mod.PresentationGenerationInputs;
 import BarriEww.Mod.PresentationTakeoverCoordinator;
 import BarriEww.Mod.RenderingRuntimeHost;
 import BarriEww.Mod.RenderingRuntimeHostFactory;
+import BarriEww.Mod.SwapchainPresentationFrame;
 import com.mojang.blaze3d.systems.CommandEncoderBackend;
 import com.mojang.blaze3d.systems.GpuSurface;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vulkan.VulkanDevice;
 import com.mojang.blaze3d.vulkan.VulkanGpuSurface;
-import net.minecraft.client.Minecraft;
 import java.nio.file.Path;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -58,6 +57,9 @@ public abstract class VulkanGpuSurfaceMixin {
 
     @Unique
     private RenderingRuntimeHost barrieww$m_rendering_runtime_host;
+
+    @Unique
+    private long barrieww$m_execution_sequence;
 
     /**
      * @note ThreadSafety: Called once at constructor TAIL on Minecraft's render initialization thread.
@@ -178,21 +180,24 @@ public abstract class VulkanGpuSurfaceMixin {
         CommandEncoderBackend commandEncoderBackend,
         GpuTextureView sourceTextureView,
         CallbackInfo callbackInformation) {
-        /* Minecraft just rendered into its main target, so this is the one moment where the declared
-           attachment layout is true; the host imports it once per texture identity and extent. */
-        RenderingRuntimeHost renderingRuntimeHost = barrieww$m_rendering_runtime_host;
-        if (renderingRuntimeHost != null && renderingRuntimeHost.isOpen()) {
-            Minecraft minecraft = Minecraft.getInstance();
-            MinecraftHostColorTexture.tryCapture(
-                    minecraft == null ? null : minecraft.gameRenderer,
-                    org.lwjgl.vulkan.VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-                .ifPresent(renderingRuntimeHost::importHostColorTexture);
-        }
         PresentationTakeoverCoordinator coordinator =
             barrieww$m_presentation_takeover_coordinator;
-        if (coordinator != null && coordinator.isTakenOver()) {
-            callbackInformation.cancel();
+        if (coordinator == null || !coordinator.isTakenOver()) {
+            return;
         }
+
+        /* The presentation runtime acquired the swapchain image for this frame, so the engine can
+           write that image directly and the blit has nothing left to do. */
+        RenderingRuntimeHost renderingRuntimeHost = barrieww$m_rendering_runtime_host;
+        if (renderingRuntimeHost != null && renderingRuntimeHost.isOpen()) {
+            BarriEww.Core.Interoperability.PresentationAcquiredImage acquiredImage =
+                coordinator.acquiredFrameImage();
+            if (SwapchainPresentationFrame.render(renderingRuntimeHost, acquiredImage,
+                    barrieww$next_execution_sequence())) {
+                coordinator.markFrameRendered();
+            }
+        }
+        callbackInformation.cancel();
     }
 
     /**
@@ -211,9 +216,21 @@ public abstract class VulkanGpuSurfaceMixin {
             return;
         }
 
-        coordinator.presentFrame();
+        if (coordinator.hasRenderedFrame()) {
+            coordinator.presentRenderedFrame(SwapchainPresentationFrame.presentedSourceLayout());
+        } else {
+            coordinator.presentFrame();
+        }
         m_swapchain_suboptimal = coordinator.requiresReconfiguration();
         callbackInformation.cancel();
+    }
+
+    /**
+     * @return long Monotonic execution sequence of this surface's presentation frames
+     */
+    @Unique
+    private long barrieww$next_execution_sequence() {
+        return ++barrieww$m_execution_sequence;
     }
 
     /**

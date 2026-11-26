@@ -33,6 +33,9 @@ public final class NativeRenderingRuntimeTransport implements RenderingRuntimeTr
     private final long m_device_generation;
     private final long m_host_owner_generation;
     private final long m_drain_timeout_nanoseconds;
+    /** Capabilities the attach response reported; null until a device is attached. */
+    private BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities
+            m_device_capabilities;
     private NativeRenderingProtocolBinding m_binding;
 
     /**
@@ -107,7 +110,45 @@ public final class NativeRenderingRuntimeTransport implements RenderingRuntimeTr
                 throw failure("attachDevice", "the attach call failed", invocationFailure);
             }
             requireSuccess(response, operationStatus, "attachDevice", runtimeToken);
+            try {
+                m_device_capabilities = readDeviceCapabilities(
+                        BarriEww.Core.Rendering.Interoperability.RenderingResponseReader.decode(
+                                response));
+            } catch (RuntimeException decodeFailure) {
+                m_device_capabilities = null;
+            }
         }
+    }
+
+    /**
+     * @note ThreadSafety: Pure function over an immutable response view; visible for tests.
+     * Reads the optional device-capability section of a response. A response without it leaves the
+     * caller without a device description instead of inventing one.
+     *
+     * @param BarriEww.Core.Rendering.Interoperability.RenderingResponseView view Decoded response
+     * @return BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities Reported
+     *         capabilities, or null when the section is absent or malformed
+     */
+    static BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities
+            readDeviceCapabilities(
+                BarriEww.Core.Rendering.Interoperability.RenderingResponseView view) {
+        if (view.findSection(BarriEww.Core.Rendering.Interoperability.RenderingResponseView
+                .m_section_device_capabilities).isEmpty()) {
+            return null;
+        }
+        try {
+            return BarriEww.Core.Rendering.Interoperability.RenderingResponseReader
+                    .readDeviceCapabilities(view);
+        } catch (BarriEww.Core.Rendering.Foundation.RenderingOperationException | RuntimeException
+                capabilityFailure) {
+            return null;
+        }
+    }
+
+    @Override
+    public BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities
+            getDeviceCapabilities() {
+        return m_device_capabilities;
     }
 
     @Override

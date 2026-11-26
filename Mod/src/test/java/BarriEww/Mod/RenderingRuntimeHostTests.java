@@ -33,6 +33,8 @@ final class RenderingRuntimeHostTests {
         private boolean m_drain_fails;
         private boolean m_destroy_fails;
         private boolean m_import_fails;
+        private BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities
+            m_device_capabilities;
 
         @Override
         public long createRuntime() throws RenderingOperationException {
@@ -62,6 +64,12 @@ final class RenderingRuntimeHostTests {
                 long runtimeToken) {
             m_calls.add("frame-transport:" + runtimeToken);
             return new FakeFrameTransport();
+        }
+
+        @Override
+        public BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities
+                getDeviceCapabilities() {
+            return m_device_capabilities;
         }
 
         @Override
@@ -177,8 +185,36 @@ final class RenderingRuntimeHostTests {
     }
 
     @Test
-    void closeIsIdempotent() {
+    void openIsRefusedWhenAlreadyOpenOrAlreadyClosed() {
         FakeTransport transport = new FakeTransport();
+        RenderingRuntimeHost host = new RenderingRuntimeHost(transport, m_handles, m_logger,
+            1000000L);
+
+        assertTrue(host.open());
+        /* A second open keeps the existing runtime instead of creating another one. */
+        assertTrue(host.open());
+        assertEquals(List.of("create", "attach:77"), transport.m_calls);
+
+        host.close();
+        assertFalse(host.open());
+        assertEquals(List.of("create", "attach:77", "drain:77", "destroy:77", "close"),
+            transport.m_calls);
+    }
+
+    @Test
+    void openRejectsACreateThatReturnsNoToken() {
+        FakeTransport transport = new FakeTransport();
+        transport.m_create_result = 0L;
+        RenderingRuntimeHost host = new RenderingRuntimeHost(transport, m_handles, m_logger,
+            1000000L);
+
+        assertFalse(host.open());
+        assertTrue(host.isDisabled());
+        assertEquals(List.of("create"), transport.m_calls);
+    }
+
+    @Test
+    void closeIsIdempotent() {        FakeTransport transport = new FakeTransport();
         RenderingRuntimeHost host = new RenderingRuntimeHost(transport, m_handles, m_logger,
             1000000L);
         assertTrue(host.open());

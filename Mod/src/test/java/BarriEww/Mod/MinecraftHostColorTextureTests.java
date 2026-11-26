@@ -130,6 +130,8 @@ final class MinecraftHostColorTextureTests {
     private static final class ImportRecordingTransport implements RenderingRuntimeTransport {
         private final List<String> m_calls = new ArrayList<>();
         private boolean m_import_fails;
+        private BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities
+            m_device_capabilities;
 
         @Override
         public long createRuntime() {
@@ -146,6 +148,12 @@ final class MinecraftHostColorTextureTests {
         public BarriEww.Core.Rendering.Interoperability.RenderingFrameTransport createFrameTransport(
                 long runtimeToken) {
             throw new IllegalStateException("this fake does not execute frames");
+        }
+
+        @Override
+        public BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities
+                getDeviceCapabilities() {
+            return m_device_capabilities;
         }
 
         @Override

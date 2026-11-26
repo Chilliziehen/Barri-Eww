@@ -11,6 +11,7 @@
 #include "BarriEww/Rendering/Interoperability/UploadPlan.hpp"
 #include "BarriEww/Rendering/Interoperability/VulkanResourceManager.hpp"
 #include "BarriEww/Vulkan/UploadExecutor.hpp"
+#include "BarriEww/Vulkan/VulkanDeviceCapabilityProvider.hpp"
 #include "BarriEww/Vulkan/VulkanDeviceRuntimeBinding.hpp"
 
 #include <cstddef>
@@ -301,6 +302,44 @@ std::uint32_t RenderingRuntimeBoundary::attachVulkanDevice(
                                     "the runtime rejected a device backend");
     }
     runtime->retainDeviceOwner(std::move(deviceBinding.value()));
+    /* The create request may carry placeholder bootstrap handles; only the attach arguments are
+       guaranteed to be real device objects, so capabilities are queried from those. A query that
+       cannot verify them (fixture handles) leaves the attach successful without capabilities
+       instead of inventing values. */
+    if (!runtime->hasDeviceCapabilities()) {
+        const auto verifiedCapabilities = VulkanDeviceCapabilityProvider::queryPhysicalDevice(
+            reinterpret_cast<VkPhysicalDevice>(static_cast<std::uintptr_t>(physicalDevice)),
+            runtime->getDeviceGeneration());
+        if (verifiedCapabilities.has_value()) {
+            runtime->retainDeviceCapabilities(verifiedCapabilities.value());
+        }
+    }
+    if (runtime->hasDeviceCapabilities()) {
+        ResponseDescription description;
+        description.m_operation_status = RenderingProtocol::m_operation_status_success;
+        description.m_runtime_token = runtimeToken;
+        description.m_subject_token = runtimeToken;
+        description.m_execution_state = static_cast<std::uint32_t>(runtime->getState());
+        description.m_operation_name = "attachVulkanDevice";
+        description.m_detail = "ok";
+        description.m_device_capabilities = runtime->getDeviceCapabilities().m_device;
+        description.m_format_capabilities = runtime->getDeviceCapabilities().m_formats;
+        ExecutionProgressDescription progress;
+        progress.m_state = static_cast<std::uint32_t>(runtime->getState());
+        description.m_progress = progress;
+        const std::uint64_t requiredByteCount =
+            RenderingResponseEncoder::requiredResponseBytes(description);
+        if (requiredByteCount > responseCapacity) {
+            return RenderingProtocol::m_operation_status_buffer_too_small;
+        }
+        const auto written = RenderingResponseEncoder::writeResponse(
+            description, std::span<std::byte>(static_cast<std::byte*>(responseBytes),
+                                              static_cast<std::size_t>(responseCapacity)));
+        if (!written.has_value()) {
+            return RenderingProtocol::m_operation_status_budget_exceeded;
+        }
+        return RenderingProtocol::m_operation_status_success;
+    }
     return writeSuccessResponse(responseBytes, responseCapacity, runtimeToken, 0u,
                                 static_cast<std::uint32_t>(runtime->getState()), 0u,
                                 "attachVulkanDevice", "ok", runtimeToken);

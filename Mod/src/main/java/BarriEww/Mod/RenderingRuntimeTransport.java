@@ -25,6 +25,16 @@ public interface RenderingRuntimeTransport extends AutoCloseable {
     void attachDevice(long runtimeToken) throws RenderingOperationException;
 
     /**
+     * @note ThreadSafety: Render thread, after {@link #attachDevice(long)}.
+     * Reports the device capabilities the attach verified. It is null when the boundary reported
+     * none, so a caller must not invent a device description.
+     *
+     * @return BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities Reported
+     *         capabilities, or null when absent
+     */
+    BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities getDeviceCapabilities();
+
+    /**
      * @param long runtimeToken Token to drain
      * @param long timeoutNanoseconds Bounded wait budget
      * @throws RenderingOperationException When the drain is rejected

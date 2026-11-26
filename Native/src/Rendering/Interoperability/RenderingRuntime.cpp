@@ -207,6 +207,13 @@ const DeviceCapabilityFacts& RenderingRuntime::getDeviceCapabilities() const {
     return m_capabilities.value();
 }
 
+void RenderingRuntime::retainDeviceCapabilities(DeviceCapabilityFacts capabilities) {
+    if (m_capabilities.has_value()) {
+        throw std::logic_error("runtime already retained device capabilities");
+    }
+    m_capabilities = std::move(capabilities);
+}
+
 bool RenderingRuntime::beginDrain() {
     const std::lock_guard<std::mutex> stateLock(m_state_mutex);
     if (m_state != RuntimeState::OPEN) {

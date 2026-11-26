@@ -261,6 +261,16 @@ public:
     [[nodiscard]] const DeviceCapabilityFacts& getDeviceCapabilities() const;
 
     /**
+     * @note ThreadSafety: Owner thread; call once, right after the device backend was attached.
+     * Retains capabilities that only became verifiable once a real device was attached, so a create
+     * that ran before the device was wired still publishes them to the host.
+     *
+     * @param DeviceCapabilityFacts capabilities Verified facts of that device
+     * @throws std::logic_error When capabilities were already retained
+     */
+    void retainDeviceCapabilities(DeviceCapabilityFacts capabilities);
+
+    /**
      * @return bool Whether the runtime entered the draining state from OPEN
      */
     bool beginDrain();

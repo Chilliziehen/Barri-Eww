@@ -283,6 +283,34 @@ int main() {
             exitCode = 21;
         }
     }
+    if (exitCode == 0) {
+        /* The attach carries the device facts a host needs before it compiles a frame; without
+           them it cannot describe the device at all. */
+        const std::span<const std::byte> capabilitiesSection = findResponseSection(
+            std::span<const std::byte>(response.data(), response.size()),
+            RenderingProtocol::m_section_device_capabilities);
+        if (capabilitiesSection.size() < RenderingProtocol::m_device_capabilities_stride) {
+            std::printf("attach reported no device capabilities\n");
+            exitCode = 22;
+        } else {
+            std::printf("attach capabilities: generation=%llu maxImage2D=%u maxColorAttachments=%u "
+                        "featureMask=0x%llx\n",
+                        static_cast<unsigned long long>(
+                            readUint64(capabilitiesSection,
+                                       RenderingProtocol::
+                                           m_device_capabilities_device_generation_offset)),
+                        readUint32(capabilitiesSection,
+                                   RenderingProtocol::
+                                       m_device_capabilities_maximum_image_dimension_offset),
+                        readUint32(capabilitiesSection,
+                                   RenderingProtocol::
+                                       m_device_capabilities_maximum_color_attachments_offset),
+                        static_cast<unsigned long long>(
+                            readUint64(capabilitiesSection,
+                                       RenderingProtocol::
+                                           m_device_capabilities_feature_mask_offset)));
+        }
+    }
 
     std::vector<std::byte> firstFrameReadback;
     std::vector<std::byte> secondFrameReadback;

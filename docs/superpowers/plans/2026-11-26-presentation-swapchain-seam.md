@@ -85,3 +85,52 @@
   `Upload executor receives the plan, entries and payload` 在**改动前**就在进程退出期
   SIGSEGV（已用 `git stash` 对照确认），断言本身全通过；单独处理。
 - Core 行覆盖率余量约 13 行，主因是 `NativePresentationRuntime` 既有的错误分支。
+
+## 6. 最后一公里已接线（同日第二轮）
+
+### 6.1 关键坑：create 请求带的是占位句柄
+
+第一版把能力查询放在 `attachVulkanDevice` 里、用 `runtime->getCreate()` 的句柄，结果真机
+**SIGSEGV**：`vkGetPhysicalDeviceProperties` 拿到的是 create 夹具里的 `0x2`。真机句柄只从
+attach 参数进来。
+
+修法：`VulkanDeviceCapabilityProvider::queryPhysicalDevice(VkPhysicalDevice, deviceGeneration)`
+（物理设备级查询不需要 instance 分发），`query(RuntimeCreate)` 保留为"句柄齐全时"的入口并委托它；
+`attachVulkanDevice` 用 **attach 参数**的物理设备查询。查询失败（夹具句柄）不阻断 attach，只是
+不上报能力，既有假句柄测试因此仍然成立。
+
+真机输出：`attach capabilities: generation=7 maxImage2D=32768 maxColorAttachments=8 featureMask=0x5f`
+（0x5f = dynamicRendering|sync2|BDA|descriptorIndexing|timeline|dynamicRenderingExtension，无 rayTracing）。
+
+### 6.2 能力如何到编译器
+
+| 层 | 变化 |
+|---|---|
+| `RenderingRuntime` | 新增 `retainDeviceCapabilities(DeviceCapabilityFacts)`（重复保留抛 `logic_error`） |
+| `RenderingRuntimeBoundary::attachVulkanDevice` | attach 成功后查询并保留能力；响应带 `DeviceCapabilities128` + `FormatCapabilities32` 段 |
+| `RenderingRuntimeTransport` | 新增 `getDeviceCapabilities()` |
+| `NativeRenderingRuntimeTransport` | attach 后解码响应；`readDeviceCapabilities(RenderingResponseView)` 为包内可见纯函数（缺失/畸形段返回 null） |
+| `RenderingRuntimeHost` | `open()` 用 `toDeviceCapabilities()` 转换并保存；`getDeviceCapabilities()` |
+| `RenderingDeviceCapabilities` / `RenderingFormatCapabilities` | 构造函数改为 public（宿主侧构造能力快照的需要） |
+
+### 6.3 宿主接线
+
+- 新增 `Mod/SwapchainPresentationFrame`（非 mixin、可单测）：取图 → 导入（`UNDEFINED` 布局）→
+  `HostColorFrame.preparePresentation` → `executeHostColorFrame`；任一步不可用返回 false。
+  无设备能力或未知中性格式时**直接放弃**，不猜数值。
+- `VulkanGpuSurfaceMixin`：`blitFromTexture` 在 takeover 时调用它并在成功时 `markFrameRendered()`；
+  `present()` 按 `hasRenderedFrame()` 选 `presentRenderedFrame(COLOR_ATTACHMENT_OPTIMAL)` 或旧 clear 路径。
+  同时把执行序列号放进 `@Unique long` 字段。
+- `RenderingRuntimeHost.executeHostColorFrame` 改为**缓存一个帧传输**：每帧新建会每帧重新解析
+  native 库（`SymbolLookup.libraryLookup` 在首次使用时打开），开销不可接受；`close()` 释放它并
+  吞掉关闭失败。
+
+### 6.4 验证状态
+
+- Native `ctest` 245/245；`BarriEwwClearGraphIntegrationTests` 真机三帧各 256/256 texel，
+  并打印出 attach 上报的能力；Core `test`+`nativeIntegrationTest`+`verifyNaming`(0)+jacoco 0.9012；
+  Mod `test`+jacoco 0.9017、`assemble` 通过。
+- **未验证**：游戏内真实像素。Minecraft 未启动，mixin 只在决策层被单测覆盖；上屏结果需要一次
+  实机运行确认（观感：清屏色应为引擎的 (0.05,0.10,0.20)，而不是呈现运行时内置的 (0.08,0.72,0.93)）。
+- 覆盖率余量：Mod 约 1.5 行、Core 约 13 行——下一轮任何 Mod 改动都必须同时补测试。
+

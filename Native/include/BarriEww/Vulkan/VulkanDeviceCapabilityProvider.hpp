@@ -26,6 +26,21 @@ public:
     query(const Rendering::Interoperability::RuntimeCreate& create) override;
 
     /**
+     * @note ThreadSafety: Stateless query on the owner thread.
+     * Queries verified facts from a physical device directly, which is what a host can offer once
+     * it attached a real device: a create request may still carry placeholder bootstrap handles.
+     * Physical-device limits and features need no instance dispatch.
+     *
+     * @param VkPhysicalDevice physicalDevice Borrowed real physical device
+     * @param std::uint64_t deviceGeneration Generation the facts describe
+     * @return std::expected<DeviceCapabilityFacts, std::string_view> Verified facts, or a stable
+     *         reason they could not be read
+     */
+    [[nodiscard]] static std::expected<Rendering::Interoperability::DeviceCapabilityFacts,
+                                       std::string_view>
+    queryPhysicalDevice(VkPhysicalDevice physicalDevice, std::uint64_t deviceGeneration);
+
+    /**
      * @param VkPhysicalDevice physicalDevice Borrowed physical device
      * @param CommandStreamImageFormat imageFormat Neutral format to probe
      * @param VkFormatFeatureFlags features Optimal-tiling features of that format

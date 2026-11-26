@@ -36,6 +36,8 @@ public final class RenderingRuntimeHost implements AutoCloseable {
     private final java.util.Map<Long, Long> m_registration_tokens_by_image = new java.util.HashMap<>();
     private final java.util.Map<Long, Integer> m_image_extents_by_handle = new java.util.HashMap<>();
     private long m_last_registration_token;
+    private BarriEww.Core.Rendering.Foundation.DeviceCapabilities m_device_capabilities;
+    private RenderingFrameTransport m_frame_transport;
     private long m_runtime_token;
     private boolean m_is_disabled;
     private boolean m_is_closed;
@@ -81,6 +83,11 @@ public final class RenderingRuntimeHost implements AutoCloseable {
                                 "create returned no runtime token", null));
             }
             m_transport.attachDevice(createdToken);
+            final BarriEww.Core.Rendering.Interoperability.RenderingDeviceCapabilities
+                    reportedCapabilities = m_transport.getDeviceCapabilities();
+            m_device_capabilities = reportedCapabilities == null
+                ? null
+                : reportedCapabilities.toDeviceCapabilities();
         } catch (RuntimeException | RenderingOperationException openFailure) {
             m_is_disabled = true;
             m_logger.error("Rendering runtime open failed; this surface stays on vanilla rendering",
@@ -95,6 +102,14 @@ public final class RenderingRuntimeHost implements AutoCloseable {
         m_logger.info("Rendering runtime opened with token 0x{}",
                 Long.toHexString(createdToken));
         return true;
+    }
+
+    /**
+     * @return BarriEww.Core.Rendering.Foundation.DeviceCapabilities The verified device the attach
+     *         reported, or null when the boundary reported none
+     */
+    public BarriEww.Core.Rendering.Foundation.DeviceCapabilities getDeviceCapabilities() {
+        return m_device_capabilities;
     }
 
     /**
@@ -177,12 +192,14 @@ public final class RenderingRuntimeHost implements AutoCloseable {
                     .STALE_HANDLE, null, 0L, null, "executeHostColorFrame",
                     "this host has no open runtime", null));
         }
-        try (RenderingFrameTransport frameTransport =
-                 m_transport.createFrameTransport(m_runtime_token)) {
-            RenderingFrameExecutor executor = new RenderingFrameExecutor(frameTransport,
-                m_runtime_token, m_frame_poll_budget_iterations);
-            return frame.execute(executor);
+        /* One frame transport per runtime: creating it resolves the native library, so a per-frame
+           transport would reopen the library on every frame. */
+        if (m_frame_transport == null) {
+            m_frame_transport = m_transport.createFrameTransport(m_runtime_token);
         }
+        RenderingFrameExecutor executor = new RenderingFrameExecutor(m_frame_transport,
+            m_runtime_token, m_frame_poll_budget_iterations);
+        return frame.execute(executor);
     }
 
     /**
@@ -226,6 +243,15 @@ public final class RenderingRuntimeHost implements AutoCloseable {
         m_is_closed = true;
         final long tokenToDestroy = m_runtime_token;
         m_runtime_token = 0L;
+        final RenderingFrameTransport frameTransport = m_frame_transport;
+        m_frame_transport = null;
+        if (frameTransport != null) {
+            try {
+                frameTransport.close();
+            } catch (RuntimeException closeFailure) {
+                m_logger.error("Rendering frame transport close failed", closeFailure);
+            }
+        }
         if (tokenToDestroy != 0L) {
             try {
                 m_transport.drainRuntime(tokenToDestroy, m_drain_timeout_nanoseconds);

@@ -34,14 +34,14 @@ public final class RenderingDeviceCapabilities {
     private final int m_format_count;
     private final List<RenderingFormatCapabilities> m_format_capabilities;
 
-    RenderingDeviceCapabilities(long deviceGeneration, int graphicsQueueIdentifier,
-                                int maximumImageDimension, long graphicsQueueOperationBits,
-                                int maximumColorAttachmentCount,
-                                long maximumStorageBufferRange,
-                                long uniformBufferOffsetAlignment,
-                                long storageBufferOffsetAlignment, long enabledFeatureMask,
-                                int firstFormat, int formatCount,
-                                List<RenderingFormatCapabilities> formatCapabilities) {
+    public RenderingDeviceCapabilities(long deviceGeneration, int graphicsQueueIdentifier,
+                                       int maximumImageDimension, long graphicsQueueOperationBits,
+                                       int maximumColorAttachmentCount,
+                                       long maximumStorageBufferRange,
+                                       long uniformBufferOffsetAlignment,
+                                       long storageBufferOffsetAlignment, long enabledFeatureMask,
+                                       int firstFormat, int formatCount,
+                                       List<RenderingFormatCapabilities> formatCapabilities) {
         m_device_generation = deviceGeneration;
         m_graphics_queue_identifier = graphicsQueueIdentifier;
         m_maximum_image_dimension = maximumImageDimension;
