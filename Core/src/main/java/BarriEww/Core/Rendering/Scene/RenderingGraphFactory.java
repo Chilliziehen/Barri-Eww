@@ -2,18 +2,23 @@ package BarriEww.Core.Rendering.Scene;
 
 import BarriEww.Core.Rendering.Foundation.ResourceHandle;
 import BarriEww.Core.Rendering.Foundation.ResourceRange;
+import BarriEww.Core.Rendering.Graph.AttachmentConfiguration;
+import BarriEww.Core.Rendering.Graph.AttachmentLoadPolicy;
 import BarriEww.Core.Rendering.Graph.GraphDefinition;
 import BarriEww.Core.Rendering.Graph.GraphIdentityAllocator;
 import BarriEww.Core.Rendering.Graph.GraphOutputDeclaration;
 import BarriEww.Core.Rendering.Graph.GraphOutputKind;
 import BarriEww.Core.Rendering.Graph.GraphValidationException;
+import BarriEww.Core.Rendering.Graph.PassAttachmentConfiguration;
 import BarriEww.Core.Rendering.Graph.PassExecutionDomain;
 import BarriEww.Core.Rendering.Graph.PassSideEffect;
+import BarriEww.Core.Rendering.Graph.RenderArea;
 import BarriEww.Core.Rendering.Graph.RenderPassNode;
 import BarriEww.Core.Rendering.Graph.RenderingDescription;
 import BarriEww.Core.Rendering.Graph.ResourceAccess;
 import BarriEww.Core.Rendering.Graph.ResourceReference;
 import BarriEww.Core.Rendering.Graph.ResourceStorePolicy;
+import BarriEww.Core.Rendering.Graph.WriteCoverage;
 import BarriEww.Core.Rendering.Graph.WriteCoverage;
 import BarriEww.Core.Rendering.Resources.ResourceUsage;
 import java.util.List;
@@ -32,6 +37,60 @@ public final class RenderingGraphFactory {
     public static final String m_presentation_output_name = "clear.color";
 
     private RenderingGraphFactory() {
+    }
+
+    /**
+     * @note ThreadSafety: Pure function over immutable values.
+     * Builds the minimal frame of a host-owned colour image: one clear producer writes the colour
+     * attachment and a READBACK output exposes the same image, so the runtime copies it to host bytes
+     * when the frame completes. It carries no depth attachment because a host colour target is not
+     * paired with engine-owned depth.
+     *
+     * @param long graphIdentifier Stable graph identity
+     * @param long definitionRevision Revision of this definition
+     * @param ResourceHandle colorImage Host-owned colour image
+     * @param ResourceRange colorRange Colour image range
+     * @param double[] clearColor Four clear values written by the producer
+     * @param int width Rendered width in texels
+     * @param int height Rendered height in texels
+     * @param String readbackOutputName Name of the single readback output
+     * @param GraphIdentityAllocator identityAllocator Allocator of the graph identities
+     * @return GraphDefinition Definition with one clear producer and one readback output
+     * @throws GraphValidationException When an identity cannot be allocated
+     */
+    public static GraphDefinition createHostColorGraph(long graphIdentifier,
+                                                       long definitionRevision,
+                                                       ResourceHandle colorImage,
+                                                       ResourceRange colorRange,
+                                                       double[] clearColor, int width, int height,
+                                                       String readbackOutputName,
+                                                       GraphIdentityAllocator identityAllocator)
+            throws GraphValidationException {
+        Objects.requireNonNull(colorImage, "colorImage");
+        Objects.requireNonNull(colorRange, "colorRange");
+        Objects.requireNonNull(clearColor, "clearColor");
+        Objects.requireNonNull(readbackOutputName, "readbackOutputName");
+        Objects.requireNonNull(identityAllocator, "identityAllocator");
+        if (graphIdentifier <= 0L || definitionRevision <= 0L) {
+            throw new IllegalArgumentException("graph and revision must be positive");
+        }
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("host colour extent must be positive");
+        }
+        final long clearPassIdentifier = identityAllocator.allocateIdentifier();
+        AttachmentConfiguration colorAttachment = new AttachmentConfiguration(0,
+                ResourceReference.forLeaf(colorImage, colorRange), AttachmentLoadPolicy.CLEAR,
+                ResourceStorePolicy.STORE, clearColor.clone(), WriteCoverage.FULL_RANGE, false);
+        PassAttachmentConfiguration attachments = new PassAttachmentConfiguration(
+                List.of(colorAttachment), null, new RenderArea(0, 0, width, height));
+        RenderPassNode clearPass = new RenderPassNode(clearPassIdentifier, "hostClear",
+                new RenderingDescription(List.of(), List.of(), null, attachments),
+                PassExecutionDomain.GRAPHICS, PassSideEffect.NONE);
+        List<GraphOutputDeclaration> outputs = List.of(new GraphOutputDeclaration(
+                readbackOutputName, ResourceReference.forLeaf(colorImage, colorRange),
+                GraphOutputKind.READBACK, ResourceUsage.HOST_READ));
+        return new GraphDefinition(graphIdentifier, definitionRevision, List.of(clearPass),
+                List.of(), List.of(), List.of(), outputs, 0L);
     }
 
     /**

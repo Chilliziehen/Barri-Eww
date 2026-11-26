@@ -101,3 +101,21 @@ void importExternalImage(long registrationToken, long imageHandle, int neutralFo
 - 门禁：Mod `build`（jacoco 0.9045）通过；Core `test`/`verifyNaming`/`jacoco` 绿。
 - 尚未做：把导入的 token 真正写进一张图（需要图定义 + 帧执行驱动）；因此 Mod 侧的
   `RenderingFrameTransport` 实现与 `host.executeFrame` 仍暂缓，等这条链有真帧可跑时一起接入。
+
+## 6. 宿主帧定义与像素比对（2026-11-25）
+
+- `RenderingGraphFactory.createHostColorGraph(...)`：只有颜色槽 0（无深度），`AttachmentLoadPolicy.CLEAR`
+  + `FULL_RANGE`，输出一个 `READBACK/HOST_READ`（与图片同叶）。
+- `Interoperability/HostColorFrame.prepare(...)`：建 BORROWED 图片描述（`COLOR_ATTACHMENT|TRANSFER_SOURCE`）、
+  注册表、定义、prepare/freeze/compile、`ResourceRequestEntry(..., externalRegistrationIdentifier = token)`、
+  scope-only 批次、回读窗口；`execute(RenderingFrameExecutor)` 返回回读字节。
+- `HostColorFrame.countMatchingTexels/matchesClearColor`：按 8 位四舍五入比较 RGBA，逐 texel 精确匹配，
+  不接受容差。
+- 测试：`HostColorFrameTests` 覆盖"借用 + 清屏 + 回读输出 + 单 graphics pass + 零任务批次"、
+  执行返回字节、缺 token 拒绝、像素比对（含单通道差 1、空/奇数长度、null）。
+- **未接线的最后一段**：FFM 帧传输实现（`RenderingFrameTransport` 的 `NativeRenderingProtocolBinding`
+  版本）与 Mod 的每帧调用。它是纯设备路径：没有真实设备时只能走到"未挂设备 → OPERATION_FAILED"
+  的失败分支。当前 Core 覆盖率余量 23 行、Mod 约 4 行，塞入约 120 行不可覆盖代码会直接破 90% 门禁，
+  因此按既定原则（不以 SKIP/豁免代替）暂缓；设备侧的证据目前由
+  `Native/tests/Rendering/Execution/ClearGraphIntegrationTests.cpp` 提供（导入宿主图像 + 纯 LOAD 帧 →
+  256/256 texel 匹配）。
