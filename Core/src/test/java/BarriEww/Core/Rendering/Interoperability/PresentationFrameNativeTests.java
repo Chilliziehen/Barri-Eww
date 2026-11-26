@@ -1,0 +1,98 @@
+package BarriEww.Core.Rendering.Interoperability;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import BarriEww.Core.CommandStream.CommandStreamImageFormat;
+import BarriEww.Core.Interoperability.PresentationBootstrapHandles;
+import BarriEww.Core.Rendering.Foundation.DeviceCapabilities;
+import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
+import BarriEww.Core.Rendering.Foundation.FormatCapabilities;
+import BarriEww.Core.Rendering.Foundation.RenderingLimits;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.nio.ByteOrder;
+import java.nio.file.Path;
+import java.util.Map;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/**
+ * @note ThreadSafety: JUnit creates a fresh instance per test method; no shared state.
+ * Proves a presentation-only frame (a PRESENTATION output and no readback declaration) is accepted
+ * by the real Native decoder, not just by the golden generator. The runtime has no device attached,
+ * so the expected outcome is the boundary's own business failure rather than a decode rejection.
+ */
+@Tag("nativeIntegration")
+class PresentationFrameNativeTests {
+    private static final ValueLayout.OfLong m_long_layout =
+            ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
+    private static final ExecutionIdentity m_execution_identity =
+            new ExecutionIdentity(7301L, 1L, 1L, 0L);
+
+    private static DeviceCapabilities createCapabilities() {
+        return new DeviceCapabilities(7L, 0, 0b111L, 16384, 8, 1073741824L, 256L, 16L, true, true,
+                true, false, false, false, Map.of(2,
+                        new FormatCapabilities(2, 0b11L, 0b1, true, false)));
+    }
+
+    @Test
+    void presentationOnlyFrameIsDecodedAndRejectedOnlyByTheMissingDevice() throws Exception {
+        String nativeLibraryPath = System.getProperty("barrieww.nativeLibraryPath");
+        assertTrue(nativeLibraryPath != null && !nativeLibraryPath.isBlank(),
+                "barrieww.nativeLibraryPath is required");
+        HostColorFrame frame = HostColorFrame.preparePresentation(7301L, 1L, m_execution_identity,
+                CommandStreamImageFormat.B8G8R8A8_UNORM, 16, 16,
+                new double[] {0.05, 0.10, 0.20, 1.0}, "swapchain.color", 9001L,
+                createCapabilities(), RenderingLimits.createDevelopmentDefaults(), 1L);
+
+        byte[] createRequestBytes = RenderingRuntimeRequestWriter.buildCreateRequest(
+                new PresentationBootstrapHandles(11L, 22L, 33L, 44L, 55L, 55L, 0, 0),
+                RenderingLimits.createDevelopmentDefaults());
+        NativeRenderingProtocolBinding binding =
+                NativeRenderingProtocolBinding.open(Path.of(nativeLibraryPath));
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment request = arena.allocate(createRequestBytes.length, 8L);
+            MemorySegment.copy(createRequestBytes, 0, request, ValueLayout.JAVA_BYTE, 0L,
+                    createRequestBytes.length);
+            MemorySegment response = arena.allocate(65536L, 8L);
+            assertEquals(RenderingResponseView.m_operation_status_success,
+                    binding.createRenderingRuntime(request, response));
+            long runtimeToken = response.get(m_long_layout, 32L);
+            assertTrue(runtimeToken > 0L);
+
+            byte[] realizeBytes = encodeRealize(frame);
+            MemorySegment realizeRequest = arena.allocate(realizeBytes.length, 8L);
+            MemorySegment.copy(realizeBytes, 0, realizeRequest, ValueLayout.JAVA_BYTE, 0L,
+                    realizeBytes.length);
+
+            assertEquals(RenderingResponseView.m_operation_status_operation_failed,
+                    binding.realizeRenderingFrame(runtimeToken, realizeRequest, response));
+            RenderingResponseView responseView = RenderingResponseReader.decode(response);
+            assertTrue(RenderingResponseReader.readDetailText(responseView)
+                    .contains("no resource driver is attached"));
+
+            assertEquals(RenderingResponseView.m_operation_status_success,
+                    binding.destroyRenderingRuntime(runtimeToken, response));
+        } finally {
+            binding.close();
+        }
+    }
+
+    private static byte[] encodeRealize(HostColorFrame frame) throws Exception {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(262144L, 8L);
+            RenderingRequestWriter writer = new RenderingRequestWriter(target, 24);
+            RenderingFrameRequestEncoder.writeRealize(writer, 1L,
+                    frame.getFramePlan().getExecutionIdentity(), frame.getFramePlan(),
+                    frame.getRequestBatch());
+            MemorySegment envelope = writer.finish();
+            byte[] requestBytes = new byte[(int) envelope.byteSize()];
+            for (int byteIndex = 0; byteIndex < requestBytes.length; byteIndex++) {
+                requestBytes[byteIndex] = envelope.get(ValueLayout.JAVA_BYTE, byteIndex);
+            }
+            return requestBytes;
+        }
+    }
+}

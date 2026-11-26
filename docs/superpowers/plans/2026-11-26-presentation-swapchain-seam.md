@@ -134,3 +134,61 @@ attach 参数进来。
   实机运行确认（观感：清屏色应为引擎的 (0.05,0.10,0.20)，而不是呈现运行时内置的 (0.08,0.72,0.93)）。
 - 覆盖率余量：Mod 约 1.5 行、Core 约 13 行——下一轮任何 Mod 改动都必须同时补测试。
 
+## 7. 真实客户端运行（同日第三轮）
+
+### 7.1 修复：运行时原生库选择器缺 macOS/arm64
+
+第一次 `runClient` 的日志：
+
+```
+(Barri-Eww) Barri-Eww Native library is unavailable for operating system 'Mac OS X'
+            and architecture 'aarch64'; presentation remains unchanged
+```
+
+原因：`BarriEwwClientInitializer.resolveNativeLibraryResource` 只认 `amd64/x86_64` 与
+windows/linux，既没有 macOS 分支也没有 arm64；而 `Mod/build.gradle.kts` 的构建期选择器两者都支持。
+也就是说**打包进去的库从来没被运行时选中过**，in-game 路径此前一次都没跑过。
+
+修复：运行时映射改为与构建期逐项一致（windows/linux/macos × x86_64/aarch64）；"unsupported" 用例
+改用真正不支持的组合（`FreeBSD`/`riscv64`）。修复后同一处日志变为：
+
+```
+(Barri-Eww) Barri-Eww Native library is ready at /var/folders/.../libBarriEwwNativeFfm.dylib
+```
+
+### 7.2 新阻塞：attach 期的 Vulkan 调用被 loader 拒绝
+
+原生库加载后，客户端在 surface 构造（create → attach）阶段 SIGABRT：
+
+```
+(Vulkan Loader) ERROR: vkGetPhysicalDeviceMemoryProperties: Invalid physicalDevice
+                         [VUID-vkGetPhysicalDeviceMemoryProperties-physicalDevice-parameter]
+```
+
+定位：`vkGetPhysicalDeviceMemoryProperties` 只由 `VkDeviceBufferAllocator`/`VkDeviceImageAllocator`/
+`VkDeviceUploadBackend` 调用，而这些是 `VulkanDeviceRuntimeBinding` 的**按值成员**，在
+`attachVulkanDevice` 内 `VulkanDeviceRuntimeBinding::create(...)` 构造时就会执行——**早于**本轮新增的
+能力查询，也早于任何帧。所以这是"第一次真正在 in-game 跑 attach"暴露的既有缺陷，不是本轮新增代码
+引入的。
+
+最可能的成因：我们库的 rpath 指向 Vulkan SDK 的 loader，而 Minecraft（LWJGL）加载的是它自己找到的
+那一份（本机另有 `/opt/homebrew/lib/libvulkan.1.dylib`，版本 1.4.363.0）；两份 loader 是**不同
+image**，句柄域不通用——宿主 loader 造的 `VkPhysicalDevice` 到了我们这份 loader 的 trampoline 里
+就是 Invalid。
+
+```
+otool -L  →  @rpath/libvulkan.1.dylib (current version 1.4.0)
+otool -l  →  LC_RPATH /Users/liuchenwenjun/VulkanSDK/1.4.363.1/macOS/lib
+```
+
+候选修法（按侵入性排序）：
+
+1. 不链接 loader，改 `dlsym(RTLD_DEFAULT, "vkGetInstanceProcAddr")` 取宿主的入口，再按
+   `vkGetInstanceProcAddr(hostInstance, ...)` 取其余入口；需要把 Native 侧全局 `vk*` 调用改为经注入
+   的 dispatch。与"借用宿主设备"的原则一致，最正确也最费力。
+2. 把 rpath 指向宿主 loader（例如 `/opt/homebrew/lib`）以验证"两份 loader"假设；只适合当诊断手段，
+   不适合交付（机器相关）。
+
+未验证：修复后能否在游戏里看到引擎清屏色。
+
+

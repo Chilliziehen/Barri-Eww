@@ -34,8 +34,21 @@ final class BarriEwwClientInitializerTests {
             Optional.of("barrieww/native/windows-x86_64/BarriEwwNativeFfm.dll"),
             BarriEwwClientInitializer.resolveNativeLibraryResource("Windows 11", "amd64"));
         assertEquals(
+            Optional.of("barrieww/native/windows-aarch64/BarriEwwNativeFfm.dll"),
+            BarriEwwClientInitializer.resolveNativeLibraryResource("Windows 11", "aarch64"));
+        assertEquals(
             Optional.of("barrieww/native/linux-x86_64/libBarriEwwNativeFfm.so"),
             BarriEwwClientInitializer.resolveNativeLibraryResource("Linux", "x86_64"));
+        assertEquals(
+            Optional.of("barrieww/native/linux-aarch64/libBarriEwwNativeFfm.so"),
+            BarriEwwClientInitializer.resolveNativeLibraryResource("Linux", "arm64"));
+        /* The runtime mapping must name exactly what the build packages, on every target. */
+        assertEquals(
+            Optional.of("barrieww/native/macos-aarch64/libBarriEwwNativeFfm.dylib"),
+            BarriEwwClientInitializer.resolveNativeLibraryResource("Mac OS X", "aarch64"));
+        assertEquals(
+            Optional.of("barrieww/native/macos-x86_64/libBarriEwwNativeFfm.dylib"),
+            BarriEwwClientInitializer.resolveNativeLibraryResource("Darwin", "x86_64"));
     }
 
     /**
@@ -46,21 +59,21 @@ final class BarriEwwClientInitializerTests {
     void unsupportedPlatformsAreUnavailableWithoutExtractionFailure()
         throws ReflectiveOperationException {
         assertTrue(BarriEwwClientInitializer.resolveNativeLibraryResource(
-            "macOS", "x86_64").isEmpty());
+            "FreeBSD", "x86_64").isEmpty());
         assertTrue(BarriEwwClientInitializer.resolveNativeLibraryResource(
-            "Windows 11", "aarch64").isEmpty());
+            "Windows 11", "riscv64").isEmpty());
         assertTrue(BarriEwwClientInitializer.resolveNativeLibraryResource(
             null, "amd64").isEmpty());
         assertTrue(BarriEwwClientInitializer.resolveNativeLibraryResource(
             "Windows 11", null).isEmpty());
         assertTrue(BarriEwwClientInitializer.resolveNativeLibraryPath(
-            getClass().getClassLoader(), "macOS", "x86_64").isEmpty());
+            getClass().getClassLoader(), "FreeBSD", "x86_64").isEmpty());
 
         Object nativeLibraryReadiness = resolveNativeLibraryReadiness(
             getClass().getClassLoader(),
-            "macOS",
+            "FreeBSD",
             "x86_64");
-        assertEquals("macOS", invokeReadinessAccessor(
+        assertEquals("FreeBSD", invokeReadinessAccessor(
             nativeLibraryReadiness, "operatingSystemName"));
         assertEquals("x86_64", invokeReadinessAccessor(
             nativeLibraryReadiness, "architectureName"));
@@ -79,7 +92,7 @@ final class BarriEwwClientInitializerTests {
         Object[] warningArguments = loggingArguments.getFirst();
         assertEquals(3, warningArguments.length);
         assertTrue(((String) warningArguments[0]).contains("operating system"));
-        assertEquals("macOS", warningArguments[1]);
+        assertEquals("FreeBSD", warningArguments[1]);
         assertEquals("x86_64", warningArguments[2]);
         assertTrue(List.of(warningArguments).stream().noneMatch(Throwable.class::isInstance));
     }

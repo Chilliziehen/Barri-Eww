@@ -93,17 +93,29 @@ public final class BarriEwwClientInitializer implements ClientModInitializer {
 
         String normalizedOperatingSystemName = operatingSystemName.toLowerCase(Locale.ROOT);
         String normalizedArchitectureName = architectureName.toLowerCase(Locale.ROOT);
-        boolean isSupportedArchitecture = normalizedArchitectureName.equals("amd64")
+        boolean isX86_64Architecture = normalizedArchitectureName.equals("amd64")
             || normalizedArchitectureName.equals("x86_64");
-        if (!isSupportedArchitecture) {
+        boolean isArm64Architecture = normalizedArchitectureName.equals("aarch64")
+            || normalizedArchitectureName.equals("arm64");
+        if (!isX86_64Architecture && !isArm64Architecture) {
             return Optional.empty();
         }
+        /* This mapping must stay identical to the build-time one in Mod/build.gradle.kts: a
+           packaged resource the runtime cannot name is a library the mod never loads. */
+        final String architectureDirectoryName = isX86_64Architecture ? "x86_64" : "aarch64";
 
         if (normalizedOperatingSystemName.startsWith("windows")) {
-            return Optional.of("barrieww/native/windows-x86_64/BarriEwwNativeFfm.dll");
+            return Optional.of("barrieww/native/windows-" + architectureDirectoryName
+                + "/BarriEwwNativeFfm.dll");
         }
         if (normalizedOperatingSystemName.startsWith("linux")) {
-            return Optional.of("barrieww/native/linux-x86_64/libBarriEwwNativeFfm.so");
+            return Optional.of("barrieww/native/linux-" + architectureDirectoryName
+                + "/libBarriEwwNativeFfm.so");
+        }
+        if (normalizedOperatingSystemName.startsWith("mac")
+            || normalizedOperatingSystemName.startsWith("darwin")) {
+            return Optional.of("barrieww/native/macos-" + architectureDirectoryName
+                + "/libBarriEwwNativeFfm.dylib");
         }
         return Optional.empty();
     }
