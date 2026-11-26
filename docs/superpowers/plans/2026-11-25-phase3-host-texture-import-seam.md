@@ -119,3 +119,20 @@ void importExternalImage(long registrationToken, long imageHandle, int neutralFo
   因此按既定原则（不以 SKIP/豁免代替）暂缓；设备侧的证据目前由
   `Native/tests/Rendering/Execution/ClearGraphIntegrationTests.cpp` 提供（导入宿主图像 + 纯 LOAD 帧 →
   256/256 texel 匹配）。
+
+## 7. 最后一段已接（2026-11-25，commit 75d9f6a）
+
+按"方案 1：先腾覆盖率预算"完成：
+
+- 腾预算的真实测试：`RenderingProtocolCodeTests`（全部枚举→线值映射、单 bit 用量、null 拒绝）、
+  `UploadPassHelperContractTests`（prepare 发布/拒绝、buildTasks 分块、无候选不建批次）、
+  `MaterialTextureChannelTests`（三种引用种类、值语义、拒绝组合）。Core 可用余量从 23 行升到 84 行。
+- Core 新增 `NativeRenderingFrameTransport`：自带 FFM 绑定，实现四个帧操作并自行解码响应；
+  `RenderingFrameTransport` 改为 `extends AutoCloseable` 且 `close()` 不抛受检异常。
+- Mod：`RenderingRuntimeTransport.createFrameTransport(runtimeToken)` 与
+  `RenderingRuntimeHost.executeHostColorFrame(HostColorFrame)`。
+- 测试：Core 的 `nativeIntegration` 覆盖四个帧操作在真实边界上的失败路径；Mod 用假帧传输覆盖
+  字节返回与未 open 拒绝。
+- 现状：Java 侧从"导入 token"到"执行帧并拿回读字节"已经全通；**真机上仍由 Native 的设备测试
+  提供像素证据**（导入宿主图像 + 纯 LOAD → 256/256 texel），Java 的帧路径在真机上需要宿主
+  在游戏内触发（attach 只可能由真实设备完成）。
