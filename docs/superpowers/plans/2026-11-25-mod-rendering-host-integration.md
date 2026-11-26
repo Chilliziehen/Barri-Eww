@@ -99,3 +99,13 @@
     了 create/drain/destroy 与 attach 的失败报告。mixin 内逻辑已尽量搬进工厂以便单测。
 - **下一步（Phase 2）**：Core `NativeRenderingFrameHost`（plan/batches → realize/enqueue → 解析响应）
   与 Mod 每帧驱动；之后再接 Minecraft 纹理导入（Phase 3）。
+
+- **2026-11-25 Phase 2（Core 侧完成）**：`RenderingFrameTransport`（帧操作接缝）、`FrameProgress`
+  （poll 快照，保留 native 状态码并集中解释）、`FrameExecutionOutcome`、`RenderingFrameExecutor`
+  （编码 realize → realize → 编码 enqueue → enqueue → submitReady → 有界 poll → 返回回读字节；
+  终态失败、poll 预算耗尽、plan/batch 身份不一致都明确报错）。`RenderingFrameExecutorTests` 用假
+  transport 覆盖成功、终态失败、预算耗尽、realize 失败与身份不一致，并断言 enqueue 头里带上了
+  真实的 frameTableToken。
+- **暂缓**：Mod 侧的 `RenderingFrameTransport` 实现与 `host.executeFrame`。它们只有在有真实帧可执行
+  （设备 + 目标纹理）时才可能被覆盖，提前接入会让 Mod 覆盖率从 0.90 掉到 0.82，因此等 Phase 3
+  的纹理导入完成后随设备路径一起接入并测试。
