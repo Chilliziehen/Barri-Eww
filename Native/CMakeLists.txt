@@ -139,7 +139,10 @@ if(BARRIEWW_BACKEND_VULKAN)
             src/Vulkan/VulkanImageViewTable.cpp
             src/Vulkan/VulkanGraphicsPipelineTable.cpp
             src/Vulkan/VulkanPresentationRuntime.cpp)
-    target_link_libraries(BarriEwwNative PUBLIC Vulkan::Vulkan)
+    # The Vulkan implementation is chosen by whoever links a final artifact, never by this static
+    # library: the host may publish MoltenVK directly (macOS) instead of the Khronos loader, and a
+    # library that carries its own implementation cannot use the host's handles.
+    target_include_directories(BarriEwwNative PUBLIC ${Vulkan_INCLUDE_DIRS})
 endif()
 
 # ── Java-loadable FFM shared boundary (spec §3.6 / §6.6) ────────────────────────────────
@@ -162,6 +165,17 @@ target_include_directories(BarriEwwNativeFfm
 target_link_libraries(BarriEwwNativeFfm
     PRIVATE
         BarriEwwNative)
+
+# The shared boundary must call the Vulkan implementation the host already published, so on macOS it
+# leaves the Vulkan entry points unresolved and binds them at load time; elsewhere the host uses the
+# Khronos loader, which the library links normally.
+if(BARRIEWW_BACKEND_VULKAN)
+    if(APPLE)
+        target_link_options(BarriEwwNativeFfm PRIVATE "LINKER:-undefined,dynamic_lookup")
+    else()
+        target_link_libraries(BarriEwwNativeFfm PRIVATE Vulkan::Vulkan)
+    endif()
+endif()
 
 target_compile_definitions(BarriEwwNativeFfm
     PRIVATE

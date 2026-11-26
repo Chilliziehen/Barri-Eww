@@ -123,6 +123,17 @@ target_link_libraries(BarriEwwNativeRuntimeShutdownTests
         BarriEwwNative
         Catch2::Catch2WithMain)
 
+# The static library no longer chooses a Vulkan implementation; every final artifact links the one
+# it drives. Test executables are ordinary loader clients.
+if(BARRIEWW_BACKEND_VULKAN)
+    foreach(vulkanClientTarget
+            BarriEwwNativeTests
+            BarriEwwNativeFfmBoundaryTests
+            BarriEwwNativeRuntimeShutdownTests)
+        target_link_libraries(${vulkanClientTarget} PRIVATE Vulkan::Vulkan)
+    endforeach()
+endif()
+
 if(BARRIEWW_BACKEND_VULKAN)
     add_executable(BarriEwwVulkanFrameLoopFailureTests
         VulkanFrameLoopFailureTests.cpp

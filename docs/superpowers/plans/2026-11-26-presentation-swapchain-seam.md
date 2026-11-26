@@ -212,5 +212,43 @@ image**，句柄域不通用——宿主 loader 造的 `VkPhysicalDevice` 到了
 
 未验证：修复后能否在游戏里看到引擎清屏色。
 
+### 7.4 已实施：库不再自带 Vulkan 实现（macOS）
+
+按方向 1 做了一个不需要触碰任何调用点的变体：**让共享库不决定实现**，把选择权交给最终链接。
+
+- `Native/CMakeLists.txt`：`BarriEwwNative` 不再 `target_link_libraries(... Vulkan::Vulkan)`
+  （原先即使是 PRIVATE，静态库仍会以 `$<LINK_ONLY:...>` 把依赖传给最终链接），只保留
+  `target_include_directories(PUBLIC ${Vulkan_INCLUDE_DIRS})`。
+- FFM 目标：macOS 加 `LINKER:-undefined,dynamic_lookup`，符号在**加载期**由 dyld 从全局作用域
+  绑定——即绑定到宿主已经 dlopen 的那份 MoltenVK；非 Apple 平台仍显式链接 `Vulkan::Vulkan`
+  （那些宿主用 loader）。
+- `Native/tests/CMakeLists.txt`：三个普通客户端（`BarriEwwNativeTests`、
+  `BarriEwwNativeFfmBoundaryTests`、`BarriEwwNativeRuntimeShutdownTests`）在自己这一层链接
+  Vulkan。四个自带假 `vk*` 实现的 failure 测试目标不受影响。
+
+验证：`otool -L` 后 FFM 库只剩 libc++/libSystem；Native 245/245 与
+`BarriEwwClearGraphIntegrationTests`（三帧各 256/256 texel、attach 能力上报）不变；Mod `assemble`
+与 jacoco 不变。
+
+### 7.5 又前进一段：崩溃点从 attach 推到第一帧提交
+
+用新库再跑客户端：`attach` 与呈现运行时创建都通过（`Rendering runtime opened with token`），
+崩溃落在**第一次提交帧**：
+
+```
+libMoltenVK.dylib  (9 帧内部)
+BarriEww::VkDeviceCommandBackend::submit(VkCommandBuffer_T*, VkQueue_T*, VkFence_T*)
+BarriEww::VulkanExecutionBackend::submit
+BarriEww::Rendering::Interoperability::ExecutionCoordinator::submitReady
+barriEwwSubmitReadyRenderingExecutionVersion1
+```
+
+说明"库绑定宿主实现"这一步是对的（不再有 Invalid physicalDevice、不再有 surface 不属于本实现），
+剩下的问题在提交参数或同步对象上，属于下一层集成缺陷，需要单独排查（怀疑点：命令缓冲/围栏的
+创建与提交队列归属，以及 MoltenVK 对 `vkQueueSubmit` 旧入口的要求）。
+
+结论：**仍未看到游戏内像素**，但阻塞点已经从"实现选错"推进到"提交阶段的具体参数"。
+
+
 
 
