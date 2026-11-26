@@ -252,3 +252,36 @@ barriEwwSubmitReadyRenderingExecutionVersion1
 
 
 
+
+### 7.6 提交崩溃的根因与修复（同日第四轮）
+
+在游戏进程里用"文件开关二分录制内容"逐步缩小（每次只改 `/tmp/barrieww-diag-stage`，不重启 Gradle）：
+
+| 录制内容 | 结果 |
+| --- | --- |
+| 空命令缓冲（不录任何命令） | `vkQueueSubmit result=0`，连续多帧正常 |
+| 只做布局转换（UNDEFINED → COLOR_ATTACHMENT_OPTIMAL），不 begin/end rendering | 正常 |
+| 完整（转换 + `vkCmdBeginRendering`/`vkCmdEndRendering`），录制后立刻销毁附件视图 | **SIGSEGV**，`si_addr=0x28`、`SEGV_ACCERR` |
+| 同上，但**保留附件视图不销毁** | `result=0`，客户端持续运行 |
+
+结论：`VulkanBatchCommandRecorder::recordBatch` 在录制结束后立即 `destroyImageView` 销毁为作用域
+创建的附件视图，而命令缓冲此时**还没提交**。MoltenVK 把一部分编码工作推迟到提交时执行，提交路径
+再去解引用已销毁的视图，读到空指针成员的 +0x28 就崩了。设备测试用自建实例+loader 跑不出这个问题，
+所以一直没暴露。
+
+两处修复（都已提交门禁）：
+
+1. **附件视图生命周期**：`VulkanBatchCommandRecorder` 新增 `m_retained_attachment_views`，录制把视图
+   所有权收进自己，**析构时**才销毁（执行后端按帧创建，所以边界是"该帧执行结束"）。两个既有用例
+   相应改成"作用域内录制、离开作用域后断言销毁"。
+2. **swapchain 用法位**：呈现交换链原先只申请 `VK_IMAGE_USAGE_TRANSFER_DST_BIT`，而引擎的呈现输出是
+   以**颜色附件**写入的。现在要求并申请 `TRANSFER_DST | COLOR_ATTACHMENT`，能力检查也要求两者；新增
+   "surface 缺少 color-attachment 用法"的拒绝用例。
+
+验证：Native 245/245；`BarriEwwClearGraphIntegrationTests` 三帧仍各 256/256 texel；Core
+`test`+`nativeIntegrationTest`+`verifyNaming`(0)+jacoco；Mod `test`+jacoco 全部通过。
+客户端用修复版跑到主菜单并持续运行，不再崩溃。
+
+**仍未验证**：游戏内实际像素。`screencapture`/agent-desktop 截图都被系统权限拒绝
+（Screen Recording / Accessibility 未授权），需要人工授权后截一张图确认清屏色是引擎的
+(0.05, 0.10, 0.20) 而不是呈现运行时内置的 (0.08, 0.72, 0.93)。

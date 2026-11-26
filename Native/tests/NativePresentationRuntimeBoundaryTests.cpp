@@ -18,7 +18,8 @@ using BarriEww::NativePresentationRuntimeOperationResult;
 
 namespace {
 
-VkImageUsageFlags g_supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+VkImageUsageFlags g_supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT
+    | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 std::uint32_t g_minImageCount = 2u;
 std::uint32_t g_maxImageCount = 0u;
 bool g_offerMailboxPresentMode = true;
@@ -41,7 +42,8 @@ std::array<float, 4> g_observedClearColor{};
 
 /** Resets deterministic WSI replacement state to the supported-surface baseline. */
 void resetPresentationState() {
-    g_supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    g_supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT
+        | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     g_minImageCount = 2u;
     g_maxImageCount = 0u;
     g_offerMailboxPresentMode = true;
@@ -406,6 +408,16 @@ TEST_CASE("Presentation runtime boundary rejects an unsupported surface",
     SECTION("surface without transfer-destination usage") {
         resetPresentationState();
         g_supportedUsageFlags = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        const NativePresentationRuntimeCreateInfoVersion1 createInfo = makeCreateInfo();
+        REQUIRE(barriEwwCreatePresentationRuntimeVersion1(&createInfo, &createResult)
+                == NativePresentationRuntimeOperationResult::UnsupportedSurface);
+    }
+
+    SECTION("surface without colour-attachment usage") {
+        /* The engine clears the acquired image as a colour attachment, so a surface that cannot
+           present from one cannot carry the presentation output. */
+        resetPresentationState();
+        g_supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         const NativePresentationRuntimeCreateInfoVersion1 createInfo = makeCreateInfo();
         REQUIRE(barriEwwCreatePresentationRuntimeVersion1(&createInfo, &createResult)
                 == NativePresentationRuntimeOperationResult::UnsupportedSurface);

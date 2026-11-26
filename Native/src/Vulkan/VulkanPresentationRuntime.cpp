@@ -34,7 +34,11 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     if (vulkanResult != VK_SUCCESS) {
         return std::unexpected(CreationFailure{vulkanResult, false});
     }
-    if ((surfaceCapabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT) == 0u) {
+    /* Both uses are mandatory: the engine's presentation graph clears the image as a colour
+       attachment, and the standalone clear path copies/clears through transfer-destination. */
+    constexpr VkImageUsageFlags requiredUsageFlags =
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if ((surfaceCapabilities.supportedUsageFlags & requiredUsageFlags) != requiredUsageFlags) {
         return std::unexpected(CreationFailure{VK_SUCCESS, true});
     }
 
@@ -114,7 +118,7 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     swapchainCreateInfo.imageColorSpace = surfaceFormat.colorSpace;
     swapchainCreateInfo.imageExtent = extent;
     swapchainCreateInfo.imageArrayLayers = 1u;
-    swapchainCreateInfo.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    swapchainCreateInfo.imageUsage = requiredUsageFlags;
     swapchainCreateInfo.imageSharingMode = sharingMode;
     swapchainCreateInfo.queueFamilyIndexCount = splitQueueFamilies ? 2u : 0u;
     swapchainCreateInfo.pQueueFamilyIndices =

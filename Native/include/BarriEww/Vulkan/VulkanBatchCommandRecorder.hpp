@@ -114,9 +114,19 @@ private:
 
     void releaseMaterializedObjects() noexcept;
 
+    /**
+     * @note ThreadSafety: Record-thread; views belong to this recorder.
+     * Releases the attachment views the recorded scopes created. They are kept until the recorder
+     * dies because a backend that defers encoding work (MoltenVK) still dereferences them when the
+     * command buffer is submitted, which happens after recording returns.
+     */
+    void releaseRetainedAttachmentViews() noexcept;
+
     const VulkanBatchCommandRecorderInput& m_recorder_input;
     std::vector<VulkanDescriptorSetHandles> m_descriptor_sets;
     std::vector<VulkanPipelineHandles> m_pipelines;
+    std::vector<VkImageView> m_retained_attachment_views;
+    RenderingScopeAttachmentFactory* m_retained_view_factory = nullptr;
     /* Per-execution fallback when the runtime did not inject a shared state cache. */
     VulkanImageStateCache m_local_state_cache;
     bool m_is_materialized = false;

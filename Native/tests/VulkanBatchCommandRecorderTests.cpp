@@ -542,16 +542,23 @@ TEST_CASE("Batch recorder opens one dynamic rendering instance per batch scope")
     const VulkanBatchCommandRecorderInput recorderInput{
         table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
         slotObjects, &sink, nullptr, &attachmentFactory};
-    VulkanBatchCommandRecorder recorder(recorderInput);
-    const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
-
-    if (!recordResult.has_value()) {
-        UNSCOPED_INFO("record error: " << recordResult.error());
+    std::optional<std::string_view> recordFailure;
+    {
+        VulkanBatchCommandRecorder recorder(recorderInput);
+        const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
+        if (!recordResult.has_value()) {
+            recordFailure = recordResult.error();
+        }
     }
-    REQUIRE(recordResult.has_value());
+
+    if (recordFailure.has_value()) {
+        UNSCOPED_INFO("record error: " << recordFailure.value());
+    }
+    REQUIRE_FALSE(recordFailure.has_value());
     REQUIRE(sink.m_begin_rendering_count == 1u);
     REQUIRE(sink.m_end_rendering_count == 1u);
     REQUIRE(attachmentFactory.m_create_count == 1u);
+    /* The scope's view outlives recording because the submitted commands still reference it. */
     REQUIRE(attachmentFactory.m_destroy_count == 1u);
 }
 
@@ -678,16 +685,22 @@ TEST_CASE("Batch recorder tracks attachment layouts so load-op reuses them") {
     const VulkanBatchCommandRecorderInput recorderInput{
         table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
         slotObjects, &sink, nullptr, &attachmentFactory};
-    VulkanBatchCommandRecorder recorder(recorderInput);
-    const auto clearResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
-    const auto loadResult = recorder.recordBatch(201u, VK_NULL_HANDLE);
-
-    if (!clearResult.has_value() || !loadResult.has_value()) {
-        UNSCOPED_INFO("record error: "
-                      << (clearResult.has_value() ? loadResult.error() : clearResult.error()));
+    std::optional<std::string_view> recordFailure;
+    {
+        VulkanBatchCommandRecorder recorder(recorderInput);
+        const auto clearResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
+        const auto loadResult = recorder.recordBatch(201u, VK_NULL_HANDLE);
+        if (!clearResult.has_value()) {
+            recordFailure = clearResult.error();
+        } else if (!loadResult.has_value()) {
+            recordFailure = loadResult.error();
+        }
     }
-    REQUIRE(clearResult.has_value());
-    REQUIRE(loadResult.has_value());
+
+    if (recordFailure.has_value()) {
+        UNSCOPED_INFO("record error: " << recordFailure.value());
+    }
+    REQUIRE_FALSE(recordFailure.has_value());
     REQUIRE(sink.m_begin_rendering_count == 2u);
     /* Only the clear batch transitions (UNDEFINED -> attachment); the load batch already sits in the
        attachment layout, so it must not transition again. */
@@ -695,6 +708,8 @@ TEST_CASE("Batch recorder tracks attachment layouts so load-op reuses them") {
     REQUIRE(sink.m_last_old_layout == VK_IMAGE_LAYOUT_UNDEFINED);
     REQUIRE(sink.m_last_new_layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     REQUIRE(attachmentFactory.m_create_count == 2u);
+    /* The recorded commands still reference the views, so the recorder keeps them alive until it is
+       destroyed: a backend that defers encoding work dereferences them at submit time. */
     REQUIRE(attachmentFactory.m_destroy_count == 2u);
 }
 

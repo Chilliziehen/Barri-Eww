@@ -14,6 +14,19 @@ VulkanBatchCommandRecorder::VulkanBatchCommandRecorder(
 
 VulkanBatchCommandRecorder::~VulkanBatchCommandRecorder() {
     releaseMaterializedObjects();
+    releaseRetainedAttachmentViews();
+}
+
+void VulkanBatchCommandRecorder::releaseRetainedAttachmentViews() noexcept {
+    if (m_retained_view_factory == nullptr) {
+        m_retained_attachment_views.clear();
+        return;
+    }
+    for (const VkImageView createdView : m_retained_attachment_views) {
+        m_retained_view_factory->destroyImageView(createdView);
+    }
+    m_retained_attachment_views.clear();
+    m_retained_view_factory = nullptr;
 }
 
 std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializeBindings() {
@@ -252,11 +265,12 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
     if (hasRenderingInstance) {
         batchSink->cmdEndRendering();
     }
-    for (const VkImageView createdView : createdViews) {
-        if (m_recorder_input.m_attachment_factory != nullptr) {
-            m_recorder_input.m_attachment_factory->destroyImageView(createdView);
-        }
-    }
+    /* The recorded commands still reference these views. A backend that defers encoding work
+       (MoltenVK) dereferences them while committing the command buffer, so ownership moves to the
+       recorder and the views live until it is destroyed instead of dying with the record call. */
+    m_retained_view_factory = m_recorder_input.m_attachment_factory;
+    m_retained_attachment_views.insert(m_retained_attachment_views.end(), createdViews.begin(),
+                                       createdViews.end());
     return std::expected<void, std::string_view>{};
 }
 
