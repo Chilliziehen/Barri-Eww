@@ -19,7 +19,14 @@ public final class RenderingRuntimeHost implements AutoCloseable {
     private final RenderingRuntimeTransport m_transport;
     private final PresentationBootstrapHandles m_bootstrap_handles;
     private final Logger m_logger;
+    /** First registration token this host hands out; each import uses a fresh one. */
+    public static final long m_first_registration_token = 9001L;
+
     private final long m_drain_timeout_nanoseconds;
+    private long m_next_registration_token = m_first_registration_token;
+    private long m_imported_texture_handle;
+    private int m_imported_texture_extent;
+    private long m_imported_registration_token;
     private long m_runtime_token;
     private boolean m_is_disabled;
     private boolean m_is_closed;
@@ -79,6 +86,50 @@ public final class RenderingRuntimeHost implements AutoCloseable {
         m_logger.info("Rendering runtime opened with token 0x{}",
                 Long.toHexString(createdToken));
         return true;
+    }
+
+    /**
+     * @note ThreadSafety: Render thread, once per frame at most.
+     * Imports the host colour texture as a BORROWED resource under a fresh registration token. The
+     * same texture with the same extent is imported once; a recreated texture or a resize gets a new
+     * token, because the native side keeps the older registration until the runtime is destroyed.
+     *
+     * @param MinecraftHostColorTexture hostTexture Captured host texture
+     * @return long Registration token the graph should reference, or zero when nothing was imported
+     */
+    public long importHostColorTexture(MinecraftHostColorTexture hostTexture) {
+        if (hostTexture == null || m_runtime_token <= 0L || m_is_disabled) {
+            return 0L;
+        }
+        final int textureExtent = hostTexture.width() * 31 + hostTexture.height();
+        if (hostTexture.vkImageHandle() == m_imported_texture_handle
+            && textureExtent == m_imported_texture_extent) {
+            return m_imported_registration_token;
+        }
+        final long registrationToken = m_next_registration_token;
+        try {
+            m_transport.importExternalImage(m_runtime_token, registrationToken,
+                hostTexture.vkImageHandle(), hostTexture.neutralFormatCode(), hostTexture.width(),
+                hostTexture.height(), hostTexture.declaredLayout());
+        } catch (RuntimeException | RenderingOperationException importFailure) {
+            m_logger.error("Host colour texture import failed; this texture stays unimported",
+                importFailure);
+            return 0L;
+        }
+        m_next_registration_token = m_next_registration_token + 1L;
+        m_imported_texture_handle = hostTexture.vkImageHandle();
+        m_imported_texture_extent = textureExtent;
+        m_imported_registration_token = registrationToken;
+        m_logger.debug("Imported host colour texture 0x{} as registration token {}",
+            Long.toHexString(hostTexture.vkImageHandle()), registrationToken);
+        return registrationToken;
+    }
+
+    /**
+     * @return long Registration token of the currently imported host texture, or zero
+     */
+    public long getImportedRegistrationToken() {
+        return m_imported_registration_token;
     }
 
     /**

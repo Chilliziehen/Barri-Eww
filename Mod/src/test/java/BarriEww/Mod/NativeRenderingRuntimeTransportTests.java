@@ -102,4 +102,25 @@ final class NativeRenderingRuntimeTransportTests {
             () -> m_transport.createRuntime());
         assertTrue(failure.getMessage().contains("the create request is invalid"));
     }
+
+    @Test
+    void importBeforeTheLibraryIsOpenReportsAClearFailure() {
+        NativeRenderingRuntimeTransport transport = createTransport();
+
+        RenderingOperationException failure = assertThrows(RenderingOperationException.class,
+            () -> transport.importExternalImage(1L, 9001L, 0x1234L, 1, 16, 16, 2));
+        assertTrue(failure.getMessage().contains("the native library is not open"));
+    }
+
+    @Test
+    void importWithoutAnAttachedDeviceReportsTheBoundaryFailure() throws Exception {
+        NativeRenderingRuntimeTransport transport = createTransport();
+        long runtimeToken = transport.createRuntime();
+
+        /* No device was attached, so the boundary reports it cannot import. */
+        RenderingOperationException failure = assertThrows(RenderingOperationException.class,
+            () -> transport.importExternalImage(runtimeToken, 9001L, 0x1234L, 1, 16, 16, 2));
+        assertTrue(failure.getMessage().contains("importExternalImage"));
+        transport.destroyRuntime(runtimeToken);
+    }
 }

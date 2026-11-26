@@ -111,6 +111,27 @@ public final class NativeRenderingRuntimeTransport implements RenderingRuntimeTr
     }
 
     @Override
+    public void importExternalImage(long runtimeToken, long registrationToken, long imageHandle,
+                                    int neutralFormat, int width, int height, int initialLayout)
+            throws RenderingOperationException {
+        if (m_binding == null) {
+            throw failure("importExternalImage", "the native library is not open", null);
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment response = arena.allocate(m_response_byte_capacity, 8L);
+            final int operationStatus;
+            try {
+                operationStatus = m_binding.importExternalImage(runtimeToken, registrationToken,
+                    imageHandle, neutralFormat, width, height, initialLayout, response);
+            } catch (BarriEww.Core.Rendering.Interoperability.NativeRenderingProtocolBinding
+                    .RenderingInvocationException invocationFailure) {
+                throw failure("importExternalImage", "the import call failed", invocationFailure);
+            }
+            requireSuccess(response, operationStatus, "importExternalImage", runtimeToken);
+        }
+    }
+
+    @Override
     public void drainRuntime(long runtimeToken, long timeoutNanoseconds)
             throws RenderingOperationException {
         if (m_binding == null) {

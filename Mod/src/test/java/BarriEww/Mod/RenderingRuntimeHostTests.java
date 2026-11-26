@@ -30,6 +30,7 @@ final class RenderingRuntimeHostTests {
         private boolean m_attach_fails;
         private boolean m_drain_fails;
         private boolean m_destroy_fails;
+        private boolean m_import_fails;
 
         @Override
         public long createRuntime() throws RenderingOperationException {
@@ -51,6 +52,16 @@ final class RenderingRuntimeHostTests {
                     new BarriEww.Core.Rendering.Foundation.RenderingFailure(
                         BarriEww.Core.Rendering.Foundation.RenderingErrorCode.INTERNAL_FAILURE,
                         null, 0L, null, "attach", "fake attach failure", null));
+            }
+        }
+
+        @Override
+        public void importExternalImage(long runtimeToken, long registrationToken, long imageHandle,
+                                        int neutralFormat, int width, int height,
+                                        int initialLayout) {
+            m_calls.add("import:" + registrationToken);
+            if (m_import_fails) {
+                throw new IllegalStateException("fake import failure");
             }
         }
 

@@ -6,6 +6,7 @@ import BarriEww.Mod.BarriEwwClientInitializer;
 import BarriEww.Mod.CorePresentationRuntimeFactory;
 import BarriEww.Mod.MinecraftClearTakeoverReadiness;
 import BarriEww.Mod.MinecraftVulkanBootstrapHandles;
+import BarriEww.Mod.MinecraftHostColorTexture;
 import BarriEww.Mod.PresentationGenerationInputs;
 import BarriEww.Mod.PresentationTakeoverCoordinator;
 import BarriEww.Mod.RenderingRuntimeHost;
@@ -15,6 +16,7 @@ import com.mojang.blaze3d.systems.GpuSurface;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vulkan.VulkanDevice;
 import com.mojang.blaze3d.vulkan.VulkanGpuSurface;
+import net.minecraft.client.Minecraft;
 import java.nio.file.Path;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -176,6 +178,16 @@ public abstract class VulkanGpuSurfaceMixin {
         CommandEncoderBackend commandEncoderBackend,
         GpuTextureView sourceTextureView,
         CallbackInfo callbackInformation) {
+        /* Minecraft just rendered into its main target, so this is the one moment where the declared
+           attachment layout is true; the host imports it once per texture identity and extent. */
+        RenderingRuntimeHost renderingRuntimeHost = barrieww$m_rendering_runtime_host;
+        if (renderingRuntimeHost != null && renderingRuntimeHost.isOpen()) {
+            Minecraft minecraft = Minecraft.getInstance();
+            MinecraftHostColorTexture.tryCapture(
+                    minecraft == null ? null : minecraft.gameRenderer,
+                    org.lwjgl.vulkan.VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+                .ifPresent(renderingRuntimeHost::importHostColorTexture);
+        }
         PresentationTakeoverCoordinator coordinator =
             barrieww$m_presentation_takeover_coordinator;
         if (coordinator != null && coordinator.isTakenOver()) {

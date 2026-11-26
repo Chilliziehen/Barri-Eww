@@ -33,6 +33,23 @@ public interface RenderingRuntimeTransport extends AutoCloseable {
             throws RenderingOperationException;
 
     /**
+     * @note ThreadSafety: Render thread, before the frame that uses the token.
+     * Registers a host image under a registration token so a BORROWED request resolves to it.
+     *
+     * @param long runtimeToken Token returned by {@link #createRuntime()}
+     * @param long registrationToken Host-owned token the request will carry
+     * @param long imageHandle Borrowed host VkImage handle
+     * @param int neutralFormat Neutral format code of that image
+     * @param int width Image width in texels
+     * @param int height Image height in texels
+     * @param int initialLayout VkImageLayout the host knows the image is in
+     * @throws RenderingOperationException When the boundary rejects the import
+     */
+    void importExternalImage(long runtimeToken, long registrationToken, long imageHandle,
+                             int neutralFormat, int width, int height, int initialLayout)
+            throws RenderingOperationException;
+
+    /**
      * @param long runtimeToken Token to destroy
      * @throws RenderingOperationException When the destroy is rejected
      */
