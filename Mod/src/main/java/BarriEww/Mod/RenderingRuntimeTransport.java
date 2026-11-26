@@ -50,6 +50,16 @@ public interface RenderingRuntimeTransport extends AutoCloseable {
             throws RenderingOperationException;
 
     /**
+     * @note ThreadSafety: Render thread, after {@link #createRuntime()}.
+     * Creates the frame transport of the open runtime.
+     *
+     * @param long runtimeToken Token returned by {@link #createRuntime()}
+     * @return BarriEww.Core.Rendering.Interoperability.RenderingFrameTransport Frame transport
+     */
+    BarriEww.Core.Rendering.Interoperability.RenderingFrameTransport createFrameTransport(
+            long runtimeToken);
+
+    /**
      * @param long runtimeToken Token to destroy
      * @throws RenderingOperationException When the destroy is rejected
      */

@@ -142,6 +142,12 @@ final class MinecraftHostColorTextureTests {
         }
 
         @Override
+        public BarriEww.Core.Rendering.Interoperability.RenderingFrameTransport createFrameTransport(
+                long runtimeToken) {
+            throw new IllegalStateException("this fake does not execute frames");
+        }
+
+        @Override
         public void importExternalImage(long runtimeToken, long registrationToken, long imageHandle,
                                         int neutralFormat, int width, int height,
                                         int initialLayout) throws RenderingOperationException {

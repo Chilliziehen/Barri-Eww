@@ -2,6 +2,9 @@ package BarriEww.Mod;
 
 import BarriEww.Core.Interoperability.PresentationBootstrapHandles;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
+import BarriEww.Core.Rendering.Interoperability.HostColorFrame;
+import BarriEww.Core.Rendering.Interoperability.RenderingFrameExecutor;
+import BarriEww.Core.Rendering.Interoperability.RenderingFrameTransport;
 import java.util.Objects;
 import org.slf4j.Logger;
 
@@ -22,7 +25,11 @@ public final class RenderingRuntimeHost implements AutoCloseable {
     /** First registration token this host hands out; each import uses a fresh one. */
     public static final long m_first_registration_token = 9001L;
 
+    /** Bounded poll count one frame may use before it is reported as not ready. */
+    public static final long m_default_frame_poll_budget_iterations = 10000L;
+
     private final long m_drain_timeout_nanoseconds;
+    private final long m_frame_poll_budget_iterations = m_default_frame_poll_budget_iterations;
     private long m_next_registration_token = m_first_registration_token;
     private long m_imported_texture_handle;
     private int m_imported_texture_extent;
@@ -123,6 +130,32 @@ public final class RenderingRuntimeHost implements AutoCloseable {
         m_logger.debug("Imported host colour texture 0x{} as registration token {}",
             Long.toHexString(hostTexture.vkImageHandle()), registrationToken);
         return registrationToken;
+    }
+
+    /**
+     * @note ThreadSafety: Render thread, once per frame at most.
+     * Executes one prepared host-colour frame through the runtime's own frame transport and returns
+     * the readback bytes the runtime copied from the host texture.
+     *
+     * @param HostColorFrame frame Prepared frame
+     * @return byte[] Readback bytes of that frame
+     * @throws RenderingOperationException When the host has no runtime or the frame fails
+     */
+    public byte[] executeHostColorFrame(HostColorFrame frame)
+            throws RenderingOperationException {
+        java.util.Objects.requireNonNull(frame, "frame");
+        if (m_runtime_token <= 0L) {
+            throw new RenderingOperationException(new BarriEww.Core.Rendering.Foundation
+                .RenderingFailure(BarriEww.Core.Rendering.Foundation.RenderingErrorCode
+                    .STALE_HANDLE, null, 0L, null, "executeHostColorFrame",
+                    "this host has no open runtime", null));
+        }
+        try (RenderingFrameTransport frameTransport =
+                 m_transport.createFrameTransport(m_runtime_token)) {
+            RenderingFrameExecutor executor = new RenderingFrameExecutor(frameTransport,
+                m_runtime_token, m_frame_poll_budget_iterations);
+            return frame.execute(executor);
+        }
     }
 
     /**

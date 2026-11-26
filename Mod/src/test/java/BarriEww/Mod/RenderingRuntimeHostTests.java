@@ -1,5 +1,6 @@
 package BarriEww.Mod;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -9,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import BarriEww.Core.Interoperability.PresentationBootstrapHandles;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -56,6 +58,13 @@ final class RenderingRuntimeHostTests {
         }
 
         @Override
+        public BarriEww.Core.Rendering.Interoperability.RenderingFrameTransport createFrameTransport(
+                long runtimeToken) {
+            m_calls.add("frame-transport:" + runtimeToken);
+            return new FakeFrameTransport();
+        }
+
+        @Override
         public void importExternalImage(long runtimeToken, long registrationToken, long imageHandle,
                                         int neutralFormat, int width, int height,
                                         int initialLayout) {
@@ -91,6 +100,34 @@ final class RenderingRuntimeHostTests {
         @Override
         public void close() {
             m_calls.add("close");
+        }
+    }
+
+    /** Frame transport that reports one completed execution with fixed readback bytes. */
+    private static final class FakeFrameTransport
+            implements BarriEww.Core.Rendering.Interoperability.RenderingFrameTransport {
+        private final byte[] m_readback_bytes = {9, 8, 7, 6};
+
+        @Override
+        public long realizeFrame(long runtimeToken, byte[] request) {
+            return 501L;
+        }
+
+        @Override
+        public long enqueueFrame(long runtimeToken, byte[] request) {
+            return 601L;
+        }
+
+        @Override
+        public void submitReady(long runtimeToken, long ticketToken) {
+        }
+
+        @Override
+        public BarriEww.Core.Rendering.Interoperability.FrameProgress pollExecution(
+                long runtimeToken, long ticketToken, long afterReceiptSequence) {
+            return new BarriEww.Core.Rendering.Interoperability.FrameProgress(
+                BarriEww.Core.Rendering.Interoperability.FrameProgress.m_native_state_completed,
+                2L, m_readback_bytes);
         }
     }
 
@@ -227,5 +264,31 @@ final class RenderingRuntimeHostTests {
         FakeTransport transport = new FakeTransport();
         assertThrows(IllegalArgumentException.class,
             () -> new RenderingRuntimeHost(transport, m_handles, m_logger, 0L));
+    }
+
+    @Test
+    void executeHostColorFrameDrivesTheRuntimesFrameTransport() throws Exception {
+        FakeTransport transport = new FakeTransport();
+        RenderingRuntimeHost host = new RenderingRuntimeHost(transport, m_handles, m_logger,
+            1000000L);
+        BarriEww.Core.Rendering.Interoperability.HostColorFrame frame =
+            BarriEww.Core.Rendering.Interoperability.HostColorFrame.prepare(1601L, 1L,
+                new BarriEww.Core.Rendering.Foundation.ExecutionIdentity(1601L, 1L, 1L, 0L),
+                BarriEww.Core.CommandStream.CommandStreamImageFormat.R8G8B8A8_UNORM, 16, 16,
+                new double[] {0.25, 0.5, 0.75, 1.0}, "host.readback", 9001L,
+                new BarriEww.Core.Rendering.Foundation.DeviceCapabilities(1L, 0, 0b111L, 8192, 8,
+                    1073741824L, 256L, 16L, true, true, true, false, false, false,
+                    Map.of(7, new BarriEww.Core.Rendering.Foundation.FormatCapabilities(7, 0b11L,
+                        0b10, true, false))),
+                BarriEww.Core.Rendering.Foundation.RenderingLimits.createDevelopmentDefaults(),
+                1L);
+
+        assertThrows(RenderingOperationException.class, () -> host.executeHostColorFrame(frame));
+
+        assertTrue(host.open());
+        byte[] readbackBytes = host.executeHostColorFrame(frame);
+        assertArrayEquals(new byte[] {9, 8, 7, 6}, readbackBytes);
+        assertTrue(transport.m_calls.contains("frame-transport:77"));
+        host.close();
     }
 }

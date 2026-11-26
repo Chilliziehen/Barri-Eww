@@ -111,6 +111,13 @@ public final class NativeRenderingRuntimeTransport implements RenderingRuntimeTr
     }
 
     @Override
+    public BarriEww.Core.Rendering.Interoperability.RenderingFrameTransport createFrameTransport(
+            long runtimeToken) {
+        return new BarriEww.Core.Rendering.Interoperability.NativeRenderingFrameTransport(
+                m_native_library_path, runtimeToken);
+    }
+
+    @Override
     public void importExternalImage(long runtimeToken, long registrationToken, long imageHandle,
                                     int neutralFormat, int width, int height, int initialLayout)
             throws RenderingOperationException {

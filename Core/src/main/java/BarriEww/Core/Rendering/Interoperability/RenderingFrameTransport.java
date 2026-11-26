@@ -6,7 +6,7 @@ package BarriEww.Core.Rendering.Interoperability;
  * library or a GPU. The production implementation decodes the 0.2 responses and reports every
  * non-success status as a checked failure with the boundary's own detail.
  */
-public interface RenderingFrameTransport {
+public interface RenderingFrameTransport extends AutoCloseable {
 
     /**
      * @param long runtimeToken Runtime that owns the frame
@@ -44,4 +44,12 @@ public interface RenderingFrameTransport {
     FrameProgress pollExecution(long runtimeToken, long ticketToken, long afterReceiptSequence)
             throws BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 
+    /**
+     * @note ThreadSafety: Owner thread; idempotent.
+     * Releases anything this transport opened. Narrowing the signature keeps callers free of the
+     * checked exception AutoCloseable declares.
+     */
+    @Override
+    default void close() {
+    }
 }
