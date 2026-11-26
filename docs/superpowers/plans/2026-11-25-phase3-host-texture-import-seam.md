@@ -89,3 +89,15 @@ void importExternalImage(long registrationToken, long imageHandle, int neutralFo
 - 不转移所有权：导入的 `VkImage` 由 Minecraft 销毁，native 侧只借用。
 - 不在导入时读取内容（readback 是图里的显式 pass，不是导入副作用）。
 - 不自动重导入：重建由宿主按 §2.3 的规则显式发起。
+
+## 5. 实施记录（2026-11-25，commit 5aed061）
+
+- 已实现本文 §2 的接缝：`MinecraftHostColorTexture`（GameRenderer 与 texture/view 两个入口）、
+  `RenderingRuntimeTransport.importExternalImage`、`RenderingRuntimeHost.importHostColorTexture`
+  （按纹理身份 + extent 去重、token 从 9001 单调递增、失败只记录），并在
+  `VulkanGpuSurfaceMixin.blitFromTexture` HEAD 以 `COLOR_ATTACHMENT_OPTIMAL` 捕获导入。
+- 与 §2.1 的差异：捕获入口由 `Minecraft.getInstance()` 改为显式接收 `GameRenderer`（便于单测），
+  mixin 负责解析 `Minecraft.getInstance().gameRenderer`。
+- 门禁：Mod `build`（jacoco 0.9045）通过；Core `test`/`verifyNaming`/`jacoco` 绿。
+- 尚未做：把导入的 token 真正写进一张图（需要图定义 + 帧执行驱动）；因此 Mod 侧的
+  `RenderingFrameTransport` 实现与 `host.executeFrame` 仍暂缓，等这条链有真帧可跑时一起接入。
