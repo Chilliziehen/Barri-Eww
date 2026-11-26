@@ -41,6 +41,12 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     if ((surfaceCapabilities.supportedUsageFlags & requiredUsageFlags) != requiredUsageFlags) {
         return std::unexpected(CreationFailure{VK_SUCCESS, true});
     }
+    /* Readback and compositing copy out of the presented image, which needs transfer-source use.
+       Surfaces that cannot offer it still work; only those paths are unavailable there. */
+    VkImageUsageFlags requestedUsageFlags = requiredUsageFlags;
+    if ((surfaceCapabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0u) {
+        requestedUsageFlags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    }
 
     std::uint32_t surfaceFormatCount = 0u;
     vulkanResult = vkGetPhysicalDeviceSurfaceFormatsKHR(
@@ -118,7 +124,7 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     swapchainCreateInfo.imageColorSpace = surfaceFormat.colorSpace;
     swapchainCreateInfo.imageExtent = extent;
     swapchainCreateInfo.imageArrayLayers = 1u;
-    swapchainCreateInfo.imageUsage = requiredUsageFlags;
+    swapchainCreateInfo.imageUsage = requestedUsageFlags;
     swapchainCreateInfo.imageSharingMode = sharingMode;
     swapchainCreateInfo.queueFamilyIndexCount = splitQueueFamilies ? 2u : 0u;
     swapchainCreateInfo.pQueueFamilyIndices =

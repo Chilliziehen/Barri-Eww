@@ -19,7 +19,7 @@ using BarriEww::NativePresentationRuntimeOperationResult;
 namespace {
 
 VkImageUsageFlags g_supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT
-    | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 std::uint32_t g_minImageCount = 2u;
 std::uint32_t g_maxImageCount = 0u;
 bool g_offerMailboxPresentMode = true;
@@ -29,6 +29,7 @@ std::uint32_t g_createdImageViewCount = 0u;
 std::uint32_t g_destroyedImageViewCount = 0u;
 std::uint32_t g_destroyedSwapchainCount = 0u;
 VkSharingMode g_observedSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+VkImageUsageFlags g_observedImageUsageFlags = 0u;
 std::uint32_t g_observedQueueFamilyCount = 0u;
 VkResult g_acquireResult = VK_SUCCESS;
 VkResult g_submitResult = VK_SUCCESS;
@@ -43,7 +44,7 @@ std::array<float, 4> g_observedClearColor{};
 /** Resets deterministic WSI replacement state to the supported-surface baseline. */
 void resetPresentationState() {
     g_supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT
-        | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     g_minImageCount = 2u;
     g_maxImageCount = 0u;
     g_offerMailboxPresentMode = true;
@@ -54,6 +55,7 @@ void resetPresentationState() {
     g_destroyedSwapchainCount = 0u;
     g_observedSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     g_observedQueueFamilyCount = 0u;
+    g_observedImageUsageFlags = 0u;
     g_acquireResult = VK_SUCCESS;
     g_submitResult = VK_SUCCESS;
     g_presentResult = VK_SUCCESS;
@@ -149,6 +151,7 @@ extern "C" VkResult VKAPI_CALL vkCreateSwapchainKHR(
     static_cast<void>(allocationCallbacks);
     g_observedSharingMode = createInfo->imageSharingMode;
     g_observedQueueFamilyCount = createInfo->queueFamilyIndexCount;
+    g_observedImageUsageFlags = createInfo->imageUsage;
     *swapchain = reinterpret_cast<VkSwapchainKHR>(0x5000u);
     return VK_SUCCESS;
 }
@@ -484,6 +487,27 @@ TEST_CASE("Presentation runtime boundary clamps image count to the surface maxim
     REQUIRE(barriEwwCreatePresentationRuntimeVersion1(&createInfo, &createResult)
             == NativePresentationRuntimeOperationResult::Success);
     REQUIRE(createResult.m_swapchainImageCount == 3u);
+    /* The presented image must be usable as a colour attachment and as a transfer source, so a
+       host can read it back or composite the game frame onto it. */
+    REQUIRE((g_observedImageUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0u);
+    REQUIRE((g_observedImageUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0u);
+    REQUIRE((g_observedImageUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0u);
+    REQUIRE(barriEwwDestroyPresentationRuntimeVersion1(createResult.m_runtimeAddress)
+            == NativePresentationRuntimeOperationResult::Success);
+}
+
+TEST_CASE("Presentation runtime boundary keeps working without transfer-source support",
+          "[presentationRuntime]") {
+    resetPresentationState();
+    g_supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_DST_BIT
+        | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    const NativePresentationRuntimeCreateInfoVersion1 createInfo = makeCreateInfo();
+    NativePresentationRuntimeCreateResultVersion1 createResult{};
+
+    REQUIRE(barriEwwCreatePresentationRuntimeVersion1(&createInfo, &createResult)
+            == NativePresentationRuntimeOperationResult::Success);
+    REQUIRE((g_observedImageUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) == 0u);
+    REQUIRE((g_observedImageUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0u);
     REQUIRE(barriEwwDestroyPresentationRuntimeVersion1(createResult.m_runtimeAddress)
             == NativePresentationRuntimeOperationResult::Success);
 }

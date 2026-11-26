@@ -314,3 +314,18 @@ barriEwwSubmitReadyRenderingExecutionVersion1
 附带发现（记录，未处理）：把同一张交换链图像以 **READBACK** 模式再跑一帧（诊断探针）会让之后每帧
 realize 都返回 `INVALID_ARGUMENT in responseReader: response magic is not BERO`；去掉探针即恢复。
 在把"回读 + 呈现"混用之前需要单独排查 `VulkanFrameOutputReader` 对交换链图像的处理。
+
+### 7.8 回读遗留：交换链缺 TRANSFER_SRC
+
+§7.7 记的现象（同一张交换链图像再跑一帧 READBACK，之后每帧 realize 都报
+`response magic is not BERO`）的成因是用法位：`VulkanFrameOutputReader::readImage` 走
+`vkCmdCopyImageToBuffer`，需要 `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`，而交换链只申请了
+`TRANSFER_DST | COLOR_ATTACHMENT`。
+
+修复：`VulkanPresentationRuntime::create` 在 `supportedUsageFlags` 允许时把 `TRANSFER_SRC` 加进
+`imageUsage`；不支持该用法的 surface 仍可创建（只是回读/合成不可用），必需要求仍是
+`TRANSFER_DST | COLOR_ATTACHMENT`。单测补两条：请求里必须带 `TRANSFER_SRC`，以及"surface 不支持
+TRANSFER_SRC 时仍能创建且不请求它"。
+
+**未验证**：真机复跑。两次尝试都卡在窗口创建阶段（屏幕锁定期间 macOS 不允许客户端出画面，
+日志无帧、无 hs_err），因此这条只有规格与单测支撑，等屏幕可用时需要再跑一次确认。
