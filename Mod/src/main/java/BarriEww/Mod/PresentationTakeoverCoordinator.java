@@ -2,6 +2,7 @@ package BarriEww.Mod;
 
 import BarriEww.Core.Interoperability.NativeLibraryLoadingException;
 import BarriEww.Core.Interoperability.NativePresentationRuntimeException;
+import BarriEww.Core.Interoperability.PresentationAcquiredImage;
 import BarriEww.Core.Interoperability.PresentationFrameStatus;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -26,6 +27,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
     private int m_framebuffer_height;
     private boolean m_is_taken_over;
     private boolean m_is_frame_open;
+    private boolean m_is_frame_rendered;
     private boolean m_requires_reconfiguration;
     private boolean m_is_takeover_permanently_disabled;
     private boolean m_is_generation_fatal;
@@ -63,6 +65,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
      */
     public boolean configure(PresentationGenerationInputs inputs) {
         m_is_frame_open = false;
+        m_is_frame_rendered = false;
         if (m_is_terminally_intercepting) {
             m_requires_reconfiguration = false;
             return true;
@@ -168,6 +171,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
         }
 
         m_is_frame_open = false;
+        m_is_frame_rendered = false;
         try {
             PresentationFrameStatus frameStatus =
                 m_runtime.beginFrameStatus(m_framebuffer_width, m_framebuffer_height);
@@ -207,12 +211,79 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
             handleFrameFailure("Presentation frame submission failed", frameFailure);
         } finally {
             m_is_frame_open = false;
+            m_is_frame_rendered = false;
+        }
+    }
+
+    /**
+     * @note ThreadSafety: Render-thread-confined hot path; call once after backend frame work.
+     * Transitions the acquired image out of the declared layout and presents it, for a frame another
+     * renderer already wrote. It is ignored unless a healthy takeover holds an open frame, and it
+     * contains checked Core failures exactly like {@link #presentFrame()}.
+     *
+     * @param int sourceLayoutValue Layout the external renderer left the acquired image in
+     * @warning MemoryOwnership: Uses reusable runtime-owned storage and transfers no ownership.
+     */
+    public void presentRenderedFrame(int sourceLayoutValue) {
+        if (!m_is_taken_over || m_is_generation_fatal || !m_is_frame_open || m_runtime == null) {
+            return;
+        }
+
+        try {
+            PresentationFrameStatus frameStatus =
+                m_runtime.submitAndPresentRenderedFrame(sourceLayoutValue);
+            if (frameStatus != PresentationFrameStatus.SUCCESS) {
+                m_requires_reconfiguration = true;
+            }
+        } catch (NativePresentationRuntimeException frameFailure) {
+            handleFrameFailure("Presentation rendered-frame submission failed", frameFailure);
+        } finally {
+            m_is_frame_open = false;
+            m_is_frame_rendered = false;
         }
     }
 
     /** Returns whether backend methods must remain intercepted for the current generation. */
     public boolean isTakenOver() {
         return m_is_taken_over;
+    }
+
+    /**
+     * @note ThreadSafety: Render-thread-confined hot path; call once inside the acquired frame.
+     * Reports the swapchain image of the open frame so another renderer can write it, and contains
+     * checked Core failures by degrading this generation.
+     *
+     * @return PresentationAcquiredImage Acquired image value, or null when nothing is available
+     * @warning MemoryOwnership: The reported handle stays owned by the Native presentation runtime.
+     */
+    public PresentationAcquiredImage acquiredFrameImage() {
+        if (!m_is_taken_over || m_is_generation_fatal || !m_is_frame_open || m_runtime == null) {
+            return null;
+        }
+        try {
+            return m_runtime.acquiredImage();
+        } catch (NativePresentationRuntimeException frameFailure) {
+            handleFrameFailure("Presentation acquired-image report failed", frameFailure);
+            return null;
+        }
+    }
+
+    /**
+     * @note ThreadSafety: Render-thread-confined hot path; call after the acquired image was written.
+     * Marks the open frame as externally rendered, so presentation transitions it instead of
+     * clearing it. It is ignored when no healthy frame is open.
+     * @warning MemoryOwnership: Records one flag and transfers no ownership.
+     */
+    public void markFrameRendered() {
+        if (!m_is_taken_over || m_is_generation_fatal || !m_is_frame_open || m_runtime == null) {
+            return;
+        }
+        m_is_frame_rendered = true;
+    }
+
+    /** Returns whether the open frame's image was written by another renderer. */
+    public boolean hasRenderedFrame() {
+        return m_is_frame_open && m_is_frame_rendered;
     }
 
     /** Returns whether the host should schedule a configure transition. */
@@ -235,6 +306,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
         m_runtime = null;
         m_is_taken_over = false;
         m_is_frame_open = false;
+        m_is_frame_rendered = false;
         m_requires_reconfiguration = false;
         m_is_generation_fatal = false;
         m_is_terminally_intercepting = false;
@@ -262,6 +334,7 @@ public final class PresentationTakeoverCoordinator implements AutoCloseable {
         String message,
         NativePresentationRuntimeException frameFailure) {
         m_is_frame_open = false;
+        m_is_frame_rendered = false;
         m_requires_reconfiguration = true;
         m_is_takeover_permanently_disabled = true;
         m_is_generation_fatal = true;

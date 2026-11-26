@@ -1,6 +1,7 @@
 package BarriEww.Mod;
 
 import BarriEww.Core.Interoperability.NativePresentationRuntimeException;
+import BarriEww.Core.Interoperability.PresentationAcquiredImage;
 import BarriEww.Core.Interoperability.PresentationFrameStatus;
 
 /**
@@ -39,6 +40,30 @@ public interface PresentationRuntime extends AutoCloseable {
         float clearRed,
         float clearGreen,
         float clearBlue) throws NativePresentationRuntimeException;
+
+    /**
+     * @note ThreadSafety: Thread-confined; call serially on the owning render thread.
+     * Reports the swapchain image the open frame owns so another renderer can write it, or an
+     * all-zero value when no frame is open.
+     *
+     * @return PresentationAcquiredImage Acquired image identity and extent
+     * @throws NativePresentationRuntimeException When Core reports an operation-level failure
+     * @warning MemoryOwnership: The reported handle stays owned by the Native presentation runtime.
+     */
+    PresentationAcquiredImage acquiredImage() throws NativePresentationRuntimeException;
+
+    /**
+     * @note ThreadSafety: Thread-confined; call serially on the owning render thread.
+     * Transitions the acquired image out of the declared layout into the present layout, then
+     * submits and presents it. It closes a frame another renderer wrote.
+     *
+     * @param int sourceLayoutValue Layout the external renderer left the image in
+     * @return PresentationFrameStatus Semantic submit-and-present status from Core
+     * @throws NativePresentationRuntimeException When Core reports an operation-level failure
+     * @warning MemoryOwnership: The runtime retains all reusable output storage and Native state.
+     */
+    PresentationFrameStatus submitAndPresentRenderedFrame(int sourceLayoutValue)
+        throws NativePresentationRuntimeException;
 
     /**
      * @note ThreadSafety: Thread-confined; close serially on the owning render thread.

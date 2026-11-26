@@ -3,6 +3,7 @@ package BarriEww.Core.Rendering.Interoperability;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,6 +41,14 @@ class HostColorFrameTests {
                 createCapabilities(), RenderingLimits.createDevelopmentDefaults(), 1L);
     }
 
+    private static HostColorFrame preparePresentationFrame(long registrationToken)
+            throws Exception {
+        return HostColorFrame.preparePresentation(1402L, 1L, m_execution_identity,
+                CommandStreamImageFormat.R8G8B8A8_UNORM, m_width, m_height,
+                new double[] {0.1, 0.2, 0.3, 1.0}, "host.present", registrationToken,
+                createCapabilities(), RenderingLimits.createDevelopmentDefaults(), 1L);
+    }
+
     /** Fake transport that replays one scripted progress snapshot. */
     private static final class FakeTransport implements RenderingFrameTransport {
         private final Deque<FrameProgress> m_progress = new ArrayDeque<>();
@@ -71,6 +80,7 @@ class HostColorFrameTests {
     void preparedFrameBorrowsTheHostImageAndClearsIt() throws Exception {
         HostColorFrame frame = prepareFrame(9001L);
 
+        assertEquals(HostColorFrame.OutputMode.READBACK, frame.getOutputMode());
         assertTrue(frame.isBorrowed());
         assertEquals(ResourceOwnership.BORROWED,
                 frame.getRequestBatch().getEntries().get(0).getDescription().getOwnership());
@@ -105,6 +115,44 @@ class HostColorFrameTests {
         RenderingOperationException failure = assertThrows(RenderingOperationException.class,
                 () -> prepareFrame(0L));
         assertTrue(failure.getMessage().contains("registration token"));
+        RenderingOperationException presentationFailure = assertThrows(
+                RenderingOperationException.class, () -> preparePresentationFrame(0L));
+        assertTrue(presentationFailure.getMessage().contains("registration token"));
+    }
+
+    @Test
+    void preparedPresentationFrameDeclaresOnlyAPresentationOutput() throws Exception {
+        HostColorFrame frame = preparePresentationFrame(9002L);
+
+        assertEquals(HostColorFrame.OutputMode.PRESENTATION, frame.getOutputMode());
+        assertTrue(frame.isBorrowed());
+        assertEquals(9002L,
+                frame.getRequestBatch().getEntries().get(0).getExternalRegistrationIdentifier());
+        /* A presentation frame is never copied, so it asks for no transfer-source use. */
+        assertEquals(java.util.Set.of(
+                        BarriEww.Core.Rendering.Resources.ResourceUsage.COLOR_ATTACHMENT),
+                frame.getRequestBatch().getEntries().get(0).getDescription().getUsage());
+        assertEquals(1, frame.getFramePlan().getOutputDeclarations().size());
+        assertEquals("host.present", frame.getFramePlan().getOutputDeclarations().get(0)
+                .getOutputName());
+        assertEquals(BarriEww.Core.Rendering.Graph.GraphOutputKind.PRESENTATION,
+                frame.getFramePlan().getOutputDeclarations().get(0).getOutputKind());
+        assertFalse(frame.hasReadbackOutput());
+        assertNull(frame.getReadback());
+        assertTrue(frame.hasClearScope());
+        assertTrue(frame.isClearedOnWrite());
+        assertTrue(frame.isGraphicsOnly());
+        assertTrue(frame.isScopeOnlyBatch());
+    }
+
+    @Test
+    void executeOfAPresentationFrameReturnsNoBytes() throws Exception {
+        HostColorFrame frame = preparePresentationFrame(9002L);
+
+        byte[] readbackBytes = frame.execute(
+                new RenderingFrameExecutor(new FakeTransport(), 9L, 8L));
+
+        assertEquals(0, readbackBytes.length);
     }
 
     @Test

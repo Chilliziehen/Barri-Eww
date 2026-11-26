@@ -46,6 +46,19 @@ void writeFrameMetrics(const BarriEww::VulkanPresentationRuntime& runtime,
     target->m_sharingModeValue = static_cast<std::uint32_t>(runtime.sharingMode());
 }
 
+/** True for the layouts a renderer may plausibly leave a written colour image in. */
+bool isPresentableSourceLayout(std::uint32_t layoutValue) {
+    switch (static_cast<VkImageLayout>(layoutValue)) {
+        case VK_IMAGE_LAYOUT_UNDEFINED:
+        case VK_IMAGE_LAYOUT_GENERAL:
+        case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+        case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+        case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+        case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL: return true;
+        default: return false;
+    }
+}
+
 } // namespace
 
 extern "C" BarriEww::NativePresentationRuntimeOperationResult
@@ -149,6 +162,63 @@ barriEwwBeginPresentationFrameVersion1(
     } catch (...) {
         *beginResult = {};
         *priorMetrics = {};
+        return NativePresentationRuntimeOperationResult::InternalFailure;
+    }
+}
+
+extern "C" BarriEww::NativePresentationRuntimeOperationResult
+barriEwwAcquiredPresentationImageVersion1(
+    std::uint64_t runtimeAddress,
+    BarriEww::NativePresentationAcquiredImageVersion1* acquiredImage) noexcept {
+    using BarriEww::NativePresentationRuntimeOperationResult;
+    if (acquiredImage == nullptr || runtimeAddress == 0u) {
+        return NativePresentationRuntimeOperationResult::InvalidArgument;
+    }
+    *acquiredImage = {};
+
+    try {
+        const auto* runtime =
+            reinterpret_cast<const BarriEww::VulkanPresentationRuntime*>(runtimeAddress);
+        const auto image = runtime->acquiredImage();
+        acquiredImage->m_imageHandle =
+            static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(image.m_image));
+        acquiredImage->m_imageIndex = image.m_imageIndex;
+        acquiredImage->m_width = image.m_width;
+        acquiredImage->m_height = image.m_height;
+        acquiredImage->m_formatValue = neutralFormatValue(image.m_format);
+        return NativePresentationRuntimeOperationResult::Success;
+    } catch (...) {
+        *acquiredImage = {};
+        return NativePresentationRuntimeOperationResult::InternalFailure;
+    }
+}
+
+extern "C" BarriEww::NativePresentationRuntimeOperationResult
+barriEwwSubmitAndPresentRenderedFrameVersion1(
+    std::uint64_t runtimeAddress, std::uint32_t sourceLayoutValue,
+    BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept {
+    using BarriEww::NativePresentationRuntimeOperationResult;
+    if (submitResult == nullptr) {
+        return NativePresentationRuntimeOperationResult::InvalidArgument;
+    }
+    *submitResult = {};
+    if (runtimeAddress == 0u || !isPresentableSourceLayout(sourceLayoutValue)) {
+        return NativePresentationRuntimeOperationResult::InvalidArgument;
+    }
+
+    try {
+        auto* runtime =
+            reinterpret_cast<BarriEww::VulkanPresentationRuntime*>(runtimeAddress);
+        if (!runtime->isFrameOpen()) {
+            return NativePresentationRuntimeOperationResult::InvalidArgument;
+        }
+        const auto frameResult = runtime->presentAcquiredImageFromLayout(
+            static_cast<VkImageLayout>(sourceLayoutValue));
+        submitResult->m_frameStatusValue = static_cast<std::uint32_t>(frameResult.m_status);
+        submitResult->m_vulkanResult = frameResult.m_vulkanResult;
+        return NativePresentationRuntimeOperationResult::Success;
+    } catch (...) {
+        *submitResult = {};
         return NativePresentationRuntimeOperationResult::InternalFailure;
     }
 }

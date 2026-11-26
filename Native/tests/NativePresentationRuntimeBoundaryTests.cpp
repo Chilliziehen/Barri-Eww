@@ -546,6 +546,104 @@ TEST_CASE("Presentation frame rejects submit without an open frame and null resu
             == NativePresentationRuntimeOperationResult::Success);
 }
 
+TEST_CASE("Acquired presentation image is reported only while a frame is open",
+          "[presentationRuntime]") {
+    resetPresentationState();
+    g_acquiredImageIndex = 2u;
+    const std::uint64_t runtimeAddress = openRuntime();
+
+    BarriEww::NativePresentationAcquiredImageVersion1 acquiredImage{};
+    acquiredImage.m_reserved = 7u;
+    REQUIRE(barriEwwAcquiredPresentationImageVersion1(runtimeAddress, &acquiredImage)
+            == NativePresentationRuntimeOperationResult::Success);
+    REQUIRE(acquiredImage.m_imageHandle == 0u);
+    REQUIRE(acquiredImage.m_imageIndex == 0u);
+    REQUIRE(acquiredImage.m_width == 0u);
+    REQUIRE(acquiredImage.m_height == 0u);
+    REQUIRE(acquiredImage.m_formatValue == 0u);
+    REQUIRE(acquiredImage.m_reserved == 0u);
+
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    REQUIRE(barriEwwBeginPresentationFrameVersion1(runtimeAddress, 1280u, 720u, &beginResult,
+                                                   &priorMetrics)
+            == NativePresentationRuntimeOperationResult::Success);
+    REQUIRE(barriEwwAcquiredPresentationImageVersion1(runtimeAddress, &acquiredImage)
+            == NativePresentationRuntimeOperationResult::Success);
+    /* The stub publishes swapchain image handles 0x6000 + index. */
+    REQUIRE(acquiredImage.m_imageHandle == 0x6002u);
+    REQUIRE(acquiredImage.m_imageIndex == 2u);
+    REQUIRE(acquiredImage.m_width == 1280u);
+    REQUIRE(acquiredImage.m_height == 720u);
+    /* B8G8R8A8_SRGB is the preferred surface format; its neutral code is 2. */
+    REQUIRE(acquiredImage.m_formatValue == 2u);
+
+    REQUIRE(barriEwwAcquiredPresentationImageVersion1(runtimeAddress, nullptr)
+            == NativePresentationRuntimeOperationResult::InvalidArgument);
+    REQUIRE(barriEwwAcquiredPresentationImageVersion1(0u, &acquiredImage)
+            == NativePresentationRuntimeOperationResult::InvalidArgument);
+
+    REQUIRE(barriEwwDestroyPresentationRuntimeVersion1(runtimeAddress)
+            == NativePresentationRuntimeOperationResult::Success);
+}
+
+TEST_CASE("Rendered frame presents the acquired image from the declared layout",
+          "[presentationRuntime]") {
+    resetPresentationState();
+    const std::uint64_t runtimeAddress = openRuntime();
+    BarriEww::NativePresentationSubmitFrameResultVersion1 submitResult =
+        makeSentinelSubmitResult();
+
+    REQUIRE(barriEwwSubmitAndPresentRenderedFrameVersion1(
+                runtimeAddress,
+                static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL),
+                &submitResult)
+            == NativePresentationRuntimeOperationResult::InvalidArgument);
+    REQUIRE(submitResult.m_frameStatusValue == 0u);
+    REQUIRE(submitResult.m_vulkanResult == 0);
+    REQUIRE(g_submitCallCount == 0u);
+
+    BarriEww::NativePresentationBeginFrameResultVersion1 beginResult{};
+    BarriEww::NativePresentationFrameMetricsVersion1 priorMetrics{};
+    REQUIRE(barriEwwBeginPresentationFrameVersion1(runtimeAddress, 1280u, 720u, &beginResult,
+                                                   &priorMetrics)
+            == NativePresentationRuntimeOperationResult::Success);
+
+    submitResult = makeSentinelSubmitResult();
+    REQUIRE(barriEwwSubmitAndPresentRenderedFrameVersion1(runtimeAddress, 0x7FFFFFFFu,
+                                                          &submitResult)
+            == NativePresentationRuntimeOperationResult::InvalidArgument);
+    REQUIRE(submitResult.m_frameStatusValue == 0u);
+    REQUIRE(submitResult.m_vulkanResult == 0);
+    REQUIRE(g_submitCallCount == 0u);
+
+    REQUIRE(barriEwwSubmitAndPresentRenderedFrameVersion1(
+                runtimeAddress,
+                static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL),
+                &submitResult)
+            == NativePresentationRuntimeOperationResult::Success);
+    REQUIRE(submitResult.m_frameStatusValue
+            == static_cast<std::uint32_t>(
+                BarriEww::VulkanPresentationRuntime::FrameStatus::Success));
+    REQUIRE(submitResult.m_vulkanResult == VK_SUCCESS);
+    /* One submit carries the present transition; presenting consumes the acquisition. */
+    REQUIRE(g_submitCallCount == 1u);
+    REQUIRE(g_presentCallCount == 1u);
+    REQUIRE(g_recordedCommandBufferCount > 0u);
+    REQUIRE(g_clearImageCallCount == 0u);
+
+    submitResult = makeSentinelSubmitResult();
+    REQUIRE(barriEwwSubmitAndPresentRenderedFrameVersion1(
+                runtimeAddress,
+                static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL),
+                &submitResult)
+            == NativePresentationRuntimeOperationResult::InvalidArgument);
+    REQUIRE(submitResult.m_frameStatusValue == 0u);
+
+    REQUIRE(barriEwwDestroyPresentationRuntimeVersion1(runtimeAddress)
+            == NativePresentationRuntimeOperationResult::Success);
+}
+
 TEST_CASE("Presentation clear submission rejects non-finite and out-of-range colors",
           "[presentationRuntime]") {
     resetPresentationState();

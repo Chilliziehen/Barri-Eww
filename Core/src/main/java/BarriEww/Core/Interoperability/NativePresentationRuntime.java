@@ -31,6 +31,10 @@ public final class NativePresentationRuntime implements AutoCloseable {
             "barriEwwPresentClearFrameVersion1";
     public static final String m_submit_and_present_clear_frame_symbol_name =
             "barriEwwSubmitAndPresentClearFrameVersion1";
+    public static final String m_acquired_image_symbol_name =
+            "barriEwwAcquiredPresentationImageVersion1";
+    public static final String m_submit_and_present_rendered_frame_symbol_name =
+            "barriEwwSubmitAndPresentRenderedFrameVersion1";
 
     private static final int m_operation_success = 0;
     private static final long m_create_info_byte_size = 72;
@@ -57,6 +61,11 @@ public final class NativePresentationRuntime implements AutoCloseable {
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
                     ValueLayout.JAVA_FLOAT, ValueLayout.JAVA_FLOAT, ValueLayout.JAVA_FLOAT,
                     ValueLayout.ADDRESS);
+    private static final FunctionDescriptor m_acquired_image_descriptor = FunctionDescriptor.of(
+            ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS);
+    private static final FunctionDescriptor m_submit_and_present_rendered_frame_descriptor =
+            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+                    ValueLayout.JAVA_INT, ValueLayout.ADDRESS);
 
     private final Arena m_library_arena;
     private final MethodHandle m_destroy_handle;
@@ -64,9 +73,12 @@ public final class NativePresentationRuntime implements AutoCloseable {
     private final MethodHandle m_submit_handle;
     private final MethodHandle m_present_clear_handle;
     private final MethodHandle m_submit_and_present_clear_frame_handle;
+    private final MethodHandle m_acquired_image_handle;
+    private final MethodHandle m_submit_and_present_rendered_frame_handle;
     private final MemorySegment m_begin_result;
     private final MemorySegment m_prior_metrics;
     private final MemorySegment m_submit_result;
+    private final MemorySegment m_acquired_image_result;
     private final long m_runtime_address;
     private final int m_selected_format_value;
     private final int m_selected_present_mode_value;
@@ -86,9 +98,13 @@ public final class NativePresentationRuntime implements AutoCloseable {
      * @param MethodHandle presentClearHandle Non-critical combined clear-frame downcall handle
      * @param MethodHandle submitAndPresentClearFrameHandle Non-critical clear-submit downcall
      *        handle
+     * @param MethodHandle acquiredImageHandle Non-critical acquired-image downcall handle
+     * @param MethodHandle submitAndPresentRenderedFrameHandle Non-critical rendered-present
+     *        downcall handle
      * @param MemorySegment beginResult Reusable begin-frame output storage
      * @param MemorySegment priorMetrics Reusable prior-frame metrics output storage
      * @param MemorySegment submitResult Reusable submit-frame output storage
+     * @param MemorySegment acquiredImageResult Reusable acquired-image output storage
      * @param long runtimeAddress Native-owned opaque presentation runtime address
      * @param int selectedFormatValue Selected neutral swapchain format value
      * @param int selectedPresentModeValue Selected Vulkan present-mode value
@@ -103,8 +119,11 @@ public final class NativePresentationRuntime implements AutoCloseable {
                                        MethodHandle beginHandle, MethodHandle submitHandle,
                                        MethodHandle presentClearHandle,
                                        MethodHandle submitAndPresentClearFrameHandle,
+                                       MethodHandle acquiredImageHandle,
+                                       MethodHandle submitAndPresentRenderedFrameHandle,
                                        MemorySegment beginResult, MemorySegment priorMetrics,
-                                       MemorySegment submitResult, long runtimeAddress,
+                                       MemorySegment submitResult,
+                                       MemorySegment acquiredImageResult, long runtimeAddress,
                                        int selectedFormatValue, int selectedPresentModeValue,
                                        int selectedSharingModeValue, int swapchainImageCount) {
         m_library_arena = libraryArena;
@@ -113,9 +132,12 @@ public final class NativePresentationRuntime implements AutoCloseable {
         m_submit_handle = submitHandle;
         m_present_clear_handle = presentClearHandle;
         m_submit_and_present_clear_frame_handle = submitAndPresentClearFrameHandle;
+        m_acquired_image_handle = acquiredImageHandle;
+        m_submit_and_present_rendered_frame_handle = submitAndPresentRenderedFrameHandle;
         m_begin_result = beginResult;
         m_prior_metrics = priorMetrics;
         m_submit_result = submitResult;
+        m_acquired_image_result = acquiredImageResult;
         m_runtime_address = runtimeAddress;
         m_selected_format_value = selectedFormatValue;
         m_selected_present_mode_value = selectedPresentModeValue;
@@ -160,9 +182,12 @@ public final class NativePresentationRuntime implements AutoCloseable {
         MethodHandle submitHandle;
         MethodHandle presentClearHandle;
         MethodHandle submitAndPresentClearFrameHandle;
+        MethodHandle acquiredImageHandle;
+        MethodHandle submitAndPresentRenderedFrameHandle;
         MemorySegment beginResult;
         MemorySegment priorMetrics;
         MemorySegment submitResult;
+        MemorySegment acquiredImageResult;
         try {
             SymbolLookup symbolLookup =
                     SymbolLookup.libraryLookup(absoluteLibraryPath, libraryArena);
@@ -186,9 +211,17 @@ public final class NativePresentationRuntime implements AutoCloseable {
                     findSymbol(symbolLookup, absoluteLibraryPath,
                             m_submit_and_present_clear_frame_symbol_name),
                     m_submit_and_present_clear_frame_descriptor);
+            acquiredImageHandle = linker.downcallHandle(
+                    findSymbol(symbolLookup, absoluteLibraryPath, m_acquired_image_symbol_name),
+                    m_acquired_image_descriptor);
+            submitAndPresentRenderedFrameHandle = linker.downcallHandle(
+                    findSymbol(symbolLookup, absoluteLibraryPath,
+                            m_submit_and_present_rendered_frame_symbol_name),
+                    m_submit_and_present_rendered_frame_descriptor);
             beginResult = libraryArena.allocate(m_begin_result_byte_size, 8);
             priorMetrics = libraryArena.allocate(PresentationFrameMetrics.m_byte_size, 8);
             submitResult = libraryArena.allocate(m_submit_result_byte_size, 4);
+            acquiredImageResult = libraryArena.allocate(PresentationAcquiredImage.m_byte_size, 8);
         } catch (NativeLibraryLoadingException loadingFailure) {
             libraryArena.close();
             throw loadingFailure;
@@ -237,7 +270,8 @@ public final class NativePresentationRuntime implements AutoCloseable {
             long runtimeAddress = createResult.get(ValueLayout.JAVA_LONG, 0);
             return new NativePresentationRuntime(libraryArena, destroyHandle, beginHandle,
                     submitHandle, presentClearHandle, submitAndPresentClearFrameHandle,
-                    beginResult, priorMetrics, submitResult, runtimeAddress,
+                    acquiredImageHandle, submitAndPresentRenderedFrameHandle,
+                    beginResult, priorMetrics, submitResult, acquiredImageResult, runtimeAddress,
                     createResult.get(ValueLayout.JAVA_INT, 12),
                     createResult.get(ValueLayout.JAVA_INT, 16),
                     createResult.get(ValueLayout.JAVA_INT, 20),
@@ -395,6 +429,64 @@ public final class NativePresentationRuntime implements AutoCloseable {
                 m_begin_result.get(ValueLayout.JAVA_LONG, 16),
                 m_begin_result.get(ValueLayout.JAVA_LONG, 24),
                 priorMetricsValue);
+    }
+
+    /**
+     * @note ThreadSafety: Thread-confined; call serially on the render thread.
+     * Reports the swapchain image the open frame owns so another runtime can render into it.
+     * An all-zero value means no frame is open.
+     *
+     * @return PresentationAcquiredImage The acquired image identity and extent
+     * @throws NativePresentationRuntimeException When the boundary reports an invalid operation
+     * @warning MemoryOwnership: The reported handle stays owned by this Native runtime.
+     */
+    public PresentationAcquiredImage acquiredImage() throws NativePresentationRuntimeException {
+        requireOpen();
+        int operationResult;
+        try {
+            operationResult = (int) m_acquired_image_handle.invokeExact(m_runtime_address,
+                    m_acquired_image_result);
+        } catch (Throwable invocationFailure) {
+            throw invocationException("acquiredImage", m_acquired_image_symbol_name,
+                    invocationFailure);
+        }
+        requireSuccessfulOperation("acquiredImage", m_acquired_image_symbol_name, operationResult,
+                0);
+        return new PresentationAcquiredImage(
+                m_acquired_image_result.get(ValueLayout.JAVA_LONG, 0),
+                m_acquired_image_result.get(ValueLayout.JAVA_INT, 8),
+                m_acquired_image_result.get(ValueLayout.JAVA_INT, 12),
+                m_acquired_image_result.get(ValueLayout.JAVA_INT, 16),
+                m_acquired_image_result.get(ValueLayout.JAVA_INT, 20));
+    }
+
+    /**
+     * @note ThreadSafety: Thread-confined; call serially on the render thread.
+     * Transitions the acquired image out of the caller-declared layout into the present layout,
+     * submits that transition and presents. It closes a frame another runtime rendered into the
+     * acquired image.
+     *
+     * @param int sourceLayoutValue VkImageLayout the external renderer left the image in
+     * @return PresentationFrameStatus The frame status after submit and present
+     * @throws NativePresentationRuntimeException When the boundary reports an invalid operation
+     * @warning MemoryOwnership: Native synchronously writes the reusable submit output owned by
+     *          this runtime's confined library Arena and retains no address.
+     */
+    public PresentationFrameStatus submitAndPresentRenderedFrame(int sourceLayoutValue)
+            throws NativePresentationRuntimeException {
+        requireOpen();
+        int operationResult;
+        try {
+            operationResult = (int) m_submit_and_present_rendered_frame_handle.invokeExact(
+                    m_runtime_address, sourceLayoutValue, m_submit_result);
+        } catch (Throwable invocationFailure) {
+            throw invocationException("submitAndPresentRenderedFrame",
+                    m_submit_and_present_rendered_frame_symbol_name, invocationFailure);
+        }
+        requireSuccessfulOperation("submitAndPresentRenderedFrame",
+                m_submit_and_present_rendered_frame_symbol_name, operationResult,
+                m_submit_result.get(ValueLayout.JAVA_INT, 4));
+        return PresentationFrameStatus.fromCode(m_submit_result.get(ValueLayout.JAVA_INT, 0));
     }
 
     /** The selected neutral swapchain format value. */

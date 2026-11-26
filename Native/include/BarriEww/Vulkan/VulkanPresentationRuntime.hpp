@@ -84,6 +84,20 @@ public:
         std::int32_t m_vulkanResult = 0;
     };
 
+    /**
+     * @brief The swapchain image the open frame owns, exposed so an external renderer can write it.
+     * @note After beginFrame the presentation engine no longer reads the image and its previous
+     *       contents are undefined, so a writer may declare VK_IMAGE_LAYOUT_UNDEFINED as the
+     *       layout it starts from.
+     */
+    struct AcquiredImage {
+        VkImage m_image = VK_NULL_HANDLE;
+        std::uint32_t m_imageIndex = 0u;
+        std::uint32_t m_width = 0u;
+        std::uint32_t m_height = 0u;
+        VkFormat m_format = VK_FORMAT_UNDEFINED;
+    };
+
     /** Creates one MAILBOX→FIFO swapchain generation with TRANSFER_DST support. */
     [[nodiscard]] static std::expected<VulkanPresentationRuntime, CreationFailure>
     create(const CreateInfo& createInfo);
@@ -112,8 +126,19 @@ public:
      * @brief Submits the prerecorded command buffer for the open frame and presents it.
      * @param commandBuffer The prerecorded primary command buffer, or VK_NULL_HANDLE for a
      *        transition-free present of the acquired image
+     * @note The acquire of this frame completed before beginFrame returned, so the submission
+     *       itself waits on no semaphore and may target the image directly.
      */
     [[nodiscard]] SubmitFrameResult submitAndPresentFrame(VkCommandBuffer commandBuffer);
+
+    /**
+     * @brief Records the acquired image's transition from the caller-declared layout into
+     *        VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, then submits and presents that transition.
+     *        It is the closing half of rendering the acquired image from outside this runtime.
+     * @param sourceLayout The layout the external renderer left the image in
+     * @return SubmitFrameResult Submission status, with VK_NOT_READY when no frame is open
+     */
+    [[nodiscard]] SubmitFrameResult presentAcquiredImageFromLayout(VkImageLayout sourceLayout);
 
     /**
      * @brief Records a clear for the already-open frame, then submits and presents it.
@@ -138,6 +163,17 @@ public:
 
     /** The selected concrete surface format. */
     [[nodiscard]] VkFormat imageFormat() const noexcept { return m_surfaceFormat.format; }
+
+    /**
+     * @brief The image acquired by the open frame, or an image-less value when no frame is open.
+     */
+    [[nodiscard]] AcquiredImage acquiredImage() const noexcept {
+        if (!m_isFrameOpen || m_acquiredImageIndex >= m_images.size()) {
+            return AcquiredImage{};
+        }
+        return AcquiredImage{m_images[m_acquiredImageIndex], m_acquiredImageIndex,
+                             m_extent.width, m_extent.height, m_surfaceFormat.format};
+    }
 
     /** The selected present mode (MAILBOX when available, FIFO otherwise). */
     [[nodiscard]] VkPresentModeKHR presentMode() const noexcept { return m_presentMode; }
@@ -165,7 +201,10 @@ public:
 
 private:
     struct FrameSlot {
-        VkSemaphore m_imageAvailableSemaphore = VK_NULL_HANDLE;
+        /* Acquire is fence-based: the fence signals when the presentation engine released the
+           image, so beginFrame can wait for it on the CPU and every later queue submission may
+           target the image without waiting on a semaphore. */
+        VkFence m_acquireFence = VK_NULL_HANDLE;
         VkSemaphore m_renderFinishedSemaphore = VK_NULL_HANDLE;
         VkFence m_inFlightFence = VK_NULL_HANDLE;
         FrameMetrics m_completedMetrics{};
@@ -177,13 +216,16 @@ private:
                               VkSwapchainKHR swapchain, VkCommandPool commandPool,
                               VkSurfaceFormatKHR surfaceFormat,
                               VkPresentModeKHR presentMode, VkSharingMode sharingMode,
-                              std::vector<VkImage> images,
+                              VkExtent2D extent, std::vector<VkImage> images,
                               std::vector<VkImageView> imageViews,
                               std::vector<VkCommandBuffer> frameCommandBuffers,
                               std::vector<FrameSlot> frameSlots) noexcept;
 
     void recordClearCommandBuffer(VkCommandBuffer commandBuffer, VkImage swapchainImage,
                                   const float clearColor[3]);
+
+    void recordPresentTransition(VkCommandBuffer commandBuffer, VkImage swapchainImage,
+                                 VkImageLayout sourceLayout);
 
     void destroyOwnedObjects() noexcept;
 
@@ -196,6 +238,7 @@ private:
     VkSurfaceFormatKHR m_surfaceFormat{};
     VkPresentModeKHR m_presentMode = VK_PRESENT_MODE_FIFO_KHR;
     VkSharingMode m_sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkExtent2D m_extent{};
     std::vector<VkImage> m_images;
     std::vector<VkImageView> m_imageViews;
     std::vector<VkFence> m_imageInFlightFences;

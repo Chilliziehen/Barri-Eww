@@ -12,6 +12,22 @@ import org.junit.jupiter.api.Test;
 class CommandStreamValueSemanticsTests {
 
     @Test
+    void imageFormatResolvesEveryWireValueAndRejectsUnknownOnes() {
+        for (CommandStreamImageFormat format : CommandStreamImageFormat.values()) {
+            assertEquals(format,
+                    CommandStreamImageFormat.fromRawImageFormatValue(
+                            format.rawImageFormatValue()));
+        }
+        /* The neutral swapchain codes a presentation image reports reuse the same wire values. */
+        assertEquals(CommandStreamImageFormat.R8G8B8A8_UNORM,
+                CommandStreamImageFormat.fromRawImageFormatValue(1));
+        assertEquals(CommandStreamImageFormat.B8G8R8A8_UNORM,
+                CommandStreamImageFormat.fromRawImageFormatValue(2));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> CommandStreamImageFormat.fromRawImageFormatValue(0));
+    }
+
+    @Test
     void depthStateKeepsValueEqualityAndDiagnostics() {
         CommandStreamGraphicsPipelineTableWriter.DepthState first =
                 new CommandStreamGraphicsPipelineTableWriter.DepthState(

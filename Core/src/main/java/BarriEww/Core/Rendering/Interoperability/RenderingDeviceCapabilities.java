@@ -1,6 +1,10 @@
 package BarriEww.Core.Rendering.Interoperability;
 
+import BarriEww.Core.Rendering.Foundation.DeviceCapabilities;
+import BarriEww.Core.Rendering.Foundation.FormatCapabilities;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -9,6 +13,14 @@ import java.util.Objects;
  * format table is the authoritative list of supported neutral formats for this device generation.
  */
 public final class RenderingDeviceCapabilities {
+    /* Enabled-feature bits of the DeviceCapabilities128 record, mirroring RuntimeCreate's mask. */
+    private static final long m_dynamic_rendering_flag = 1L;
+    private static final long m_synchronization_two_flag = 2L;
+    private static final long m_buffer_device_address_flag = 4L;
+    private static final long m_descriptor_indexing_flag = 8L;
+    private static final long m_timeline_semaphore_flag = 16L;
+    private static final long m_ray_tracing_flag = 32L;
+
     private final long m_device_generation;
     private final int m_graphics_queue_identifier;
     private final int m_maximum_image_dimension;
@@ -91,5 +103,33 @@ public final class RenderingDeviceCapabilities {
 
     public List<RenderingFormatCapabilities> getFormatCapabilities() {
         return m_format_capabilities;
+    }
+
+    /**
+     * @note ThreadSafety: Pure function over immutable values.
+     * Expresses these reported capabilities as the compile-time capability value the graph compiler
+     * and frame preparation consume. Enabled features come from the reported mask, never from
+     * physical support or extension names.
+     *
+     * @return DeviceCapabilities Capabilities of the same device generation
+     */
+    public DeviceCapabilities toDeviceCapabilities() {
+        final Map<Integer, FormatCapabilities> formatCapabilities = new HashMap<>();
+        for (RenderingFormatCapabilities format : m_format_capabilities) {
+            formatCapabilities.put(format.getFormatCode(), new FormatCapabilities(
+                    format.getFormatCode(), format.getSupportedUsageBits(),
+                    format.getSupportedSampleCountBits(), format.isFilterable(),
+                    format.isComparisonSampled()));
+        }
+        return new DeviceCapabilities(m_device_generation, m_graphics_queue_identifier,
+                m_graphics_queue_operation_bits, m_maximum_image_dimension,
+                m_maximum_color_attachment_count, m_maximum_storage_buffer_range,
+                m_uniform_buffer_offset_alignment, m_storage_buffer_offset_alignment,
+                (m_enabled_feature_mask & m_dynamic_rendering_flag) != 0L,
+                (m_enabled_feature_mask & m_synchronization_two_flag) != 0L,
+                (m_enabled_feature_mask & m_buffer_device_address_flag) != 0L,
+                (m_enabled_feature_mask & m_descriptor_indexing_flag) != 0L,
+                (m_enabled_feature_mask & m_timeline_semaphore_flag) != 0L,
+                (m_enabled_feature_mask & m_ray_tracing_flag) != 0L, formatCapabilities);
     }
 }

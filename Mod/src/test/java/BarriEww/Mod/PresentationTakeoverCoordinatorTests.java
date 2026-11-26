@@ -3,6 +3,7 @@ package BarriEww.Mod;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +17,7 @@ import static org.mockito.Mockito.when;
 import BarriEww.Core.Interoperability.NativeLibraryLoadingException;
 import BarriEww.Core.Interoperability.NativePresentationRuntime;
 import BarriEww.Core.Interoperability.NativePresentationRuntimeException;
+import BarriEww.Core.Interoperability.PresentationAcquiredImage;
 import BarriEww.Core.Interoperability.PresentationBootstrapHandles;
 import BarriEww.Core.Interoperability.PresentationFrameStatus;
 import java.nio.file.Path;
@@ -581,6 +583,164 @@ final class PresentationTakeoverCoordinatorTests {
         assertFalse(coordinator.isTakenOver());
     }
 
+    /**
+     * @note ThreadSafety: Confined to the invoking test thread.
+     * Verifies the acquired swapchain image is reported only while a healthy frame is open.
+     */
+    @Test
+    void acquiredFrameImageIsReportedOnlyForAnOpenFrame() throws Exception {
+        RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
+        RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
+        runtimeFactory.m_next_runtime = runtime;
+        PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
+        assertTrue(coordinator.configure(readyInputs(800, 600)));
+
+        assertNull(coordinator.acquiredFrameImage());
+        assertEquals(0, runtime.m_acquired_image_count);
+
+        coordinator.beginFrame();
+        PresentationAcquiredImage acquiredImage = coordinator.acquiredFrameImage();
+
+        assertEquals(1, runtime.m_acquired_image_count);
+        assertEquals(new PresentationAcquiredImage(0x6002L, 2, 800, 600, 2), acquiredImage);
+        coordinator.close();
+    }
+
+    /**
+     * @note ThreadSafety: Confined to the invoking test thread.
+     * Verifies a rendered frame is presented through its declared source layout instead of a clear.
+     */
+    @Test
+    void renderedFrameIsPresentedWithItsDeclaredSourceLayout() throws Exception {
+        RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
+        RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
+        runtimeFactory.m_next_runtime = runtime;
+        PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
+        assertTrue(coordinator.configure(readyInputs(800, 600)));
+
+        coordinator.beginFrame();
+        assertFalse(coordinator.hasRenderedFrame());
+        coordinator.markFrameRendered();
+        assertTrue(coordinator.hasRenderedFrame());
+
+        coordinator.presentRenderedFrame(2);
+
+        assertEquals(1, runtime.m_rendered_present_count);
+        assertEquals(2, runtime.m_rendered_source_layout);
+        assertEquals(1, runtime.m_present_count);
+        assertFalse(coordinator.hasRenderedFrame());
+        assertFalse(coordinator.requiresReconfiguration());
+
+        /* The frame is closed, so a second present stays a no-op. */
+        coordinator.presentRenderedFrame(2);
+        assertEquals(1, runtime.m_rendered_present_count);
+        coordinator.close();
+    }
+
+    /**
+     * @note ThreadSafety: Confined to the invoking test thread.
+     * Verifies the rendered path is inert without a takeover or without an open frame.
+     */
+    @Test
+    void renderedFramePathIsInertWithoutATakeoverOrOpenFrame() throws Exception {
+        RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
+        RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
+        runtimeFactory.m_next_runtime = runtime;
+        PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
+
+        assertNull(coordinator.acquiredFrameImage());
+        coordinator.markFrameRendered();
+        assertFalse(coordinator.hasRenderedFrame());
+        coordinator.presentRenderedFrame(2);
+
+        assertTrue(coordinator.configure(readyInputs(800, 600)));
+        /* Taken over, but the priming frame is already consumed. */
+        coordinator.markFrameRendered();
+        assertFalse(coordinator.hasRenderedFrame());
+
+        assertEquals(0, runtime.m_acquired_image_count);
+        assertEquals(0, runtime.m_rendered_present_count);
+        coordinator.close();
+    }
+
+    /**
+     * @note ThreadSafety: Confined to the invoking test thread.
+     * Verifies a non-success rendered present requests a configure transition.
+     */
+    @Test
+    void renderedPresentStatusOtherThanSuccessRequestsReconfiguration() throws Exception {
+        RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
+        RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
+        runtime.m_rendered_present_status = PresentationFrameStatus.SUBOPTIMAL;
+        runtimeFactory.m_next_runtime = runtime;
+        PresentationTakeoverCoordinator coordinator = createCoordinator(runtimeFactory);
+        assertTrue(coordinator.configure(readyInputs(800, 600)));
+
+        coordinator.beginFrame();
+        coordinator.markFrameRendered();
+        coordinator.presentRenderedFrame(2);
+
+        assertTrue(coordinator.requiresReconfiguration());
+        assertTrue(coordinator.isTakenOver());
+        coordinator.close();
+    }
+
+    /**
+     * @note ThreadSafety: Confined to the invoking test thread.
+     * Verifies a checked rendered-present failure degrades the generation without throwing.
+     */
+    @Test
+    void renderedPresentFailureDegradesTheGeneration() throws Exception {
+        RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
+        RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
+        NativePresentationRuntimeException presentFailure = new NativePresentationRuntimeException(
+            "present", "barriEwwSubmitAndPresentRenderedFrameVersion1", 3, -1);
+        runtime.m_rendered_present_failure = presentFailure;
+        runtimeFactory.m_next_runtime = runtime;
+        Logger logger = mock(Logger.class);
+        PresentationTakeoverCoordinator coordinator =
+            new PresentationTakeoverCoordinator(runtimeFactory, logger);
+        assertTrue(coordinator.configure(readyInputs(800, 600)));
+
+        coordinator.beginFrame();
+        coordinator.markFrameRendered();
+        assertDoesNotThrow(() -> coordinator.presentRenderedFrame(2));
+
+        assertTrue(coordinator.isTakenOver());
+        assertFalse(coordinator.hasRenderedFrame());
+        verify(logger).error(any(String.class),
+            any(NativePresentationRuntimeException.class));
+        coordinator.close();
+    }
+
+    /**
+     * @note ThreadSafety: Confined to the invoking test thread.
+     * Verifies a checked acquired-image failure degrades the generation without throwing.
+     */
+    @Test
+    void acquiredImageFailureDegradesTheGeneration() throws Exception {
+        RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
+        RecordingRuntime runtime = new RecordingRuntime("first", runtimeFactory.m_events);
+        runtime.m_acquired_image_failure = new NativePresentationRuntimeException(
+            "acquired", "barriEwwAcquiredPresentationImageVersion1", 3, -1);
+        runtimeFactory.m_next_runtime = runtime;
+        Logger logger = mock(Logger.class);
+        PresentationTakeoverCoordinator coordinator =
+            new PresentationTakeoverCoordinator(runtimeFactory, logger);
+        assertTrue(coordinator.configure(readyInputs(800, 600)));
+
+        coordinator.beginFrame();
+        assertNull(coordinator.acquiredFrameImage());
+        assertFalse(coordinator.hasRenderedFrame());
+
+        /* A fatal generation reports nothing further and keeps presenting its last image. */
+        assertNull(coordinator.acquiredFrameImage());
+        assertEquals(1, runtime.m_acquired_image_count);
+        verify(logger).error(any(String.class),
+            any(NativePresentationRuntimeException.class));
+        coordinator.close();
+    }
+
     /** Verifies the Core adapter delegates semantic statuses and close without remapping. */
     @Test
     void coreRuntimeAdapterDelegatesNativeRuntime() throws Exception {
@@ -589,11 +749,19 @@ final class PresentationTakeoverCoordinatorTests {
             .thenReturn(PresentationFrameStatus.SUBOPTIMAL);
         when(nativeRuntime.submitAndPresentClearFrame(0.08f, 0.72f, 0.93f))
             .thenReturn(PresentationFrameStatus.RECREATE_REQUIRED);
+        when(nativeRuntime.acquiredImage())
+            .thenReturn(new PresentationAcquiredImage(0x6001L, 1, 800, 600, 1));
+        when(nativeRuntime.submitAndPresentRenderedFrame(2))
+            .thenReturn(PresentationFrameStatus.SUBOPTIMAL);
         CorePresentationRuntime runtime = new CorePresentationRuntime(nativeRuntime);
 
         assertSame(PresentationFrameStatus.SUBOPTIMAL, runtime.beginFrameStatus(800, 600));
         assertSame(PresentationFrameStatus.RECREATE_REQUIRED,
             runtime.submitAndPresentClearFrame(0.08f, 0.72f, 0.93f));
+        assertEquals(new PresentationAcquiredImage(0x6001L, 1, 800, 600, 1),
+            runtime.acquiredImage());
+        assertSame(PresentationFrameStatus.SUBOPTIMAL,
+            runtime.submitAndPresentRenderedFrame(2));
         runtime.close();
 
         verify(nativeRuntime).close();
@@ -623,8 +791,7 @@ final class PresentationTakeoverCoordinatorTests {
 
     /** Verifies a checked library-loading creation failure disables future takeover attempts. */
     @Test
-    void libraryLoadingFailureDisablesFutureTakeoverAttempts() {
-        RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
+    void libraryLoadingFailureDisablesFutureTakeoverAttempts() {        RecordingRuntimeFactory runtimeFactory = new RecordingRuntimeFactory();
         runtimeFactory.m_loading_failure = new NativeLibraryLoadingException(
             "loading", Path.of("missing").toAbsolutePath(), "symbol", null);
         Logger logger = mock(Logger.class);
@@ -734,9 +901,18 @@ final class PresentationTakeoverCoordinatorTests {
         private NativePresentationRuntimeException m_begin_failure;
         private NativePresentationRuntimeException m_submit_failure;
         private NativePresentationRuntimeException m_close_failure;
+        private PresentationAcquiredImage m_acquired_image =
+            new PresentationAcquiredImage(0x6002L, 2, 800, 600, 2);
+        private NativePresentationRuntimeException m_acquired_image_failure;
+        private PresentationFrameStatus m_rendered_present_status =
+            PresentationFrameStatus.SUCCESS;
+        private NativePresentationRuntimeException m_rendered_present_failure;
         private int m_begin_count;
         private int m_present_count;
         private int m_close_count;
+        private int m_acquired_image_count;
+        private int m_rendered_present_count;
+        private int m_rendered_source_layout = -1;
         private float m_clear_red;
         private float m_clear_green;
         private float m_clear_blue;
@@ -801,6 +977,46 @@ final class PresentationTakeoverCoordinatorTests {
                 throw m_submit_failure;
             }
             return m_submit_status;
+        }
+
+        /**
+         * @note ThreadSafety: Confined to the invoking test thread.
+         * Records the acquired-image report and returns or throws the configured outcome.
+         *
+         * @return PresentationAcquiredImage Configured acquired image, or an absent value
+         * @throws NativePresentationRuntimeException Configured checked report failure
+         * @warning MemoryOwnership: Records no ownership and returns a test-owned value.
+         */
+        @Override
+        public PresentationAcquiredImage acquiredImage()
+                throws NativePresentationRuntimeException {
+            m_events.add("acquired:" + m_name);
+            m_acquired_image_count++;
+            if (m_acquired_image_failure != null) {
+                throw m_acquired_image_failure;
+            }
+            return m_acquired_image;
+        }
+
+        /**
+         * @note ThreadSafety: Confined to the invoking test thread.
+         * Records the exact rendered-frame layout and returns or throws the configured outcome.
+         *
+         * @param int sourceLayoutValue Layout the external renderer left the image in
+         * @return PresentationFrameStatus Configured semantic submit status
+         * @throws NativePresentationRuntimeException Configured checked submission failure
+         * @warning MemoryOwnership: Records primitive values and transfers no ownership.
+         */
+        @Override
+        public PresentationFrameStatus submitAndPresentRenderedFrame(int sourceLayoutValue)
+                throws NativePresentationRuntimeException {
+            m_events.add("present-rendered:" + m_name + ":" + sourceLayoutValue);
+            m_rendered_present_count++;
+            m_rendered_source_layout = sourceLayoutValue;
+            if (m_rendered_present_failure != null) {
+                throw m_rendered_present_failure;
+            }
+            return m_rendered_present_status;
         }
 
         /** Records one idempotence-sensitive close attempt and optionally fails. */

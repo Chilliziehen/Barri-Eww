@@ -1,0 +1,87 @@
+# Presentation 接缝：GraphOutput → swapchain（2026-11-26）
+
+本轮把"回读字节"换成"真正上屏"所需的三层接缝做完并验证，最后一段（宿主 mixin 接线）因为缺少
+设备能力来源而明确留待下一步。
+
+## 1. 已实现
+
+### Native
+
+| 位置 | 变化 |
+|---|---|
+| `VulkanPresentationRuntime.hpp/.cpp` | 新增 `AcquiredImage` 值（image/index/width/height/format）与 `acquiredImage()`；新增 `presentAcquiredImageFromLayout(sourceLayout)` —— 录制 `sourceLayout → PRESENT_SRC_KHR` 的 barrier 后 submit+present；保存 `m_extent` |
+| 同上 | **同步模型改动**：`beginFrame` 改用 fence 完成 acquire（`vkAcquireNextImageKHR(..., VK_NULL_HANDLE, m_acquireFence, ...)`）并 CPU 等待该 fence，然后 reset；`submitAndPresentFrame` 不再等待 `imageAvailable` 信号量（该信号量已删除），只在提交时 signal `renderFinished`，present 等待它 |
+| `NativePresentationRuntimeBoundary.hpp/.cpp` | 新增 `NativePresentationAcquiredImageVersion1`（32 字节）与 `barriEwwAcquiredPresentationImageVersion1`、`barriEwwSubmitAndPresentRenderedFrameVersion1`（sourceLayout 走白名单校验） |
+
+为什么必须改成 fence 获取：外部渲染器（引擎）在自己的 submit 里写这张图，而该 submit 不可能等待
+呈现运行时的二进制信号量（语义上无法把"已 wait 过"的信号量再 wait 一次）。用 fence 在
+`beginFrame` 内完成 CPU 等待后，"图像已被呈现引擎释放"成为调用前的既成事实，后续任意队列提交都可
+安全写入；呈现侧仍用信号量保证 `vkQueuePresentKHR` 不早于渲染完成。代价是每帧一次 CPU 等待
+（原本 `vkWaitForFences` 等待 slot fence 已经在做阻塞等待，因此没有新增同步点数量）。
+
+### Core
+
+| 位置 | 变化 |
+|---|---|
+| `NativePresentationRuntime` | 新增 `acquiredImage()`、`submitAndPresentRenderedFrame(int sourceLayoutValue)` 与两个 symbol 名常量；构造期解析并复用一块 32 字节输出段 |
+| `PresentationAcquiredImage`（新） | 不可变值：handle/index/width/height/formatValue + `isPresent()`；含值语义 |
+| `RenderingGraphFactory.createPresentationGraph` | 只声明一个 `PRESENTATION` 输出的宿主目标图；与 `createHostColorGraph` 共享私有 `createHostTargetGraph` |
+| `HostColorFrame` | 新增 `OutputMode{READBACK,PRESENTATION}` 与 `preparePresentation(...)`：PRESENTATION 模式只申请 `COLOR_ATTACHMENT`（无 `TRANSFER_SOURCE`）、输出种类为 PRESENTATION、`ReadbackDeclaration` 为 null，执行返回空字节 |
+| `CommandStreamImageFormat.fromRawImageFormatValue` | 中性格式码 → 枚举（中性码与线格式值一致：1 RGBA8、2 BGRA8） |
+| `RenderingDeviceCapabilities.toDeviceCapabilities` | 把 create 响应里的能力记录转成编译器使用的 `DeviceCapabilities`；特性位沿用 Native `RuntimeCreate` 掩码（1 dynamicRendering、2 synchronization2、4 BDA、8 descriptorIndexing、16 timeline、32 rayTracing） |
+
+### Mod
+
+| 位置 | 变化 |
+|---|---|
+| `PresentationRuntime` | 新增 `acquiredImage()`、`submitAndPresentRenderedFrame(int)` |
+| `CorePresentationRuntime` | 两个纯委托 |
+| `PresentationTakeoverCoordinator` | 新增 `acquiredFrameImage()`（无健康打开帧时返回 null）、`markFrameRendered()`、`hasRenderedFrame()`、`presentRenderedFrame(sourceLayout)`；`m_is_frame_rendered` 在 configure/beginFrame/present/close/致命失败处全部复位 |
+| `RenderingRuntimeHost` | 导入改为**按图像句柄记账**：`importHostImage(handle, format, w, h, layout)`，同句柄同 extent 复用 token，换图/改变尺寸取新 token；`importHostColorTexture` 委托它。这是 swapchain 轮转多张图所必需 |
+
+## 2. 输出布局契约
+
+一个 `PRESENTATION` 输出在帧执行完成后停在 **`VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL`**：
+当前唯一的生产者是带渲染作用域、`loadOp=CLEAR` 的 clear producer，录制器把附件转到
+`COLOR_ATTACHMENT_OPTIMAL` 并记入 `VulkanImageStateCache`。宿主据此在
+`submitAndPresentRenderedFrame` 里传 `COLOR_ATTACHMENT_OPTIMAL`（Vulkan 枚举值 2）。
+若将来出现 `vulkanCmdClearColorImage` 直清路径或计算写回路，该契约必须在同一处更新并补真机用例。
+
+导入 swapchain 图像时 `initialLayout` 传 `UNDEFINED`：acquire 之后内容未定义，这与既有
+`recordClearCommandBuffer` 的做法一致。
+
+## 3. 验证
+
+- Native：`ctest`（排除两个改动前就存在的退出期 SIGSEGV 用例）245/245；新增 2 个用例覆盖
+  acquired image 报告（含无打开帧时全零）与 rendered-present（布局白名单、未开帧拒绝、一次
+  submit + 一次 present）。
+- Core：`test` + `nativeIntegrationTest` + `verifyNaming`(0 违规) + `jacoco`(行覆盖 0.9012)。
+- Mod：`test` + `jacoco`(行覆盖 0.9084)。
+- 重新构建 `Native/build-root-debug-threaded-on-macos-aarch64/ffm/libBarriEwwNativeFfm.dylib`
+  并同步到 `build/native-baseline/ffm/`，`nm` 可见 21 个 `barriEww*` 导出。
+
+## 4. 未完成（阻塞点）
+
+宿主 mixin 还没接上，因此本轮到目前为止**没有真实像素变化**。<br>
+原因：准备一帧需要 `DeviceCapabilities`，而 Mod 侧没有来源——`RenderingRuntimeTransport`
+没有暴露能力查询，原生 create 响应里的能力段要等 `attachVulkanDevice` 之后才存在（create 时
+`hasDeviceCapabilities()` 为 false）。
+
+下一步（建议顺序）：
+
+1. 让 `attachVulkanDevice`（或新的独立查询）响应携带能力段；`NativeRenderingRuntimeTransport`
+   在 attach 后读取并保存 `RenderingDeviceCapabilities`。
+2. `RenderingRuntimeTransport`/`RenderingRuntimeHost` 暴露 `deviceCapabilities()`，
+   用 `toDeviceCapabilities()` 得到编译器输入。
+3. 把"取图 → 导入 → 准备呈现帧 → 执行 → markFrameRendered"放进一个非 mixin 的可测类，
+   mixin 只在 `blitFromTexture` 里调用它、在 `present()` 里按
+   `coordinator.hasRenderedFrame()` 选择 `presentRenderedFrame(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)`
+   或旧的 clear 路径。
+4. 真机跑一次，确认清屏颜色来自引擎而不是呈现运行时内置常量。
+
+## 5. 已知遗留（与本轮无关但需记录）
+
+- `ctest` 中 `Realize runs the attached upload executor before reporting success` 与
+  `Upload executor receives the plan, entries and payload` 在**改动前**就在进程退出期
+  SIGSEGV（已用 `git stash` 对照确认），断言本身全通过；单独处理。
+- Core 行覆盖率余量约 13 行，主因是 `NativePresentationRuntime` 既有的错误分支。

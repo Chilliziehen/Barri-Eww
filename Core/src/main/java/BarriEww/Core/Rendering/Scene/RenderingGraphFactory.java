@@ -66,10 +66,60 @@ public final class RenderingGraphFactory {
                                                        String readbackOutputName,
                                                        GraphIdentityAllocator identityAllocator)
             throws GraphValidationException {
+        Objects.requireNonNull(readbackOutputName, "readbackOutputName");
+        return createHostTargetGraph(graphIdentifier, definitionRevision, colorImage, colorRange,
+                clearColor, width, height, List.of(new GraphOutputDeclaration(readbackOutputName,
+                        ResourceReference.forLeaf(colorImage, colorRange),
+                        GraphOutputKind.READBACK, ResourceUsage.HOST_READ)),
+                identityAllocator);
+    }
+
+    /**
+     * @note ThreadSafety: Pure function over immutable values.
+     * Builds the presentation twin of the host colour frame: the same single clear producer, but
+     * the frame's only output is the PRESENTATION output naming the image it wrote, so a host can
+     * present that image instead of copying it back.
+     *
+     * @param long graphIdentifier Stable graph identity
+     * @param long definitionRevision Revision of this definition
+     * @param ResourceHandle colorImage Host-owned colour image
+     * @param ResourceRange colorRange Colour image range
+     * @param double[] clearColor Four clear values written by the producer
+     * @param int width Rendered width in texels
+     * @param int height Rendered height in texels
+     * @param String presentationOutputName Name of the single presentation output
+     * @param GraphIdentityAllocator identityAllocator Allocator of the graph identities
+     * @return GraphDefinition Definition with one clear producer and one presentation output
+     * @throws GraphValidationException When an identity cannot be allocated
+     */
+    public static GraphDefinition createPresentationGraph(long graphIdentifier,
+                                                          long definitionRevision,
+                                                          ResourceHandle colorImage,
+                                                          ResourceRange colorRange,
+                                                          double[] clearColor, int width, int height,
+                                                          String presentationOutputName,
+                                                          GraphIdentityAllocator identityAllocator)
+            throws GraphValidationException {
+        Objects.requireNonNull(presentationOutputName, "presentationOutputName");
+        return createHostTargetGraph(graphIdentifier, definitionRevision, colorImage, colorRange,
+                clearColor, width, height,
+                List.of(new GraphOutputDeclaration(presentationOutputName,
+                        ResourceReference.forLeaf(colorImage, colorRange),
+                        GraphOutputKind.PRESENTATION, ResourceUsage.PRESENT)),
+                identityAllocator);
+    }
+
+    private static GraphDefinition createHostTargetGraph(long graphIdentifier,
+                                                         long definitionRevision,
+                                                         ResourceHandle colorImage,
+                                                         ResourceRange colorRange,
+                                                         double[] clearColor, int width, int height,
+                                                         List<GraphOutputDeclaration> outputs,
+                                                         GraphIdentityAllocator identityAllocator)
+            throws GraphValidationException {
         Objects.requireNonNull(colorImage, "colorImage");
         Objects.requireNonNull(colorRange, "colorRange");
         Objects.requireNonNull(clearColor, "clearColor");
-        Objects.requireNonNull(readbackOutputName, "readbackOutputName");
         Objects.requireNonNull(identityAllocator, "identityAllocator");
         if (graphIdentifier <= 0L || definitionRevision <= 0L) {
             throw new IllegalArgumentException("graph and revision must be positive");
@@ -86,9 +136,6 @@ public final class RenderingGraphFactory {
         RenderPassNode clearPass = new RenderPassNode(clearPassIdentifier, "hostClear",
                 new RenderingDescription(List.of(), List.of(), null, attachments),
                 PassExecutionDomain.GRAPHICS, PassSideEffect.NONE);
-        List<GraphOutputDeclaration> outputs = List.of(new GraphOutputDeclaration(
-                readbackOutputName, ResourceReference.forLeaf(colorImage, colorRange),
-                GraphOutputKind.READBACK, ResourceUsage.HOST_READ));
         return new GraphDefinition(graphIdentifier, definitionRevision, List.of(clearPass),
                 List.of(), List.of(), List.of(), outputs, 0L);
     }

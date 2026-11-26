@@ -165,6 +165,22 @@ class RenderingResponseReaderTests {
         assertEquals(4L, formats.get(1).getSupportedUsageBits());
         assertFalse(formats.get(1).isFilterable());
         assertTrue(formats.get(1).isComparisonSampled());
+
+        /* The compiler-facing value carries the same numbers and the enabled feature bits. */
+        BarriEww.Core.Rendering.Foundation.DeviceCapabilities deviceCapabilities =
+                capabilities.toDeviceCapabilities();
+        assertEquals(7L, deviceCapabilities.getDeviceGeneration());
+        assertEquals(16384, deviceCapabilities.getMaximumImageDimension());
+        assertEquals(8, deviceCapabilities.getMaximumColorAttachmentCount());
+        assertTrue(deviceCapabilities.isDynamicRenderingEnabled());
+        assertTrue(deviceCapabilities.isSynchronizationTwoEnabled());
+        assertFalse(deviceCapabilities.isBufferDeviceAddressEnabled());
+        assertFalse(deviceCapabilities.isDescriptorIndexingEnabled());
+        assertFalse(deviceCapabilities.isTimelineSemaphoreEnabled());
+        assertFalse(deviceCapabilities.isRayTracingEnabled());
+        assertEquals(2, deviceCapabilities.getFormatCapabilities().size());
+        assertEquals(4L, deviceCapabilities.getFormatCapabilities().get(5)
+                .getSupportedUsageBits());
     }
 
     @Test

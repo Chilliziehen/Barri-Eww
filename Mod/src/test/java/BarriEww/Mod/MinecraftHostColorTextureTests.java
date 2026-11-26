@@ -2,6 +2,7 @@ package BarriEww.Mod;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -209,8 +210,41 @@ final class MinecraftHostColorTextureTests {
     }
 
     @Test
-    void hostSkipsImportWithoutAnOpenRuntimeAndContainsFailures() {
+    void hostKeepsOneRegistrationPerRotatingSwapchainImage() {
         ImportRecordingTransport transport = new ImportRecordingTransport();
+        RenderingRuntimeHost host = new RenderingRuntimeHost(transport, m_handles, m_logger,
+            1000000L);
+        assertTrue(host.open());
+        final long firstImageHandle = 0x6000L;
+        final long secondImageHandle = 0x6001L;
+        final long thirdImageHandle = 0x6002L;
+
+        long firstToken = host.importHostImage(firstImageHandle, 2, 1280, 720, 0);
+        long secondToken = host.importHostImage(secondImageHandle, 2, 1280, 720, 0);
+        long thirdToken = host.importHostImage(thirdImageHandle, 2, 1280, 720, 0);
+        /* A rotation returns to the first image, which keeps the token it already owns. */
+        assertEquals(firstToken, host.importHostImage(firstImageHandle, 2, 1280, 720, 0));
+        assertEquals(secondToken, host.importHostImage(secondImageHandle, 2, 1280, 720, 0));
+
+        assertNotEquals(firstToken, secondToken);
+        assertNotEquals(secondToken, thirdToken);
+        assertEquals(3L, transport.m_calls.stream()
+            .filter(call -> call.startsWith("import:")).count());
+        assertEquals("import:" + thirdToken + ":24578:2:1280x720:0",
+            transport.m_calls.get(4));
+
+        /* A recreated image with a new extent gets a new token for the same handle. */
+        long resizedToken = host.importHostImage(firstImageHandle, 2, 1920, 1080, 0);
+        assertNotEquals(firstToken, resizedToken);
+        assertEquals(resizedToken, host.getImportedRegistrationToken());
+
+        assertEquals(0L, host.importHostImage(0L, 2, 1280, 720, 0));
+        host.close();
+        assertEquals(0L, host.importHostImage(firstImageHandle, 2, 1280, 720, 0));
+    }
+
+    @Test
+    void hostSkipsImportWithoutAnOpenRuntimeAndContainsFailures() {        ImportRecordingTransport transport = new ImportRecordingTransport();
         RenderingRuntimeHost host = new RenderingRuntimeHost(transport, m_handles, m_logger,
             1000000L);
         VulkanGpuTexture texture = createVulkanTexture(GpuFormat.RGBA8_UNORM, 16, 16, 0x1234L);

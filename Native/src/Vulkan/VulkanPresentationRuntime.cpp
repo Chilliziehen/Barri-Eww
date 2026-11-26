@@ -136,9 +136,8 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
                                         std::vector<FrameSlot>& frameSlots,
                                         VkResult failureResult, bool unsupportedSurface) {
         for (const FrameSlot& frameSlot : frameSlots) {
-            if (frameSlot.m_imageAvailableSemaphore != VK_NULL_HANDLE) {
-                vkDestroySemaphore(createInfo.m_logicalDevice,
-                                   frameSlot.m_imageAvailableSemaphore, nullptr);
+            if (frameSlot.m_acquireFence != VK_NULL_HANDLE) {
+                vkDestroyFence(createInfo.m_logicalDevice, frameSlot.m_acquireFence, nullptr);
             }
             if (frameSlot.m_renderFinishedSemaphore != VK_NULL_HANDLE) {
                 vkDestroySemaphore(createInfo.m_logicalDevice,
@@ -196,9 +195,11 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     VkFenceCreateInfo fenceCreateInfo{};
     fenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     fenceCreateInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    VkFenceCreateInfo acquireFenceCreateInfo{};
+    acquireFenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     for (FrameSlot& frameSlot : frameSlots) {
-        if (vkCreateSemaphore(createInfo.m_logicalDevice, &semaphoreCreateInfo, nullptr,
-                              &frameSlot.m_imageAvailableSemaphore) != VK_SUCCESS
+        if (vkCreateFence(createInfo.m_logicalDevice, &acquireFenceCreateInfo, nullptr,
+                          &frameSlot.m_acquireFence) != VK_SUCCESS
             || vkCreateSemaphore(createInfo.m_logicalDevice, &semaphoreCreateInfo, nullptr,
                                  &frameSlot.m_renderFinishedSemaphore) != VK_SUCCESS
             || vkCreateFence(createInfo.m_logicalDevice, &fenceCreateInfo, nullptr,
@@ -235,7 +236,7 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
     return VulkanPresentationRuntime{
         createInfo.m_logicalDevice, createInfo.m_graphicsQueue, createInfo.m_presentQueue,
         createInfo.m_surface, swapchain, commandPool, surfaceFormat, presentMode, sharingMode,
-        std::move(images), std::move(imageViews), std::move(frameCommandBuffers),
+        extent, std::move(images), std::move(imageViews), std::move(frameCommandBuffers),
         std::move(frameSlots)};
 }
 
@@ -243,7 +244,7 @@ VulkanPresentationRuntime::VulkanPresentationRuntime(
     VkDevice logicalDevice, VkQueue graphicsQueue, VkQueue presentQueue,
     VkSurfaceKHR surface, VkSwapchainKHR swapchain, VkCommandPool commandPool,
     VkSurfaceFormatKHR surfaceFormat, VkPresentModeKHR presentMode,
-    VkSharingMode sharingMode, std::vector<VkImage> images,
+    VkSharingMode sharingMode, VkExtent2D extent, std::vector<VkImage> images,
     std::vector<VkImageView> imageViews,
     std::vector<VkCommandBuffer> frameCommandBuffers,
     std::vector<FrameSlot> frameSlots) noexcept
@@ -256,6 +257,7 @@ VulkanPresentationRuntime::VulkanPresentationRuntime(
     , m_surfaceFormat(surfaceFormat)
     , m_presentMode(presentMode)
     , m_sharingMode(sharingMode)
+    , m_extent(extent)
     , m_images(std::move(images))
     , m_imageViews(std::move(imageViews))
     , m_imageInFlightFences(m_images.size(), VK_NULL_HANDLE)
@@ -273,6 +275,7 @@ VulkanPresentationRuntime::VulkanPresentationRuntime(
     , m_surfaceFormat(movedFrom.m_surfaceFormat)
     , m_presentMode(movedFrom.m_presentMode)
     , m_sharingMode(movedFrom.m_sharingMode)
+    , m_extent(movedFrom.m_extent)
     , m_images(std::move(movedFrom.m_images))
     , m_imageViews(std::move(movedFrom.m_imageViews))
     , m_imageInFlightFences(std::move(movedFrom.m_imageInFlightFences))
@@ -301,8 +304,8 @@ void VulkanPresentationRuntime::destroyOwnedObjects() noexcept {
         vkQueueWaitIdle(m_presentQueue);
     }
     for (const FrameSlot& frameSlot : m_frameSlots) {
-        if (frameSlot.m_imageAvailableSemaphore != VK_NULL_HANDLE) {
-            vkDestroySemaphore(m_logicalDevice, frameSlot.m_imageAvailableSemaphore, nullptr);
+        if (frameSlot.m_acquireFence != VK_NULL_HANDLE) {
+            vkDestroyFence(m_logicalDevice, frameSlot.m_acquireFence, nullptr);
         }
         if (frameSlot.m_renderFinishedSemaphore != VK_NULL_HANDLE) {
             vkDestroySemaphore(m_logicalDevice, frameSlot.m_renderFinishedSemaphore, nullptr);
@@ -356,8 +359,7 @@ VulkanPresentationRuntime::BeginFrameResult VulkanPresentationRuntime::beginFram
     const auto acquireStart = std::chrono::steady_clock::now();
     std::uint32_t imageIndex = 0u;
     vulkanResult = vkAcquireNextImageKHR(m_logicalDevice, m_swapchain, UINT64_MAX,
-                                         frameSlot.m_imageAvailableSemaphore, VK_NULL_HANDLE,
-                                         &imageIndex);
+                                         VK_NULL_HANDLE, frameSlot.m_acquireFence, &imageIndex);
     if (vulkanResult == VK_ERROR_OUT_OF_DATE_KHR) {
         beginResult.m_status = FrameStatus::RecreateRequired;
         beginResult.m_vulkanResult = vulkanResult;
@@ -368,6 +370,17 @@ VulkanPresentationRuntime::BeginFrameResult VulkanPresentationRuntime::beginFram
         beginResult.m_vulkanResult = vulkanResult;
         return beginResult;
     }
+    /* The fence, not a semaphore, publishes availability: once it signals the presentation engine
+       has released the image, so the caller can render into it with a plain queue submission and
+       every later submission on this queue is ordered after those writes. */
+    vulkanResult = vkWaitForFences(m_logicalDevice, 1u, &frameSlot.m_acquireFence, VK_TRUE,
+                                   UINT64_MAX);
+    if (vulkanResult != VK_SUCCESS) {
+        beginResult.m_status = FrameStatus::RecreateRequired;
+        beginResult.m_vulkanResult = vulkanResult;
+        return beginResult;
+    }
+    vkResetFences(m_logicalDevice, 1u, &frameSlot.m_acquireFence);
     m_openFrameMetrics.m_acquireNanoseconds = elapsedNanosecondsSince(acquireStart);
 
     if (m_imageInFlightFences[imageIndex] != VK_NULL_HANDLE) {
@@ -399,14 +412,9 @@ VulkanPresentationRuntime::submitAndPresentFrame(VkCommandBuffer commandBuffer) 
     }
 
     FrameSlot& frameSlot = m_frameSlots[m_currentFrameSlot];
-    const std::array<VkPipelineStageFlags, 1> waitStages{
-        VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
 
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submitInfo.waitSemaphoreCount = 1u;
-    submitInfo.pWaitSemaphores = &frameSlot.m_imageAvailableSemaphore;
-    submitInfo.pWaitDstStageMask = waitStages.data();
     submitInfo.commandBufferCount = commandBuffer == VK_NULL_HANDLE ? 0u : 1u;
     submitInfo.pCommandBuffers = commandBuffer == VK_NULL_HANDLE ? nullptr : &commandBuffer;
     submitInfo.signalSemaphoreCount = 1u;
@@ -472,6 +480,52 @@ VulkanPresentationRuntime::submitAndPresentClearFrame(const float clearColor[3])
     const VkCommandBuffer commandBuffer = m_frameCommandBuffers[m_currentFrameSlot];
     recordClearCommandBuffer(commandBuffer, m_images[m_acquiredImageIndex], clearColor);
     return submitAndPresentFrame(commandBuffer);
+}
+
+VulkanPresentationRuntime::SubmitFrameResult
+VulkanPresentationRuntime::presentAcquiredImageFromLayout(VkImageLayout sourceLayout) {
+    if (!m_isFrameOpen) {
+        SubmitFrameResult submitResult{};
+        submitResult.m_vulkanResult = VK_NOT_READY;
+        return submitResult;
+    }
+    const VkCommandBuffer commandBuffer = m_frameCommandBuffers[m_currentFrameSlot];
+    recordPresentTransition(commandBuffer, m_images[m_acquiredImageIndex], sourceLayout);
+    return submitAndPresentFrame(commandBuffer);
+}
+
+void VulkanPresentationRuntime::recordPresentTransition(VkCommandBuffer commandBuffer,
+                                                        VkImage swapchainImage,
+                                                        VkImageLayout sourceLayout) {
+    vkResetCommandBuffer(commandBuffer, 0);
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(commandBuffer, &beginInfo);
+
+    VkImageSubresourceRange colorRange{};
+    colorRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    colorRange.levelCount = 1u;
+    colorRange.layerCount = 1u;
+
+    /* The barrier also serializes against the renderer's earlier submission on this queue: a
+       pipeline barrier depends on every command submitted before it, so the presented image
+       carries the external writes instead of racing them. */
+    VkImageMemoryBarrier toPresent{};
+    toPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    toPresent.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    toPresent.dstAccessMask = 0;
+    toPresent.oldLayout = sourceLayout;
+    toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    toPresent.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    toPresent.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    toPresent.image = swapchainImage;
+    toPresent.subresourceRange = colorRange;
+    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                         VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                         &toPresent);
+
+    vkEndCommandBuffer(commandBuffer);
 }
 
 void VulkanPresentationRuntime::recordClearCommandBuffer(VkCommandBuffer commandBuffer,

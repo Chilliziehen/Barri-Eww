@@ -2,6 +2,7 @@ package BarriEww.Mod;
 
 import BarriEww.Core.Interoperability.NativePresentationRuntime;
 import BarriEww.Core.Interoperability.NativePresentationRuntimeException;
+import BarriEww.Core.Interoperability.PresentationAcquiredImage;
 import BarriEww.Core.Interoperability.PresentationFrameStatus;
 import java.util.Objects;
 
@@ -62,6 +63,34 @@ public final class CorePresentationRuntime implements PresentationRuntime {
         float clearBlue) throws NativePresentationRuntimeException {
         return m_native_presentation_runtime.submitAndPresentClearFrame(
             clearRed, clearGreen, clearBlue);
+    }
+
+    /**
+     * @note ThreadSafety: Thread-confined; call serially on the owning render thread.
+     * Delegates the acquired-image report and returns the exact Core value.
+     *
+     * @return PresentationAcquiredImage Exact Core acquired image value
+     * @throws NativePresentationRuntimeException Exact checked Core operation failure
+     * @warning MemoryOwnership: The reported handle stays owned by the Native runtime.
+     */
+    @Override
+    public PresentationAcquiredImage acquiredImage() throws NativePresentationRuntimeException {
+        return m_native_presentation_runtime.acquiredImage();
+    }
+
+    /**
+     * @note ThreadSafety: Thread-confined; call serially on the owning render thread.
+     * Delegates the rendered-frame present and returns the exact Core semantic status.
+     *
+     * @param int sourceLayoutValue Layout the external renderer left the image in
+     * @return PresentationFrameStatus Exact Core submit-and-present status
+     * @throws NativePresentationRuntimeException Exact checked Core operation failure
+     * @warning MemoryOwnership: Delegation transfers no ownership and retains no new memory.
+     */
+    @Override
+    public PresentationFrameStatus submitAndPresentRenderedFrame(int sourceLayoutValue)
+            throws NativePresentationRuntimeException {
+        return m_native_presentation_runtime.submitAndPresentRenderedFrame(sourceLayoutValue);
     }
 
     /**

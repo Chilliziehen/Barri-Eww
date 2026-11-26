@@ -31,4 +31,23 @@ public enum CommandStreamImageFormat {
     public int rawImageFormatValue() {
         return m_raw_image_format_value;
     }
+
+    /**
+     * @note ThreadSafety: Thread-safe (reads immutable enum constants).
+     * Resolves the format a wire or neutral code names, so a caller that received only a code
+     * (for example from a swapchain image) can describe the image without its own mapping table.
+     *
+     * @param int rawImageFormatValue Image format value as published on the wire
+     * @return CommandStreamImageFormat Matching constant
+     * @throws IllegalArgumentException When no format carries that value
+     */
+    public static CommandStreamImageFormat fromRawImageFormatValue(int rawImageFormatValue) {
+        for (CommandStreamImageFormat candidate : values()) {
+            if (candidate.m_raw_image_format_value == rawImageFormatValue) {
+                return candidate;
+            }
+        }
+        throw new IllegalArgumentException(
+                "unknown image format value: " + rawImageFormatValue);
+    }
 }

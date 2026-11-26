@@ -34,6 +34,44 @@ class PresentationRuntimeUnitTests {
     }
 
     @Test
+    void acquiredImageValueReportsItsIdentityAndComparesByValue() {
+        PresentationAcquiredImage image =
+                new PresentationAcquiredImage(0x6002L, 2, 1280, 720, 2);
+
+        assertEquals(32L, PresentationAcquiredImage.m_byte_size);
+        assertTrue(image.isPresent());
+        assertEquals(0x6002L, image.imageHandle());
+        assertEquals(2, image.imageIndex());
+        assertEquals(1280, image.width());
+        assertEquals(720, image.height());
+        assertEquals(2, image.formatValue());
+        assertEquals(image, new PresentationAcquiredImage(0x6002L, 2, 1280, 720, 2));
+        assertEquals(image.hashCode(),
+                new PresentationAcquiredImage(0x6002L, 2, 1280, 720, 2).hashCode());
+        assertFalse(image.equals(new PresentationAcquiredImage(0x6003L, 2, 1280, 720, 2)));
+        assertFalse(image.equals(new PresentationAcquiredImage(0x6002L, 1, 1280, 720, 2)));
+        assertFalse(image.equals(new PresentationAcquiredImage(0x6002L, 2, 1281, 720, 2)));
+        assertFalse(image.equals(new PresentationAcquiredImage(0x6002L, 2, 1280, 721, 2)));
+        assertFalse(image.equals(new PresentationAcquiredImage(0x6002L, 2, 1280, 720, 1)));
+        assertFalse(image.equals(null));
+        assertFalse(image.equals("not an image"));
+        assertEquals(image, image);
+        assertTrue(image.toString().contains("imageIndex=2"));
+
+        PresentationAcquiredImage absentImage =
+                new PresentationAcquiredImage(0L, 0, 0, 0, 0);
+        assertFalse(absentImage.isPresent());
+    }
+
+    @Test
+    void presentationSymbolNamesMatchTheirVersionOneContract() {
+        assertEquals("barriEwwAcquiredPresentationImageVersion1",
+                NativePresentationRuntime.m_acquired_image_symbol_name);
+        assertEquals("barriEwwSubmitAndPresentRenderedFrameVersion1",
+                NativePresentationRuntime.m_submit_and_present_rendered_frame_symbol_name);
+    }
+
+    @Test
     void frameMetricsDecodeReadsEveryFixedField() {
         try (Arena testArena = Arena.ofConfined()) {
             MemorySegment metricsSegment =

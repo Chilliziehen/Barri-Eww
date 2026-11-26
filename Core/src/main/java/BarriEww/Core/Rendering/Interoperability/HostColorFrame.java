@@ -45,26 +45,38 @@ import java.util.Set;
  * @note ThreadSafety: One instance describes one frame of one host image; build it on the thread that
  * owns the runtime and execute it once.
  * Minimal frame over a host-owned colour image: the image is requested as BORROWED under an external
- * registration token, one clear producer writes it and a READBACK output exposes the same image, so
- * executing the frame returns the host texture's bytes through the runtime's own copy step.
+ * registration token, one clear producer writes it and a single output exposes the same image. In
+ * READBACK mode that output is a readback, so executing the frame returns the host texture's bytes
+ * through the runtime's own copy step; in PRESENTATION mode it is a presentation output, so the host
+ * presents the image instead of copying it back.
  */
 public final class HostColorFrame {
+    /** The two ways a host colour frame can hand its written image back to the host. */
+    public enum OutputMode {
+        /** The image is exposed as a READBACK output and the runtime copies it to host bytes. */
+        READBACK,
+        /** The image is exposed as a PRESENTATION output and the host presents it directly. */
+        PRESENTATION
+    }
+
     private final ResourceHandle m_color_handle;
     private final long m_registration_token;
     private final FramePlan m_frame_plan;
     private final ResourceRequestBatch m_request_batch;
     private final RenderTaskBatch m_task_batch;
     private final ReadbackDeclaration m_readback;
+    private final OutputMode m_output_mode;
 
     private HostColorFrame(ResourceHandle colorHandle, long registrationToken, FramePlan framePlan,
                            ResourceRequestBatch requestBatch, RenderTaskBatch taskBatch,
-                           ReadbackDeclaration readback) {
+                           ReadbackDeclaration readback, OutputMode outputMode) {
         m_color_handle = colorHandle;
         m_registration_token = registrationToken;
         m_frame_plan = framePlan;
         m_request_batch = requestBatch;
         m_task_batch = taskBatch;
         m_readback = readback;
+        m_output_mode = outputMode;
     }
 
     /**
@@ -91,18 +103,73 @@ public final class HostColorFrame {
                                          DeviceCapabilities capabilities, RenderingLimits limits,
                                          long frameTableIdentifier)
             throws RenderingOperationException {
+        return prepareFrame(graphIdentifier, definitionRevision, executionIdentity, colorFormat,
+                width, height, clearColor, readbackOutputName, registrationToken, capabilities,
+                limits, frameTableIdentifier, OutputMode.READBACK);
+    }
+
+    /**
+     * @note ThreadSafety: One instance describes one frame of one host image.
+     * Prepares the presentation twin of {@link #prepare}: same clear producer over the borrowed
+     * host image, but the frame's only output is a PRESENTATION output, so the caller presents that
+     * image instead of receiving a copy of its bytes.
+     *
+     * @param long graphIdentifier Stable graph identity
+     * @param long definitionRevision Revision of the definition
+     * @param ExecutionIdentity executionIdentity Execution this frame belongs to
+     * @param CommandStreamImageFormat colorFormat Host colour image format
+     * @param int width Host colour image width in texels
+     * @param int height Host colour image height in texels
+     * @param double[] clearColor Four clear values the producer writes
+     * @param String presentationOutputName Name of the single presentation output
+     * @param long registrationToken External registration token of the imported image
+     * @param DeviceCapabilities capabilities Capabilities of the attached device
+     * @param RenderingLimits limits Budgets of the execution
+     * @param long frameTableIdentifier Frame table identity used by the resource view
+     * @return HostColorFrame Prepared presentation frame, ready to execute
+     * @throws RenderingOperationException When the definition, preparation or compile fails
+     */
+    public static HostColorFrame preparePresentation(long graphIdentifier, long definitionRevision,
+                                                     ExecutionIdentity executionIdentity,
+                                                     CommandStreamImageFormat colorFormat,
+                                                     int width, int height, double[] clearColor,
+                                                     String presentationOutputName,
+                                                     long registrationToken,
+                                                     DeviceCapabilities capabilities,
+                                                     RenderingLimits limits,
+                                                     long frameTableIdentifier)
+            throws RenderingOperationException {
+        return prepareFrame(graphIdentifier, definitionRevision, executionIdentity, colorFormat,
+                width, height, clearColor, presentationOutputName, registrationToken, capabilities,
+                limits, frameTableIdentifier, OutputMode.PRESENTATION);
+    }
+
+    private static HostColorFrame prepareFrame(long graphIdentifier, long definitionRevision,
+                                               ExecutionIdentity executionIdentity,
+                                               CommandStreamImageFormat colorFormat, int width,
+                                               int height, double[] clearColor,
+                                               String outputName, long registrationToken,
+                                               DeviceCapabilities capabilities,
+                                               RenderingLimits limits, long frameTableIdentifier,
+                                               OutputMode outputMode)
+            throws RenderingOperationException {
         Objects.requireNonNull(executionIdentity, "executionIdentity");
         Objects.requireNonNull(colorFormat, "colorFormat");
         Objects.requireNonNull(clearColor, "clearColor");
+        Objects.requireNonNull(outputName, "outputName");
         Objects.requireNonNull(capabilities, "capabilities");
         Objects.requireNonNull(limits, "limits");
+        Objects.requireNonNull(outputMode, "outputMode");
         if (registrationToken <= 0L) {
             throw failure("prepare", "the external registration token must be positive", null);
         }
+        /* A presentation frame needs no copy, so it declares only the attachment use. */
+        final Set<ResourceUsage> usages = outputMode == OutputMode.PRESENTATION
+                ? Set.of(ResourceUsage.COLOR_ATTACHMENT)
+                : Set.of(ResourceUsage.COLOR_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE);
         final ImageResourceDescription description = new ImageResourceDescription(
                 ResourceOwnership.BORROWED, ImageDimension.TWO_DIMENSIONAL, colorFormat, width,
-                height, 1, 1, 1, 1,
-                Set.of(ResourceUsage.COLOR_ATTACHMENT, ResourceUsage.TRANSFER_SOURCE));
+                height, 1, 1, 1, 1, usages);
         final ResourceRange colorRange = description.getWholeRange();
         final LogicalResourceRegistry registry = new LogicalResourceRegistry(graphIdentifier, 4);
         final ResourceHandle colorHandle;
@@ -111,9 +178,13 @@ public final class HostColorFrame {
             transaction.commit();
         }
         final LogicalResourceSnapshot snapshot = registry.freeze(executionIdentity);
-        final GraphDefinition definition = RenderingGraphFactory.createHostColorGraph(
-                graphIdentifier, definitionRevision, colorHandle, colorRange, clearColor, width,
-                height, readbackOutputName, new GraphIdentityAllocator());
+        final GraphDefinition definition = outputMode == OutputMode.PRESENTATION
+                ? RenderingGraphFactory.createPresentationGraph(graphIdentifier,
+                        definitionRevision, colorHandle, colorRange, clearColor, width, height,
+                        outputName, new GraphIdentityAllocator())
+                : RenderingGraphFactory.createHostColorGraph(graphIdentifier, definitionRevision,
+                        colorHandle, colorRange, clearColor, width, height, outputName,
+                        new GraphIdentityAllocator());
         final GraphPreparationTransaction preparation = new GraphPreparationTransaction(
                 executionIdentity, definition, List.of(), limits, definitionRevision,
                 new GraphIdentityAllocator());
@@ -136,11 +207,12 @@ public final class HostColorFrame {
         taskBuilder.beginSubmissionBatch(clearPass.getPassIdentifier(),
                 clearPass.getStableOrderIndex(), List.of());
         final RenderTaskBatch taskBatch = taskBuilder.finish();
-        final ReadbackDeclaration readback = new ReadbackDeclaration(readbackOutputName, 0L,
-                Math.toIntExact((long) width * height
+        final ReadbackDeclaration readback = outputMode == OutputMode.PRESENTATION
+                ? null
+                : new ReadbackDeclaration(outputName, 0L, Math.toIntExact((long) width * height
                     * (colorFormat == CommandStreamImageFormat.R16G16B16A16_FLOAT ? 8L : 4L)));
         return new HostColorFrame(colorHandle, registrationToken, framePlan, requestBatch,
-                taskBatch, readback);
+                taskBatch, readback, outputMode);
     }
 
     /**
@@ -220,6 +292,13 @@ public final class HostColorFrame {
      */
     public long getRegistrationToken() {
         return m_registration_token;
+    }
+
+    /**
+     * @return OutputMode Hand-back mode this frame was prepared with
+     */
+    public OutputMode getOutputMode() {
+        return m_output_mode;
     }
 
     /**

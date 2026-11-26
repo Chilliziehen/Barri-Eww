@@ -31,9 +31,11 @@ public final class RenderingRuntimeHost implements AutoCloseable {
     private final long m_drain_timeout_nanoseconds;
     private final long m_frame_poll_budget_iterations = m_default_frame_poll_budget_iterations;
     private long m_next_registration_token = m_first_registration_token;
-    private long m_imported_texture_handle;
-    private int m_imported_texture_extent;
-    private long m_imported_registration_token;
+    /* One registration token per borrowed image identity: a swapchain rotates between several
+       images per generation, and each of them must keep its own registration. */
+    private final java.util.Map<Long, Long> m_registration_tokens_by_image = new java.util.HashMap<>();
+    private final java.util.Map<Long, Integer> m_image_extents_by_handle = new java.util.HashMap<>();
+    private long m_last_registration_token;
     private long m_runtime_token;
     private boolean m_is_disabled;
     private boolean m_is_closed;
@@ -105,40 +107,65 @@ public final class RenderingRuntimeHost implements AutoCloseable {
      * @return long Registration token the graph should reference, or zero when nothing was imported
      */
     public long importHostColorTexture(MinecraftHostColorTexture hostTexture) {
-        if (hostTexture == null || m_runtime_token <= 0L || m_is_disabled) {
+        if (hostTexture == null) {
             return 0L;
         }
-        final int textureExtent = hostTexture.width() * 31 + hostTexture.height();
-        if (hostTexture.vkImageHandle() == m_imported_texture_handle
-            && textureExtent == m_imported_texture_extent) {
-            return m_imported_registration_token;
+        return importHostImage(hostTexture.vkImageHandle(), hostTexture.neutralFormatCode(),
+            hostTexture.width(), hostTexture.height(), hostTexture.declaredLayout());
+    }
+
+    /**
+     * @note ThreadSafety: Render thread, once per frame at most.
+     * Imports a host-owned image as a BORROWED resource under a registration token that is stable
+     * for that image identity. The same handle with the same extent keeps its token; a recreated
+     * image or a resize gets a new one, because the native side keeps older registrations until the
+     * runtime is destroyed.
+     *
+     * @param long vkImageHandle Borrowed VkImage handle
+     * @param int neutralFormatCode Neutral format code the engine can bind
+     * @param int width Image width in texels
+     * @param int height Image height in texels
+     * @param int declaredLayout Layout the image is in when the caller hands it over
+     * @return long Registration token the graph should reference, or zero when nothing was imported
+     */
+    public long importHostImage(long vkImageHandle, int neutralFormatCode, int width, int height,
+                                int declaredLayout) {
+        if (vkImageHandle == 0L || m_runtime_token <= 0L || m_is_disabled) {
+            return 0L;
+        }
+        final int imageExtent = width * 31 + height;
+        final Long existingToken = m_registration_tokens_by_image.get(vkImageHandle);
+        final Integer existingExtent = m_image_extents_by_handle.get(vkImageHandle);
+        if (existingToken != null && existingExtent != null
+            && existingExtent.intValue() == imageExtent) {
+            return existingToken;
         }
         final long registrationToken = m_next_registration_token;
         try {
-            m_transport.importExternalImage(m_runtime_token, registrationToken,
-                hostTexture.vkImageHandle(), hostTexture.neutralFormatCode(), hostTexture.width(),
-                hostTexture.height(), hostTexture.declaredLayout());
+            m_transport.importExternalImage(m_runtime_token, registrationToken, vkImageHandle,
+                neutralFormatCode, width, height, declaredLayout);
         } catch (RuntimeException | RenderingOperationException importFailure) {
-            m_logger.error("Host colour texture import failed; this texture stays unimported",
+            m_logger.error("Host image import failed; this image stays unimported",
                 importFailure);
             return 0L;
         }
         m_next_registration_token = m_next_registration_token + 1L;
-        m_imported_texture_handle = hostTexture.vkImageHandle();
-        m_imported_texture_extent = textureExtent;
-        m_imported_registration_token = registrationToken;
-        m_logger.debug("Imported host colour texture 0x{} as registration token {}",
-            Long.toHexString(hostTexture.vkImageHandle()), registrationToken);
+        m_registration_tokens_by_image.put(vkImageHandle, registrationToken);
+        m_image_extents_by_handle.put(vkImageHandle, imageExtent);
+        m_last_registration_token = registrationToken;
+        m_logger.debug("Imported host image 0x{} as registration token {}",
+            Long.toHexString(vkImageHandle), registrationToken);
         return registrationToken;
     }
 
     /**
      * @note ThreadSafety: Render thread, once per frame at most.
-     * Executes one prepared host-colour frame through the runtime's own frame transport and returns
-     * the readback bytes the runtime copied from the host texture.
+     * Executes one prepared host-colour frame through the runtime's own frame transport. A READBACK
+     * frame returns the bytes the runtime copied from the host texture; a PRESENTATION frame returns
+     * an empty array because the host presents the image itself.
      *
      * @param HostColorFrame frame Prepared frame
-     * @return byte[] Readback bytes of that frame
+     * @return byte[] Readback bytes of that frame, empty for a presentation frame
      * @throws RenderingOperationException When the host has no runtime or the frame fails
      */
     public byte[] executeHostColorFrame(HostColorFrame frame)
@@ -159,10 +186,10 @@ public final class RenderingRuntimeHost implements AutoCloseable {
     }
 
     /**
-     * @return long Registration token of the currently imported host texture, or zero
+     * @return long Registration token of the most recently imported host image, or zero
      */
     public long getImportedRegistrationToken() {
-        return m_imported_registration_token;
+        return m_last_registration_token;
     }
 
     /**

@@ -148,6 +148,27 @@ struct NativePresentationSubmitFrameResultVersion1 {
 static_assert(sizeof(NativePresentationSubmitFrameResultVersion1) == 8u);
 static_assert(std::is_standard_layout_v<NativePresentationSubmitFrameResultVersion1>);
 
+/**
+ * @note ThreadSafety: Plain output record; separate instances are concurrency-safe.
+ * @brief The swapchain image the open frame owns, exposed so an external renderer can write it
+ *        and the runtime can present it afterwards.
+ * @warning MemoryOwnership: The handle stays owned by the Native presentation runtime and is
+ *          invalid as soon as the runtime is destroyed or the swapchain is recreated.
+ */
+struct NativePresentationAcquiredImageVersion1 {
+    std::uint64_t m_imageHandle;
+    std::uint32_t m_imageIndex;
+    std::uint32_t m_width;
+    std::uint32_t m_height;
+    std::uint32_t m_formatValue;
+    std::uint32_t m_reserved;
+};
+
+static_assert(sizeof(NativePresentationAcquiredImageVersion1) == 32u);
+static_assert(offsetof(NativePresentationAcquiredImageVersion1, m_width) == 12u);
+static_assert(std::is_standard_layout_v<NativePresentationAcquiredImageVersion1>);
+static_assert(std::is_trivially_copyable_v<NativePresentationAcquiredImageVersion1>);
+
 } // namespace BarriEww
 
 /**
@@ -231,6 +252,40 @@ extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
 BarriEww::NativePresentationRuntimeOperationResult
 barriEwwSubmitAndPresentClearFrameVersion1(
     std::uint64_t runtimeAddress, float clearRed, float clearGreen, float clearBlue,
+    BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept;
+
+/**
+ * @note ThreadSafety: Not thread-safe; call on the owning presentation/render thread.
+ * @brief Reports the acquired swapchain image of the open frame so an external renderer can
+ *        write it.
+ * @param std::uint64_t runtimeAddress Native-owned runtime address
+ * @param BarriEww::NativePresentationAcquiredImageVersion1* acquiredImage Writable result,
+ *        cleared before work; all-zero when no frame is open
+ * @return BarriEww::NativePresentationRuntimeOperationResult Stable operation result
+ * @warning MemoryOwnership: The reported handle stays owned by the runtime.
+ */
+extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
+BarriEww::NativePresentationRuntimeOperationResult
+barriEwwAcquiredPresentationImageVersion1(
+    std::uint64_t runtimeAddress,
+    BarriEww::NativePresentationAcquiredImageVersion1* acquiredImage) noexcept;
+
+/**
+ * @note ThreadSafety: Not thread-safe; call on the owning presentation/render thread.
+ * @brief Transitions the acquired image out of the caller-declared layout into the present
+ *        layout, then submits that transition and presents. It closes a frame the caller
+ *        rendered into the acquired image through another runtime.
+ * @param std::uint64_t runtimeAddress Native-owned runtime address
+ * @param std::uint32_t sourceLayoutValue VkImageLayout the external renderer left the image in
+ * @param BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult Writable result,
+ *        cleared before work
+ * @return BarriEww::NativePresentationRuntimeOperationResult Stable operation result
+ * @warning MemoryOwnership: Java owns submitResult; Native writes it synchronously.
+ */
+extern "C" BARRIEWW_PRESENTATION_FFM_EXPORT
+BarriEww::NativePresentationRuntimeOperationResult
+barriEwwSubmitAndPresentRenderedFrameVersion1(
+    std::uint64_t runtimeAddress, std::uint32_t sourceLayoutValue,
     BarriEww::NativePresentationSubmitFrameResultVersion1* submitResult) noexcept;
 
 /**

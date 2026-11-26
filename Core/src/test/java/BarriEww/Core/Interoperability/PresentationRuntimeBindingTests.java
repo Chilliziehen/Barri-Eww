@@ -135,9 +135,17 @@ class PresentationRuntimeBindingTests {
                 PresentationRuntimeBindingTests.class, "submitAndPresentClearFrameSuccessfully",
                 MethodType.methodType(int.class, long.class, float.class, float.class,
                         float.class, MemorySegment.class));
+        MethodHandle acquiredImageHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "acquiredImageSuccessfully",
+                MethodType.methodType(int.class, long.class, MemorySegment.class));
+        MethodHandle submitAndPresentRenderedFrameHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class,
+                "submitAndPresentRenderedFrameSuccessfully",
+                MethodType.methodType(int.class, long.class, int.class, MemorySegment.class));
         NativePresentationRuntime runtime = createRuntimeForInvocationTest(libraryArena,
                 destroyHandle, beginHandle, submitHandle, presentClearHandle,
-                submitAndPresentClearFrameHandle);
+                submitAndPresentClearFrameHandle, acquiredImageHandle,
+                submitAndPresentRenderedFrameHandle);
 
         assertEquals(PresentationFrameStatus.SUBOPTIMAL, runtime.beginFrameStatus(1280, 720));
         PresentationBeginFrame beginFrame = runtime.beginFrame(1280, 720);
@@ -159,6 +167,14 @@ class PresentationRuntimeBindingTests {
         assertEquals(1, runtime.selectedPresentModeValue());
         assertEquals(0, runtime.selectedSharingModeValue());
         assertEquals(3, runtime.swapchainImageCount());
+        PresentationAcquiredImage acquiredImage = runtime.acquiredImage();
+        assertEquals(0x6002L, acquiredImage.imageHandle());
+        assertEquals(2, acquiredImage.imageIndex());
+        assertEquals(1280, acquiredImage.width());
+        assertEquals(720, acquiredImage.height());
+        assertEquals(2, acquiredImage.formatValue());
+        assertEquals(PresentationFrameStatus.SUCCESS,
+                runtime.submitAndPresentRenderedFrame(2));
         runtime.close();
         assertFalse(libraryArena.scope().isAlive());
     }
@@ -232,9 +248,57 @@ class PresentationRuntimeBindingTests {
         runtime.close();
     }
 
+    /** Verifies the new present-path calls translate Java-only invocation failures exactly. */
     @Test
-    void missingSymbolFailureNamesExactRequestedSymbol() {
-        Path nativeLibraryPath = Path.of("missing-presentation-library").toAbsolutePath();
+    void acquiredAndRenderedPathsTranslateInvocationFailures() throws Exception {
+        Arena libraryArena = Arena.ofConfined();
+        MethodHandles.Lookup methodLookup = MethodHandles.lookup();
+        MethodHandle destroyHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "destroySuccessfully",
+                MethodType.methodType(int.class, long.class));
+        MethodHandle beginHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "beginFrameSuccessfully",
+                MethodType.methodType(int.class, long.class, int.class, int.class,
+                        MemorySegment.class, MemorySegment.class));
+        MethodHandle submitHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "submitFrameSuccessfully",
+                MethodType.methodType(int.class, long.class, long.class, MemorySegment.class));
+        MethodHandle presentClearHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "presentClearFrameSuccessfully",
+                MethodType.methodType(int.class, long.class, int.class, int.class, float.class,
+                        float.class, float.class, MemorySegment.class, MemorySegment.class,
+                        MemorySegment.class));
+        MethodHandle submitAndPresentClearFrameHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "submitAndPresentClearFrameSuccessfully",
+                MethodType.methodType(int.class, long.class, float.class, float.class,
+                        float.class, MemorySegment.class));
+        MethodHandle acquiredImageHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "throwingAcquiredImage",
+                MethodType.methodType(int.class, long.class, MemorySegment.class));
+        MethodHandle renderedHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "throwingRenderedPresent",
+                MethodType.methodType(int.class, long.class, int.class, MemorySegment.class));
+        NativePresentationRuntime runtime = createRuntimeForInvocationTest(libraryArena,
+                destroyHandle, beginHandle, submitHandle, presentClearHandle,
+                submitAndPresentClearFrameHandle, acquiredImageHandle, renderedHandle);
+
+        NativePresentationRuntimeException acquiredFailure = assertThrows(
+                NativePresentationRuntimeException.class, runtime::acquiredImage);
+        assertEquals(NativePresentationRuntime.m_acquired_image_symbol_name,
+                acquiredFailure.nativeSymbolName());
+        assertEquals(-1, acquiredFailure.operationResultCode());
+
+        NativePresentationRuntimeException presentFailure = assertThrows(
+                NativePresentationRuntimeException.class,
+                () -> runtime.submitAndPresentRenderedFrame(2));
+        assertEquals(NativePresentationRuntime.m_submit_and_present_rendered_frame_symbol_name,
+                presentFailure.nativeSymbolName());
+        assertEquals(-1, presentFailure.operationResultCode());
+        runtime.close();
+    }
+
+    @Test
+    void missingSymbolFailureNamesExactRequestedSymbol() {        Path nativeLibraryPath = Path.of("missing-presentation-library").toAbsolutePath();
         SymbolLookup missingSymbolLookup = symbolName -> Optional.empty();
 
         NativeLibraryLoadingException loadingException = assertThrows(
@@ -261,7 +325,7 @@ class PresentationRuntimeBindingTests {
     private static NativePresentationRuntime createRuntimeForCloseTest(
             Arena libraryArena, MethodHandle destroyHandle) throws Exception {
         return createRuntimeForInvocationTest(libraryArena, destroyHandle, destroyHandle,
-                destroyHandle, destroyHandle, destroyHandle);
+                destroyHandle, destroyHandle, destroyHandle, destroyHandle, destroyHandle);
     }
 
     /**
@@ -282,20 +346,24 @@ class PresentationRuntimeBindingTests {
     private static NativePresentationRuntime createRuntimeForInvocationTest(
             Arena libraryArena, MethodHandle destroyHandle, MethodHandle beginHandle,
             MethodHandle submitHandle, MethodHandle presentClearHandle,
-            MethodHandle submitAndPresentClearFrameHandle) throws Exception {
+            MethodHandle submitAndPresentClearFrameHandle, MethodHandle acquiredImageHandle,
+            MethodHandle submitAndPresentRenderedFrameHandle) throws Exception {
         Constructor<NativePresentationRuntime> constructor =
                 NativePresentationRuntime.class.getDeclaredConstructor(
                         Arena.class, MethodHandle.class, MethodHandle.class, MethodHandle.class,
-                        MethodHandle.class, MethodHandle.class, MemorySegment.class,
+                        MethodHandle.class, MethodHandle.class, MethodHandle.class,
+                        MethodHandle.class, MemorySegment.class, MemorySegment.class,
                         MemorySegment.class, MemorySegment.class, long.class, int.class,
                         int.class, int.class, int.class);
         constructor.setAccessible(true);
         MemorySegment beginResult = libraryArena.allocate(40, 8);
         MemorySegment priorMetrics = libraryArena.allocate(112, 8);
         MemorySegment submitResult = libraryArena.allocate(8, 4);
+        MemorySegment acquiredImageResult = libraryArena.allocate(32, 8);
         return constructor.newInstance(libraryArena, destroyHandle, beginHandle, submitHandle,
-                presentClearHandle, submitAndPresentClearFrameHandle, beginResult, priorMetrics,
-                submitResult, 0L, 37, 1, 0, 3);
+                presentClearHandle, submitAndPresentClearFrameHandle, acquiredImageHandle,
+                submitAndPresentRenderedFrameHandle, beginResult, priorMetrics, submitResult,
+                acquiredImageResult, 0L, 37, 1, 0, 3);
     }
 
     /**
@@ -331,8 +399,16 @@ class PresentationRuntimeBindingTests {
                 FrameInvocationObserver.class, "submitAndPresentClearFrame",
                 MethodType.methodType(int.class, long.class, float.class, float.class,
                         float.class, MemorySegment.class)).bindTo(invocationObserver);
+        MethodHandle acquiredImageHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class, "acquiredImageSuccessfully",
+                MethodType.methodType(int.class, long.class, MemorySegment.class));
+        MethodHandle submitAndPresentRenderedFrameHandle = methodLookup.findStatic(
+                PresentationRuntimeBindingTests.class,
+                "submitAndPresentRenderedFrameSuccessfully",
+                MethodType.methodType(int.class, long.class, int.class, MemorySegment.class));
         return createRuntimeForInvocationTest(libraryArena, destroyHandle, beginHandle,
-                submitHandle, presentClearHandle, submitAndPresentClearFrameHandle);
+                submitHandle, presentClearHandle, submitAndPresentClearFrameHandle,
+                acquiredImageHandle, submitAndPresentRenderedFrameHandle);
     }
 
     /**
@@ -435,6 +511,64 @@ class PresentationRuntimeBindingTests {
         submitResult.fill((byte) 0);
         return runtimeAddress == 0L && clearRed == 0.1f && clearGreen == 0.2f
                 && clearBlue == 0.3f ? 0 : 1;
+    }
+
+    /**
+     * Simulates a Java-side acquired-image invocation failure for translation tests.
+     *
+     * @param long runtimeAddress Synthetic runtime value that is never dereferenced
+     * @param MemorySegment acquiredImage Writable acquired-image record
+     * @return int Never returns; always throws
+     */
+    private static int throwingAcquiredImage(long runtimeAddress, MemorySegment acquiredImage) {
+        throw new IllegalStateException("Injected acquired-image failure at " + runtimeAddress
+                + "/" + (acquiredImage != null));
+    }
+
+    /**
+     * Simulates a Java-side rendered-present invocation failure for translation tests.
+     *
+     * @param long runtimeAddress Synthetic runtime value that is never dereferenced
+     * @param int sourceLayoutValue Layout the external renderer left the image in
+     * @param MemorySegment submitResult Writable submit result
+     * @return int Never returns; always throws
+     */
+    private static int throwingRenderedPresent(long runtimeAddress, int sourceLayoutValue,
+                                               MemorySegment submitResult) {
+        throw new IllegalStateException("Injected rendered-present failure at " + runtimeAddress
+                + "/" + sourceLayoutValue + "/" + (submitResult != null));
+    }
+
+    /**
+     * Writes a deterministic acquired-image record through Java-only storage.
+     *     * @param long runtimeAddress Synthetic runtime value that is never dereferenced
+     * @param MemorySegment acquiredImage Writable acquired-image record
+     * @return int Success operation result
+     */
+    private static int acquiredImageSuccessfully(long runtimeAddress,
+                                                 MemorySegment acquiredImage) {
+        acquiredImage.set(ValueLayout.JAVA_LONG, 0, 0x6002L);
+        acquiredImage.set(ValueLayout.JAVA_INT, 8, 2);
+        acquiredImage.set(ValueLayout.JAVA_INT, 12, 1280);
+        acquiredImage.set(ValueLayout.JAVA_INT, 16, 720);
+        acquiredImage.set(ValueLayout.JAVA_INT, 20, 2);
+        acquiredImage.set(ValueLayout.JAVA_INT, 24, 0);
+        return runtimeAddress == 0L ? 0 : 1;
+    }
+
+    /**
+     * Writes a deterministic rendered-present result through Java-only storage.
+     *
+     * @param long runtimeAddress Synthetic runtime value that is never dereferenced
+     * @param int sourceLayoutValue Layout the external renderer left the image in
+     * @param MemorySegment submitResult Writable submit result
+     * @return int Success operation result
+     */
+    private static int submitAndPresentRenderedFrameSuccessfully(
+            long runtimeAddress, int sourceLayoutValue, MemorySegment submitResult) {
+        submitResult.fill((byte) 0);
+        submitResult.set(ValueLayout.JAVA_INT, 4, -1003);
+        return runtimeAddress == 0L && sourceLayoutValue == 2 ? 0 : 1;
     }
 
     /**
