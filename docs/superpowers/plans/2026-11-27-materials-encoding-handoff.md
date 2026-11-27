@@ -368,3 +368,31 @@ blob 目录写的是 offset=0 / vertexLen，size 分别是两段长度，理论�
 
 **注意**：本用例为了验证解码，在测试里手工构造了"两张图像 + 一个参数缓冲"的请求批次；
 `HostCompositeFrame` 本身还没有声明参数缓冲——那属于第二段的接线工作。
+
+---
+
+## 15. 接线的确切改动清单（第二段开工前照此执行）
+
+三处必须同时改，缺一处就会在运行时失败或白跑：
+
+1. **`RenderingFrameExecutor.execute` 增加可选的材质钩子**
+   （`RenderingFrameRequestEncoder.MaterialSectionWriter materialSectionWriter`）。
+   现有 `execute(plan, requestBatch, taskBatch, readback)` 保留并委托新重载传 `null`；
+   新重载把钩子透传给 `writeRealize`。**不传方法引用**（见 §14 第一条坑）。
+
+2. **`HostCompositeFrame` 增加参数缓冲**
+   - 第三个 BORROWED 缓冲资源（`BufferResourceDescription`，`ResourceUsage.UNIFORM`，
+     `m_parameter_byte_size` 字节）；
+   - 自己的注册 token（构造参数多一个 `parameterRegistrationToken`）；
+   - 请求批次条目顺序固定为 `[源图, 目标图, 参数缓冲]`，因为命令流的图像槽位就是按这个顺序；
+   - `execute(...)` 里把 `MaterialsEncodingFixtures.builtin()` 作为钩子传给执行器。
+
+3. **Mod 侧**：`RenderingRuntimeHost` 需要为参数缓冲申请一个注册 token
+   （`importHostImage` 只处理图像，要补一个缓冲导入入口或让宿主提供一个常驻 4 字节缓冲），
+   `SwapchainPresentationFrame` 把它传给 `HostCompositeFrame.prepare`。
+
+验证顺序：
+
+- Core 单测：`HostCompositeFrame.prepare` 后批次有 3 条，任务仍是 1 条 COPY；
+- 真实解码器：realize 返回 `no resource driver is attached`（不含任何段/身份错误）；
+- 真机：`materializePipelines` 产出 1 条管线（在 `VulkanBatchCommandRecorder` 或探针里断言）。
