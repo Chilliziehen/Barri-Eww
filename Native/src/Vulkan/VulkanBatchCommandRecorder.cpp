@@ -287,6 +287,10 @@ void VulkanBatchCommandRecorder::releaseMaterializedObjects() noexcept {
     m_is_materialized = false;
 }
 
+std::size_t VulkanBatchCommandRecorder::getMaterializedPipelineCount() const noexcept {
+    return m_pipelines.size();
+}
+
 std::size_t VulkanBatchCommandRecorder::getMaterializedBindingCount() const noexcept {
     return m_descriptor_sets.size();
 }

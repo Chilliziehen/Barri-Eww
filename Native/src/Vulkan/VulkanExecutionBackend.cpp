@@ -1,5 +1,7 @@
 #include "BarriEww/Vulkan/VulkanExecutionBackend.hpp"
 
+#include "BarriEww/Vulkan/VulkanBatchCommandRecorder.hpp"
+
 #include <algorithm>
 #include <iterator>
 
@@ -140,6 +142,16 @@ bool VulkanExecutionBackend::isComplete(
 
 std::uint32_t VulkanExecutionBackend::getRecordedBatchCount() const noexcept {
     return static_cast<std::uint32_t>(m_recorded_buffers.size());
+}
+
+std::size_t VulkanExecutionBackend::getMaterializedPipelineCount() const noexcept {
+    const auto* recorder = dynamic_cast<const VulkanBatchCommandRecorder*>(m_command_recorder);
+    return recorder == nullptr ? 0u : recorder->getMaterializedPipelineCount();
+}
+
+std::size_t VulkanExecutionBackend::getMaterializedBindingCount() const noexcept {
+    const auto* recorder = dynamic_cast<const VulkanBatchCommandRecorder*>(m_command_recorder);
+    return recorder == nullptr ? 0u : recorder->getMaterializedBindingCount();
 }
 
 std::uint32_t VulkanExecutionBackend::getOutstandingFenceCount() const noexcept {

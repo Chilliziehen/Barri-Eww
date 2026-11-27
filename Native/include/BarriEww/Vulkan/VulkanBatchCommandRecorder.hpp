@@ -62,6 +62,11 @@ public:
      */
     [[nodiscard]] std::size_t getMaterializedBindingCount() const noexcept;
 
+    /**
+     * @return std::size_t Number of graphics/compute pipelines materialized by this recorder
+     */
+    [[nodiscard]] std::size_t getMaterializedPipelineCount() const noexcept;
+
 private:
     [[nodiscard]] std::expected<void, std::string_view> materializeBindings();
 
