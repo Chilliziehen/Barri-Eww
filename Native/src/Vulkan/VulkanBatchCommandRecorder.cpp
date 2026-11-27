@@ -256,7 +256,8 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
             return std::unexpected("command recording needs a sink or a sink factory");
         }
         RenderingCommandDispatcher dispatcher(
-            resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState, *sink);
+            resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState, *sink,
+            m_recorder_input.m_enqueue.m_pipeline_slots);
         const auto dispatchResult = dispatcher.dispatch(commands.value());
         if (!dispatchResult.has_value()) {
             return std::unexpected(dispatchResult.error());

@@ -308,13 +308,15 @@ std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchBindGr
         command.m_payload,
         Rendering::Interoperability::RenderingCommandLayout::
             m_bind_graphics_pipeline_slot_offset);
-    if (slotIndex >= m_slots.size()) {
-        return std::unexpected("pipeline bind names a resource slot outside the frame table");
+    if (slotIndex >= m_pipeline_slots.size()) {
+        return std::unexpected("pipeline bind names a slot outside the batch's pipeline slots");
     }
-    /* The dispatcher holds no pipeline table: pipelines are materialized by the batch recorder,
-       which binds them before a task's commands run. A stream that binds its own pipeline needs
-       that seam, so it is reported instead of drawing with whatever happens to be bound. */
-    return std::unexpected("graphics pipeline binding needs the materialized pipeline table");
+    const auto pipeline = m_slot_resolver.resolvePipeline(m_pipeline_slots[slotIndex]);
+    if (!pipeline.has_value()) {
+        return std::unexpected(pipeline.error());
+    }
+    m_sink.cmdBindGraphicsPipeline(pipeline.value());
+    return std::expected<void, std::string_view>{};
 }
 
 std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchSetViewport(

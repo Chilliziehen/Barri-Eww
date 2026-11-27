@@ -36,11 +36,14 @@ public:
     RenderingCommandDispatcher(const VulkanSlotResolver& slotResolver,
                                std::span<const Rendering::Interoperability::ResourceSlot> slots,
                                const RenderingCommandBindingState& bindingState,
-                               RenderingCommandSink& sink)
+                               RenderingCommandSink& sink,
+                               std::span<const Rendering::Interoperability::SlotSelection>
+                                   pipelineSlots = {})
         : m_slot_resolver(slotResolver),
           m_slots(slots),
           m_binding_state(bindingState),
-          m_sink(sink) {
+          m_sink(sink),
+          m_pipeline_slots(pipelineSlots) {
     }
 
     /**
@@ -84,6 +87,7 @@ private:
     std::span<const Rendering::Interoperability::ResourceSlot> m_slots;
     const RenderingCommandBindingState& m_binding_state;
     RenderingCommandSink& m_sink;
+    std::span<const Rendering::Interoperability::SlotSelection> m_pipeline_slots;
 };
 
 } // namespace BarriEww

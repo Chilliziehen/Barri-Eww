@@ -625,7 +625,7 @@ TEST_CASE("Viewport, scissor and draw reach the sink") {
     REQUIRE(sink.m_draw_count == 1u);
 }
 
-TEST_CASE("Graphics pipeline binding reports that the dispatcher has no pipeline table") {
+TEST_CASE("Graphics pipeline binding resolves the batch's pipeline slot") {
     const FakeSlotResolverAccess backingAccess;
     const RenderingResourceSections resources = makeResources();
     const std::vector<FrameResourceEntry> entries{
@@ -638,17 +638,28 @@ TEST_CASE("Graphics pipeline binding reports that the dispatcher has no pipeline
     const std::vector<ResourceSlot> slots{makeDepthSlot()};
     FakeCommandSink sink;
     RenderingCommandBindingState bindingState;
-    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
     std::vector<std::byte> stream(RenderingCommandLayout::m_bind_graphics_pipeline_byte_size,
                                   std::byte{0});
     writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_bind_graphics_pipeline);
     writeUint32(stream, 4u, RenderingCommandLayout::m_bind_graphics_pipeline_byte_size);
     writeUint32(stream, RenderingCommandLayout::m_bind_graphics_pipeline_slot_offset, 0u);
+    const std::vector<RenderingCommandView> commands = parseCommands(
+        stream, RenderingCommandLayout::m_bind_graphics_pipeline_byte_size);
 
-    const auto result = dispatcher.dispatch(parseCommands(
-        stream, RenderingCommandLayout::m_bind_graphics_pipeline_byte_size));
-
-    REQUIRE_FALSE(result.has_value());
-    REQUIRE(result.error().find("pipeline table") != std::string_view::npos);
-    REQUIRE(sink.m_pipeline_bind_count == 0u);
+    SECTION("no pipeline slot in the batch") {
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+        const auto result = dispatcher.dispatch(commands);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error().find("pipeline slots") != std::string_view::npos);
+        REQUIRE(sink.m_pipeline_bind_count == 0u);
+    }
+    SECTION("pipeline slot present but not materialized") {
+        Rendering::Interoperability::SlotSelection selection;
+        selection.m_selection_identifier = 7u;
+        const std::vector<Rendering::Interoperability::SlotSelection> pipelineSlots{selection};
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink, pipelineSlots);
+        const auto result = dispatcher.dispatch(commands);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(sink.m_pipeline_bind_count == 0u);
+    }
 }
