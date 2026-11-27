@@ -281,6 +281,140 @@ bool runDepthClearProbe(BarriEww::VulkanResourceDriver& driver,
 }
 
 /**
+ * @brief Copies a genuinely cleared colour image into a second image through the production sink and
+ *        reads the destination back, so the copy path is proven on the device rather than only by
+ *        fake sinks.
+ *
+ * @param BarriEww::VulkanResourceDriver& driver Resource driver of the probe device
+ * @param BarriEww::VkDeviceUploadBackend& uploadBackend Barriers and staging
+ * @param BarriEww::VkDeviceCommandBackend& commandBackend Command pool and submission
+ * @param VkDevice logicalDevice Probe device
+ * @param VkQueue graphicsQueue Probe queue
+ * @param std::uint32_t graphicsQueueFamily Family of that queue
+ * @return bool Whether every destination texel carries the copied colour
+ */
+bool runColourCopyProbe(BarriEww::VulkanResourceDriver& driver,
+                        BarriEww::VkDeviceUploadBackend& uploadBackend,
+                        BarriEww::VkDeviceCommandBackend& commandBackend, VkDevice logicalDevice,
+                        VkQueue graphicsQueue, std::uint32_t graphicsQueueFamily) {
+    using namespace BarriEww::Rendering;
+    using namespace BarriEww::Rendering::Interoperability;
+
+    constexpr std::uint32_t m_width = 32u;
+    constexpr std::uint32_t m_height = 32u;
+    constexpr float m_clear_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+
+    ResourceDriver::ImageAllocationRequest imageRequest;
+    imageRequest.m_format = 1u; // R8G8B8A8_UNORM
+    imageRequest.m_width = m_width;
+    imageRequest.m_height = m_height;
+    imageRequest.m_depth = 1u;
+    imageRequest.m_mipmap_level_count = 1u;
+    imageRequest.m_layer_count = 1u;
+    imageRequest.m_sample_count = 1u;
+    imageRequest.m_dimension = 2u;
+    /* colour attachment + transfer source + transfer destination */
+    imageRequest.m_usage_mask = 2u | 128u | 256u;
+    const auto sourceBacking = driver.createImage(imageRequest);
+    const auto destinationBacking = driver.createImage(imageRequest);
+    if (!sourceBacking.has_value() || !destinationBacking.has_value()) {
+        std::printf("copy probe: createImage failed\n");
+        if (sourceBacking.has_value()) {
+            driver.destroyBacking(sourceBacking->m_backing_identifier);
+        }
+        if (destinationBacking.has_value()) {
+            driver.destroyBacking(destinationBacking->m_backing_identifier);
+        }
+        return false;
+    }
+    const auto sourceHandles = driver.getImage(sourceBacking->m_backing_identifier);
+    const auto destinationHandles = driver.getImage(destinationBacking->m_backing_identifier);
+    if (!sourceHandles.has_value() || !destinationHandles.has_value()) {
+        std::printf("copy probe: image handles unavailable\n");
+        driver.destroyBacking(sourceBacking->m_backing_identifier);
+        driver.destroyBacking(destinationBacking->m_backing_identifier);
+        return false;
+    }
+
+    BarriEww::VulkanCommandPool commandPool(commandBackend, graphicsQueueFamily, graphicsQueue);
+    const auto copied = commandPool.execute(
+        [&](VkCommandBuffer commandBuffer) -> std::expected<void, std::string_view> {
+            BarriEww::VkDeviceCommandSink sink(commandBuffer);
+            sink.cmdClearColorImage(sourceHandles->m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                    m_clear_color, VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u);
+            VkExtent3D extent{m_width, m_height, 1u};
+            sink.cmdCopyImage(sourceHandles->m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                              destinationHandles->m_image,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT,
+                              0u, 0u, 0u, 0u, 1u, extent);
+            uploadBackend.cmdImageBarrier(commandBuffer, destinationHandles->m_image,
+                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                          VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u);
+            return std::expected<void, std::string_view>{};
+        },
+        5000000000u);
+    if (!copied.has_value()) {
+        std::printf("copy probe: submission failed: %s\n", std::string(copied.error()).c_str());
+        driver.destroyBacking(sourceBacking->m_backing_identifier);
+        driver.destroyBacking(destinationBacking->m_backing_identifier);
+        return false;
+    }
+
+    Foundation::ResourceHandle handle{1u, 0u, 1u, Foundation::ResourceKind::IMAGE};
+    Foundation::ResourceRange range;
+    range.m_kind = Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES;
+    range.m_aspect_mask = Foundation::ResourceRange::m_color_aspect_mask;
+    range.m_mipmap_level_count = 1u;
+    range.m_array_layer_count = 1u;
+
+    FrameOutputEntry outputEntry;
+    outputEntry.m_output_name = "probe.copy";
+    outputEntry.m_resource_handle = handle;
+    outputEntry.m_resource_range = range;
+    outputEntry.m_output_kind = Graph::GraphOutputKind::READBACK;
+    outputEntry.m_width = m_width;
+    outputEntry.m_height = m_height;
+    outputEntry.m_depth = 1u;
+    outputEntry.m_texel_byte_size = 4u;
+
+    FrameResourceEntry tableEntry;
+    tableEntry.m_resource_handle = handle;
+    tableEntry.m_resource_range = range;
+    tableEntry.m_backing_identifier = destinationBacking->m_backing_identifier;
+    tableEntry.m_backing_generation = destinationBacking->m_backing_generation;
+    tableEntry.m_table_entry_identifier = 1u;
+    const std::vector<FrameResourceEntry> tableEntries{tableEntry};
+    FrameResourceTable frameTable(1u, tableEntries);
+
+    BarriEww::VulkanFrameOutputReader reader(logicalDevice, driver, commandBackend, uploadBackend,
+                                             graphicsQueue, graphicsQueueFamily);
+    const std::uint64_t byteCount = static_cast<std::uint64_t>(m_width) * m_height * 4u;
+    const auto readbackBytes = reader.read(frameTable, outputEntry, 0u,
+                                           static_cast<std::uint32_t>(byteCount), 5000000000u);
+    if (!readbackBytes.has_value()) {
+        std::printf("copy probe: read failed: %s\n", std::string(readbackBytes.error()).c_str());
+        driver.destroyBacking(sourceBacking->m_backing_identifier);
+        driver.destroyBacking(destinationBacking->m_backing_identifier);
+        return false;
+    }
+    const auto* texels = reinterpret_cast<const std::uint8_t*>(readbackBytes->data());
+    std::size_t matchingTexelCount = 0u;
+    const std::size_t texelCount = static_cast<std::size_t>(m_width) * m_height;
+    for (std::size_t texelIndex = 0u; texelIndex < texelCount; ++texelIndex) {
+        const std::uint8_t* texel = texels + texelIndex * 4u;
+        if (texel[0] == 64u && texel[1] == 128u && texel[2] == 191u && texel[3] == 255u) {
+            ++matchingTexelCount;
+        }
+    }
+    std::printf("copy probe: computed texels=%zu/%zu\n", matchingTexelCount, texelCount);
+    const bool isComplete = matchingTexelCount == texelCount;
+    driver.destroyBacking(sourceBacking->m_backing_identifier);
+    driver.destroyBacking(destinationBacking->m_backing_identifier);
+    return isComplete;
+}
+
+/**
  * Clears a colour image on the device, then reads it back through the production frame output
  * reader, so the readback step itself is proven against real Vulkan.
  */
@@ -663,6 +797,11 @@ int main() {
                                 graphicsQueue, graphicsFamily.value())
         && exitCode == 0u) {
         exitCode = 10u;
+    }
+    if (!runColourCopyProbe(driver, uploadBackend, commandBackend, logicalDevice, graphicsQueue,
+                            graphicsFamily.value())
+        && exitCode == 0u) {
+        exitCode = 11u;
     }
 
     vkDeviceWaitIdle(logicalDevice);
