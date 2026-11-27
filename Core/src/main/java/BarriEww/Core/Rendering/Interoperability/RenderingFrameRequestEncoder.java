@@ -101,6 +101,31 @@ public final class RenderingFrameRequestEncoder {
                                     List<ResourceRequestEntry> entries,
                                     ReadbackDeclaration readback)
             throws RenderingOperationException {
+        writeEnqueue(writer, requestSequence, identity, frameTableToken, framePlan, taskBatch,
+                entries, readback, List.of(), List.of());
+    }
+
+    /**
+     * @param RenderingRequestWriter writer Writer on an empty envelope
+     * @param long requestSequence Request sequence of the execution
+     * @param ExecutionIdentity identity Execution identity
+     * @param long frameTableToken Frame table token published by the realize response
+     * @param FramePlan framePlan Frozen plan
+     * @param RenderTaskBatch taskBatch Tasks of the execution
+     * @param List<ResourceRequestEntry> entries Requested resources of the execution
+     * @param ReadbackDeclaration readback Explicit readback, or null
+     * @param List<SlotSelection> bindingSlots Binding slots the material sections were chosen for
+     * @param List<SlotSelection> pipelineSlots Pipeline slots the material sections were chosen for
+     * @throws RenderingOperationException When a record cannot be encoded
+     */
+    public static void writeEnqueue(RenderingRequestWriter writer, long requestSequence,
+                                    ExecutionIdentity identity, long frameTableToken,
+                                    FramePlan framePlan, RenderTaskBatch taskBatch,
+                                    List<ResourceRequestEntry> entries,
+                                    ReadbackDeclaration readback,
+                                    List<SlotSelection> bindingSlots,
+                                    List<SlotSelection> pipelineSlots)
+            throws RenderingOperationException {
         Objects.requireNonNull(writer, "writer");
         Objects.requireNonNull(identity, "identity");
         Objects.requireNonNull(framePlan, "framePlan");
@@ -136,8 +161,34 @@ public final class RenderingFrameRequestEncoder {
         writeSubmissionBatchSection(writer, tasks, taskBatch.getSubmissionBatches(),
                 taskUseWindows);
         writeExecutionDependencySection(writer, taskBatch);
+        writeSlotSelectionSection(writer, RenderingProtocolSection.m_binding_slots, bindingSlots);
+        writeSlotSelectionSection(writer, RenderingProtocolSection.m_pipeline_slots,
+                pipelineSlots);
         if (readback != null) {
             writeReadbackSections(writer, readback);
+        }
+    }
+
+    /**
+     * @param RenderingRequestWriter writer Writer on the current envelope
+     * @param int sectionType Section that carries the selections
+     * @param List<SlotSelection> selections Selections to write, in the order the frame will address
+     * @throws RenderingOperationException When a selectable record cannot be written
+     */
+    private static void writeSlotSelectionSection(RenderingRequestWriter writer, int sectionType,
+                                                  List<SlotSelection> selections)
+            throws RenderingOperationException {
+        Objects.requireNonNull(selections, "selections");
+        if (selections.isEmpty()) {
+            return;
+        }
+        MemorySegment section = writer.beginSection(sectionType,
+                (int) SlotSelection.m_byte_size, selections.size());
+        for (int selectionIndex = 0; selectionIndex < selections.size(); selectionIndex++) {
+            SlotSelection selection = selections.get(selectionIndex);
+            long rowOffset = (long) selectionIndex * SlotSelection.m_byte_size;
+            section.set(m_little_endian_long, rowOffset, selection.getSelectionIdentifier());
+            section.set(m_little_endian_long, rowOffset + 8L, selection.getPlanIdentifier());
         }
     }
 

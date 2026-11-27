@@ -121,6 +121,67 @@ class PresentationFrameNativeTests {
         }
     }
 
+    @Test
+    void enqueueWithSlotSelectionsIsDecodedBeforeTheFrameTableIsChecked() throws Exception {
+        String nativeLibraryPath = System.getProperty("barrieww.nativeLibraryPath");
+        assertTrue(nativeLibraryPath != null && !nativeLibraryPath.isBlank(),
+                "barrieww.nativeLibraryPath is required");
+        HostCompositeFrame frame = HostCompositeFrame.prepare(7601L, 1L,
+                new ExecutionIdentity(7601L, 1L, 1L, 0L), CommandStreamImageFormat.B8G8R8A8_UNORM,
+                16, 16, "swapchain.color", 9101L, 9102L, createCapabilities(),
+                RenderingLimits.createDevelopmentDefaults(), 1L);
+        byte[] createRequestBytes = RenderingRuntimeRequestWriter.buildCreateRequest(
+                new PresentationBootstrapHandles(11L, 22L, 33L, 44L, 55L, 55L, 0, 0),
+                RenderingLimits.createDevelopmentDefaults());
+        NativeRenderingProtocolBinding binding =
+                NativeRenderingProtocolBinding.open(Path.of(nativeLibraryPath));
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment request = arena.allocate(createRequestBytes.length, 8L);
+            MemorySegment.copy(createRequestBytes, 0, request, ValueLayout.JAVA_BYTE, 0L,
+                    createRequestBytes.length);
+            MemorySegment response = arena.allocate(65536L, 8L);
+            assertEquals(RenderingResponseView.m_operation_status_success,
+                    binding.createRenderingRuntime(request, response));
+            long runtimeToken = response.get(m_long_layout, 32L);
+
+            byte[] enqueueBytes = encodeEnqueueWithSlots(frame);
+            MemorySegment enqueueRequest = arena.allocate(enqueueBytes.length, 8L);
+            MemorySegment.copy(enqueueBytes, 0, enqueueRequest, ValueLayout.JAVA_BYTE, 0L,
+                    enqueueBytes.length);
+            final int enqueueStatus =
+                    binding.enqueueRenderingFrame(runtimeToken, enqueueRequest, response);
+            assertTrue(enqueueStatus != RenderingResponseView.m_operation_status_success);
+            RenderingResponseView responseView = RenderingResponseReader.decode(response);
+            String detail = RenderingResponseReader.readDetailText(responseView);
+            /* The whole enqueue decoded, slots included: the boundary got past every section check
+               and only failed where a device-bound executor would be needed. */
+            assertTrue(detail.contains("no execution backend factory is attached"), detail);
+
+            assertEquals(RenderingResponseView.m_operation_status_success,
+                    binding.destroyRenderingRuntime(runtimeToken, response));
+        } finally {
+            binding.close();
+        }
+    }
+
+    private static byte[] encodeEnqueueWithSlots(HostCompositeFrame frame) throws Exception {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(262144L, 8L);
+            RenderingRequestWriter writer = new RenderingRequestWriter(target, 24);
+            RenderingFrameRequestEncoder.writeEnqueue(writer, 2L,
+                    frame.getFramePlan().getExecutionIdentity(), 999999L, frame.getFramePlan(),
+                    frame.getTaskBatch(), frame.getRequestBatch().getEntries(), null,
+                    java.util.List.of(new SlotSelection(11L, 21L), new SlotSelection(12L, 22L)),
+                    java.util.List.of(new SlotSelection(31L, 41L)));
+            MemorySegment envelope = writer.finish();
+            byte[] requestBytes = new byte[(int) envelope.byteSize()];
+            for (int byteIndex = 0; byteIndex < requestBytes.length; byteIndex++) {
+                requestBytes[byteIndex] = envelope.get(ValueLayout.JAVA_BYTE, byteIndex);
+            }
+            return requestBytes;
+        }
+    }
+
     private static byte[] encodeRealize(HostColorFrame frame) throws Exception {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment target = arena.allocate(262144L, 8L);

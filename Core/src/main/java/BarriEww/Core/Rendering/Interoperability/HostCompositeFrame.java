@@ -194,6 +194,13 @@ public final class HostCompositeFrame {
     }
 
     /**
+     * @return ResourceRequestBatch Physical requirements of this frame
+     */
+    public ResourceRequestBatch getRequestBatch() {
+        return m_request_batch;
+    }
+
+    /**
      * @return FramePlan Compiled plan of this frame
      */
     public FramePlan getFramePlan() {
