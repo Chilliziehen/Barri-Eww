@@ -104,6 +104,14 @@ public:
                          std::vector<std::uint64_t> batchIdentifiers,
                          ExecutionBackend& backend);
 
+    /**
+     * @note ThreadSafety: Call on the coordination thread while the ticket is alive.
+     * The backend this execution records through, so a probe can read what it materialized.
+     *
+     * @return ExecutionBackend& Backend bound to this execution
+     */
+    [[nodiscard]] ExecutionBackend& getBackend() noexcept { return m_backend; }
+
     [[nodiscard]] std::expected<void, std::string_view> record();
     [[nodiscard]] std::expected<void, std::string_view> submitReady(
         std::uint64_t timeoutNanoseconds);
