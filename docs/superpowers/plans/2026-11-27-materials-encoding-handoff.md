@@ -442,3 +442,28 @@ blob 目录写的是 offset=0 / vertexLen，size 分别是两段长度，理论�
    （内容可以来自本节材质模块或为空但结构合法）。
 
 这样"材质段被解码"（§14 已证明）与"材质段被物化"（本探针）就成了两条独立证据。
+
+---
+
+## 18. materialize probe 还缺一个观察接缝（第 2 步的真实前提）
+
+`getMaterializedBindingCount()` 只存在于 `VulkanBatchCommandRecorder` 上，而录制器是
+`ExecutionCoordinator` 内部每个执行创建的——**探针没有任何路径能拿到它**，管线数量更是连访问器
+都没有。所以探针不能凭空打印 `pipelines=1 bindings=1`。
+
+要补的最小接缝（三处，按依赖顺序）：
+
+1. `VulkanBatchCommandRecorder`：补 `getMaterializedPipelineCount()`（`m_pipelines.size()`）。
+2. `VulkanExecutionBackend`：把当前执行用到的录制器计数暴露成两个 getter
+   （`getMaterializedPipelineCount()` / `getMaterializedBindingCount()`），
+   内部转发到 `m_command_recorder`（注意它可能是借用或自持，两种都要处理）。
+3. 探针可取之处：`ExecutionCoordinator`（ticket 持有）→ backend → 上述 getter；
+   或者更简单，让 `RenderingRuntimeBoundary::pollRenderingExecution` 的响应里带一个
+   "materialized 计数"字段——但那要改协议，不建议只为观测量动协议。
+
+**推荐**：走第 1–2 步的 getter，探针在 poll 拿到 COMPLETED 后、ticket 释放前读计数并打印；
+失败（计数为 0 或 poll 未完成）用退出码 12。
+
+在此之前，探针能诚实断言的最强结论是："enqueue/submit/poll 走完且没有出现
+'frame table retained no material sections' 或物化错误"——这已经比 §14 的解码验证进一步，
+但**不等于**物化成功，所以不能打印 `pipelines=1`。
