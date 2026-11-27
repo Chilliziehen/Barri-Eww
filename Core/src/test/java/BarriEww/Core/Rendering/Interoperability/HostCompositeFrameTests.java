@@ -53,8 +53,11 @@ class HostCompositeFrameTests {
         assertEquals(3, frame.getRequestBatch().getEntries().size());
         assertEquals(BarriEww.Core.Rendering.Foundation.ResourceKind.BUFFER,
                 frame.getRequestBatch().getEntries().get(2).getDescription().getResourceKind());
-        assertEquals(9301L, frame.getRequestBatch().getEntries().get(2)
+        /* A persistent buffer carries no host registration token: the engine owns it. */
+        assertEquals(0L, frame.getRequestBatch().getEntries().get(2)
                 .getExternalRegistrationIdentifier());
+        assertEquals(BarriEww.Core.Rendering.Resources.ResourceOwnership.PERSISTENT,
+                frame.getRequestBatch().getEntries().get(2).getDescription().getOwnership());
         /* Images keep their own identity; the material buffer is not one of them. */
         assertEquals(9001L, frame.getRequestBatch().getEntries().get(0)
                 .getExternalRegistrationIdentifier());

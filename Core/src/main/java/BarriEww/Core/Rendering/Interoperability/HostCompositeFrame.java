@@ -180,16 +180,16 @@ public final class HostCompositeFrame {
                 destinationRegistrationToken));
         MaterialsEncodingFixtures materialFixtures = null;
         if (parameterRegistrationToken > 0L) {
-            /* The material request always names a parameter resource, so it travels with the frame
-               instead of being invented by the encoder. */
+            /* The parameter buffer is engine data, not host data: it is declared PERSISTENT so the
+               runtime allocates and reuses it, because the host cannot hand out a Vulkan buffer. */
             materialFixtures = MaterialsEncodingFixtures.builtin();
             final BufferResourceDescription parameterDescription = new BufferResourceDescription(
-                    ResourceOwnership.BORROWED, MaterialsEncodingFixtures.m_parameter_byte_size, 4L,
-                    CommandStreamBufferMemoryKind.NONE, Set.of(ResourceUsage.UNIFORM));
+                    ResourceOwnership.PERSISTENT, MaterialsEncodingFixtures.m_parameter_byte_size, 4L,
+                    CommandStreamBufferMemoryKind.DEVICE_LOCAL, Set.of(ResourceUsage.UNIFORM));
             final ResourceRange parameterRange = parameterDescription.getWholeRange();
             requestEntries.add(new ResourceRequestEntry(materialFixtures.parameterBufferHandle(),
                     definitionRevision, definitionRevision, parameterDescription,
-                    List.of(parameterRange), List.of(), parameterRegistrationToken));
+                    List.of(parameterRange), List.of(), 0L));
         }
         final ResourceRequestBatch requestBatch = new ResourceRequestBatch(executionIdentity,
                 requestEntries, List.of(), List.of());
