@@ -421,3 +421,24 @@ blob 目录写的是 offset=0 / vertexLen，size 分别是两段长度，理论�
 
 建议走第 1 种；`HostCompositeFrame` 的 `parameterRegistrationToken` 参数届时改为
 "是否声明参数缓冲"的布尔或构造期固定。
+
+---
+
+## 17. materialize probe 的正确做法（先要一份带材质的夹具）
+
+探针是 C++，不能调用 Core 的 Java 编码器，所以**不能**像 §16 设想那样直接在探针里编材质段。
+要按既有 `ClearGraphProtocolFixtures` 的模式多一步：
+
+1. **Core 生成夹具**：在 `ClearGraphProtocolFixtures`（或新类）里用
+   `RenderingFrameRequestEncoder.writeRealize(..., MaterialsEncodingFixtures.builtin())`
+   与带 `pipelineSlots()/bindingSlots()` 的 `writeEnqueue(...)` 产出两份 `.bin`：
+   `MaterialsRealizationRequestVersionOne.bin`、`MaterialsEnqueueRequestVersionOne.bin`，
+   落进 `TestData/RenderingProtocol/`。
+2. **探针消费**：`BarriEwwVulkanDeviceProbe` 新增 `runMaterializeProbe`：
+   create → realize（材质夹具）→ enqueue（槽夹具）→ submit → poll →
+   读 `VulkanBatchCommandRecorder::getMaterializedBindingCount()` 与管线数量，
+   打印 `materialize probe: pipelines=1 bindings=1`，失败时用新的退出码（建议 12）。
+3. **注意**：enqueue 的 `table_module_bytes` 是必需段（§11），夹具里必须给一个合法段
+   （内容可以来自本节材质模块或为空但结构合法）。
+
+这样"材质段被解码"（§14 已证明）与"材质段被物化"（本探针）就成了两条独立证据。
