@@ -143,7 +143,8 @@ public final class MaterialsEncodingFixtures
         MemorySegment section = writer.beginSection(RenderingProtocolSection.m_material_requests,
                 128, 1);
         section.set(m_long_layout, 0L, m_selection_identifier);
-        writeHandle(section, 8L, parameterBufferHandle());
+        /* kind 2 = BUFFER; an image code here would make the parameter look like another image. */
+        writeHandle(section, 8L, parameterBufferHandle(), 2);
         writeRange(section, 40L, m_parameter_byte_size);
         section.set(m_long_layout, 80L, m_shader_version);
         section.set(m_long_layout, 88L, m_interface_version);
@@ -245,10 +246,11 @@ public final class MaterialsEncodingFixtures
         return List.of(new SlotSelection(m_binding_layout_identifier, m_selection_identifier));
     }
 
-    private static void writeHandle(MemorySegment section, long offset, ResourceHandle handle) {
+    private static void writeHandle(MemorySegment section, long offset, ResourceHandle handle,
+                                    int kindCode) {
         section.set(m_long_layout, offset, handle.getRegistryIdentifier());
         section.set(m_int_layout, offset + 8L, handle.getSlotIndex());
-        section.set(m_int_layout, offset + 12L, 1);
+        section.set(m_int_layout, offset + 12L, kindCode);
         section.set(m_long_layout, offset + 16L, handle.getSlotGeneration());
     }
 

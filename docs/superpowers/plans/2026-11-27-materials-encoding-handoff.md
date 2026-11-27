@@ -346,3 +346,25 @@ blob 目录写的是 offset=0 / vertexLen，size 分别是两段长度，理论�
 `data_bytes` 最前面的两段模块里；下一步要打印 `data_bytes` 实际长度与 blob 总长对比
 （怀疑点：编码器在 `outputs` 存在时是否仍把模块写在最前，或 realize 的 `data_bytes`
 被另一处先行写入）。相应 nativeIntegration 用例暂未合入，避免留下失败用例。
+
+---
+
+## 14. 材质段已被真实 Native 解码器接受（本轮完成）
+
+`nativeIntegrationTest` 新用例 `realizeWithMaterialSectionsIsDecodedBeforeTheDeviceIsNeeded` 通过：
+带完整材质段（26–32 + 编码器写入的 data_bytes）的 realize 请求送进真实 Native，返回
+**`no resource driver is attached to this runtime`** —— 全部段解码与一致性校验通过，只在需要设备端
+资源驱动器处失败。
+
+最后三道校验的真实原因（比 §13 更后面，同样值得记）：
+
+| 报错 | 真实规则 |
+|---|---|
+| `shader blob bytes leave the data section` | 传钩子时**必须传夹具实例本身**，不能传 `fixtures::writeMaterialSections` 方法引用——方法引用会让接口默认的 `moduleBytes()`（空列表）生效，blob 偏移就指向空段 |
+| `a material parameter names a resource that was never requested` | 材质参数引用的**参数缓冲必须出现在 `ResourceRequestBatch` 的条目里**（BORROWED + 自己的注册 token） |
+| 同上（改完后仍报） | `material_request.parameterHandle` 的 `kind` 码必须是 **2 = BUFFER**；写成 1（图像）会被解成另一个资源，永远匹配不上请求 |
+
+门禁：Core `test`+`nativeIntegrationTest`+`verifyNaming`(0)+jacoco **0.9013** 通过。
+
+**注意**：本用例为了验证解码，在测试里手工构造了"两张图像 + 一个参数缓冲"的请求批次；
+`HostCompositeFrame` 本身还没有声明参数缓冲——那属于第二段的接线工作。

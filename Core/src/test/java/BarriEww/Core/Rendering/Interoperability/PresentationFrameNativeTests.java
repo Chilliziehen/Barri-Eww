@@ -9,6 +9,8 @@ import BarriEww.Core.Rendering.Foundation.DeviceCapabilities;
 import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
 import BarriEww.Core.Rendering.Foundation.FormatCapabilities;
 import BarriEww.Core.Rendering.Foundation.RenderingLimits;
+import BarriEww.Core.Rendering.Resources.ResourceRequestBatch;
+import BarriEww.Core.Rendering.Resources.ResourceRequestEntry;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -173,6 +175,96 @@ class PresentationFrameNativeTests {
                     frame.getTaskBatch(), frame.getRequestBatch().getEntries(), null,
                     java.util.List.of(new SlotSelection(11L, 21L), new SlotSelection(12L, 22L)),
                     java.util.List.of(new SlotSelection(31L, 41L)));
+            MemorySegment envelope = writer.finish();
+            byte[] requestBytes = new byte[(int) envelope.byteSize()];
+            for (int byteIndex = 0; byteIndex < requestBytes.length; byteIndex++) {
+                requestBytes[byteIndex] = envelope.get(ValueLayout.JAVA_BYTE, byteIndex);
+            }
+            return requestBytes;
+        }
+    }
+
+    @Test
+    void realizeWithMaterialSectionsIsDecodedBeforeTheDeviceIsNeeded() throws Exception {
+        String nativeLibraryPath = System.getProperty("barrieww.nativeLibraryPath");
+        assertTrue(nativeLibraryPath != null && !nativeLibraryPath.isBlank(),
+                "barrieww.nativeLibraryPath is required");
+        HostCompositeFrame frame = HostCompositeFrame.prepare(7701L, 1L,
+                new ExecutionIdentity(7701L, 1L, 1L, 0L), CommandStreamImageFormat.B8G8R8A8_UNORM,
+                16, 16, "swapchain.color", 9201L, 9202L, createCapabilities(),
+                RenderingLimits.createDevelopmentDefaults(), 1L);
+        MaterialsEncodingFixtures fixtures = MaterialsEncodingFixtures.builtin();
+        byte[] createRequestBytes = RenderingRuntimeRequestWriter.buildCreateRequest(
+                new PresentationBootstrapHandles(11L, 22L, 33L, 44L, 55L, 55L, 0, 0),
+                RenderingLimits.createDevelopmentDefaults());
+        NativeRenderingProtocolBinding binding =
+                NativeRenderingProtocolBinding.open(Path.of(nativeLibraryPath));
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment request = arena.allocate(createRequestBytes.length, 8L);
+            MemorySegment.copy(createRequestBytes, 0, request, ValueLayout.JAVA_BYTE, 0L,
+                    createRequestBytes.length);
+            MemorySegment response = arena.allocate(65536L, 8L);
+            assertEquals(RenderingResponseView.m_operation_status_success,
+                    binding.createRenderingRuntime(request, response));
+            long runtimeToken = response.get(m_long_layout, 32L);
+
+            byte[] realizeBytes = encodeRealizeWithMaterials(frame, fixtures,
+                    createParameterBatch(frame));
+            MemorySegment realizeRequest = arena.allocate(realizeBytes.length, 8L);
+            MemorySegment.copy(realizeBytes, 0, realizeRequest, ValueLayout.JAVA_BYTE, 0L,
+                    realizeBytes.length);
+            final int realizeStatus =
+                    binding.realizeRenderingFrame(runtimeToken, realizeRequest, response);
+            RenderingResponseView responseView = RenderingResponseReader.decode(response);
+            String detail = RenderingResponseReader.readDetailText(responseView);
+            /* Every material section decoded: the boundary only failed where a device-bound
+               resource driver would be needed. */
+            assertTrue(realizeStatus != RenderingResponseView.m_operation_status_success);
+            assertTrue(detail.contains("no resource driver is attached"), detail);
+
+            assertEquals(RenderingResponseView.m_operation_status_success,
+                    binding.destroyRenderingRuntime(runtimeToken, response));
+        } finally {
+            binding.close();
+        }
+    }
+
+    /**
+     * @param HostCompositeFrame frame Composite frame whose two images are already requested
+     * @return ResourceRequestBatch The frame's images plus the material's parameter buffer
+     */
+    private static ResourceRequestBatch createParameterBatch(HostCompositeFrame frame) {
+        final BarriEww.Core.Rendering.Resources.BufferResourceDescription bufferDescription =
+                new BarriEww.Core.Rendering.Resources.BufferResourceDescription(
+                        BarriEww.Core.Rendering.Resources.ResourceOwnership.BORROWED,
+                        MaterialsEncodingFixtures.m_parameter_byte_size, 4L,
+                        BarriEww.Core.CommandStream.CommandStreamBufferMemoryKind.NONE,
+                        java.util.Set.of(BarriEww.Core.Rendering.Resources.ResourceUsage.UNIFORM));
+        final BarriEww.Core.Rendering.Foundation.ResourceRange bufferRange =
+                bufferDescription.getWholeRange();
+        final java.util.List<ResourceRequestEntry> entries =
+                new java.util.ArrayList<>(frame.getRequestBatch().getEntries());
+        final MaterialsEncodingFixtures builtinFixtures = MaterialsEncodingFixtures.builtin();
+        entries.add(new ResourceRequestEntry(builtinFixtures.parameterBufferHandle(),
+                frame.getFramePlan().getExecutionIdentity().getDefinitionRevision(),
+                frame.getFramePlan().getExecutionIdentity().getDefinitionRevision(),
+                bufferDescription, java.util.List.of(bufferRange), java.util.List.of(), 9301L));
+        return new ResourceRequestBatch(frame.getFramePlan().getExecutionIdentity(), entries,
+                java.util.List.of(), java.util.List.of());
+    }
+
+    private static byte[] encodeRealizeWithMaterials(HostCompositeFrame frame,
+                                                     MaterialsEncodingFixtures fixtures,
+                                                     ResourceRequestBatch requestBatch)
+            throws Exception {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment target = arena.allocate(1 << 20, 8L);
+            RenderingRequestWriter writer = new RenderingRequestWriter(target, 32);
+            /* The fixtures instance is the hook itself: a method reference would fall back to the
+               interface's empty module list and leave the blob offsets pointing at nothing. */
+            RenderingFrameRequestEncoder.writeRealize(writer, 1L,
+                    frame.getFramePlan().getExecutionIdentity(), frame.getFramePlan(),
+                    requestBatch, fixtures);
             MemorySegment envelope = writer.finish();
             byte[] requestBytes = new byte[(int) envelope.byteSize()];
             for (int byteIndex = 0; byteIndex < requestBytes.length; byteIndex++) {
