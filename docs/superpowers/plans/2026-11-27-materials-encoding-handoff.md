@@ -1,0 +1,165 @@
+# 交接：材质落盘（第一段第 2 步）
+
+> 目的：把 shader 模块与图形管线描述真正写进 0.2 的 realize 请求，让 Native 已有的物化能力
+> （`materializeBindings` / `materializePipelines`）第一次有 Core 生产者。
+> 前置：`dbd2da3` 已完成 `binding_slots` / `pipeline_slots` 两段的生产，Native 侧解码、物化、
+> 绑定全部就绪（见 §5）。
+
+---
+
+## 1. 现状（不要重复做）
+
+| 项 | 状态 |
+|---|---|
+| Core 写 `binding_slots` / `pipeline_slots` | **已完成**（`RenderingFrameRequestEncoder.writeSlotSelectionSection`，`SlotSelection` 16 字节） |
+| Native 解码上述两段 | 已完成（`RenderingRequestDecoder`，两段都是可选的） |
+| Native 物化描述符集/管线 | 已完成（`VulkanBatchCommandRecorder::materializeBindings/materializePipelines`） |
+| Native 按批次管线槽绑定 | 已完成（`dispatchBindGraphicsPipeline` → `VulkanSlotResolver::resolvePipeline`） |
+| **Core 写 materials / shader_blobs / pipelines / layout_bindings** | **未做，本步的目标** |
+
+`RenderingFrameRequestEncoder` 目前写到的最靠后的段是 `readback_request`；`materials` 系列段
+一个都没写。
+
+---
+
+## 2. 要生产的段与步长（以 Native 的协议常量为准）
+
+| 段 | Core 常量 | Native 步长 | 备注 |
+|---|---|---|---|
+| material requests | `RenderingProtocolSection.m_material_requests` | 128 | 一次材质请求一行 |
+| material textures | `m_material_textures` | 96 | 纹理绑定请求 |
+| samplers | `m_samplers` | 64 | |
+| binding layouts | `m_binding_layouts` | 32 | 描述符集布局 |
+| layout bindings | `m_layout_bindings` | 32 | 每个 set 内的 binding 行 |
+| pipelines | `m_pipelines` | 160 | 图形管线描述 |
+| shader blobs 目录 | `m_shader_blobs` | 32 | 目录项；blob 本体在 `m_table_module_bytes` |
+| table module bytes | `m_table_module_bytes` (49) | 1 | 变长字节区 |
+
+段常量在 `Core/.../Interoperability/RenderingProtocolSection.java`：材质系列是 26–32（`material_requests`=26、
+`material_textures`=27、`samplers`=28、`binding_layouts`=29、`layout_bindings`=30、`pipelines`=31、
+`shader_blobs`=32；`data_bytes`=33），
+`binding_slots`=47、`pipeline_slots`=48、`table_module_bytes`=49。
+
+**顺序约束**：`RenderingRequestWriter.beginSection` 按段号递增写；材质段（26–32）必须在
+`render_tasks`(40) 之前、并且**写在 realize 请求里**（Native 在 realize 时
+`FrameResourceTable::retainMaterialSections`，enqueue 只读回它们）。
+
+---
+
+## 3. 现成设施（优先复用，不要重造）
+
+| 类 | 关键 API | 用途 |
+|---|---|---|
+| `CommandStreamShaderModuleTableWriter` | `addShaderBlob(MemorySegment) -> int`、`requiredByteSize()`、`writeTo(MemorySegment)` | SPIR-V blob 表；生成的字节即 `table_module_bytes` |
+| `CommandStreamGraphicsPipelineTableWriter` | 嵌套 `DepthState` 等值类型、`writeTo(MemorySegment)` | `pipelines` 段 |
+| `CommandStreamPipelineHandleTableWriter` | `writeTo(MemorySegment)` | 管线句柄表（如需单独一份） |
+| `CommandStreamImageViewHandleTableWriter` | `writeTo(MemorySegment)` | 图像视图句柄表 |
+| `CommandStreamRenderingTemplateTableWriter` | `writeTo(MemorySegment)` | 渲染模板（本步不需要） |
+
+`CommandStreamShaderModuleTableWriter` 的两条硬约束（直接抄自它的文档）：
+
+1. 每个 blob 必须是 **4 字节对齐、长度 ≥ 最小 SPIR-V 尺寸**，否则构造期抛
+   `IllegalArgumentException`；
+2. `addShaderBlob` **只是登记不拷贝**——调用方必须保证每段 `MemorySegment` 活到 `writeTo`
+   返回；实践上就是把 SPIR-V 放进本次请求的 Arena 里再登记。
+
+材质侧的 Core 值类型在 `Core/.../Rendering/Materials/`：`RenderMaterial`、`ShaderSelection`、
+`ShaderStageProgram`、`MaterialSelectionSnapshot`、`ResolvedMaterial`、`ResolvedTextureBinding`、
+`MaterialTextureBindingRequest`、`MaterialRenderState`、`MaterialParameterSchema` 等，足以表达
+一个全屏采样材质。
+
+---
+
+## 4. 坑（按踩到概率排序）
+
+### 4.1 `pipeline_slots` 的槽索引指向**批次的管线槽**，不是资源槽
+
+`RenderingCommandDispatcher::dispatchBindGraphicsPipeline` 里：
+
+```cpp
+if (slotIndex >= m_pipeline_slots.size()) {
+    return std::unexpected("pipeline bind names a slot outside the batch's pipeline slots");
+}
+const auto pipeline = m_slot_resolver.resolvePipeline(m_pipeline_slots[slotIndex]);
+```
+
+`m_pipeline_slots` 来自 enqueue 的 `pipeline_slots` 段（`SlotSelection` 列表），**不是**
+`resource_slots`。所以：
+
+- 命令流里 `BIND_GRAPHICS_PIPELINE` 的槽值 = 该批次 `pipelineSlots` 列表里的**下标**；
+- 下标顺序必须与 Core 写 `pipeline_slots` 时的 `List<SlotSelection>` 顺序一致，否则会绑到
+  另一条管线（不会报错，只会画错——比报错难查）。
+
+### 4.2 `SlotSelection` 两条身份都必须为正
+
+Native 解码时逐行校验 `selection.isValid()`（两者都非零），否则整份请求被拒为
+`invalid_argument`。Core 的 `SlotSelection` 构造器已经在 Java 侧拦了同类错误。
+
+### 4.3 物化需要"管线 ↔ 描述符集布局"配对
+
+`materializePipelines` 要按 `SlotSelection` 找到管线描述**和**它引用的 set 布局；只写 `pipelines`
+而缺 `binding_layouts` / `layout_bindings` 时，物化会在录制阶段报错。建议：
+先只写"一个 binding layout + 一个 layout binding（采样纹理）+ 一个 pipeline（引用它）"这一最小
+闭环，跑通再扩展。
+
+### 4.4 段序与"realize / enqueue"归属
+
+- 材质段属于 **realize**；
+- `pipeline_slots` / `binding_slots` 属于 **enqueue**；
+- 两者都依赖 `SlotSelection`，但**不要**把材质段写进 enqueue（Native 不会读）。
+
+### 4.5 覆盖率余量极小
+
+- Core 行覆盖长期在 **0.9002–0.9005**，新增生产代码必须**同时**补测试，否则门禁直接红；
+- Mod 余量更小（~0.90），任何 Mod 改动都要配测试；
+- 已踩过的教训：写完功能再补测试经常差 1–2 行，最后靠"删死代码 / 把逻辑搬出 mixin"救回来。
+
+---
+
+## 5. 验证配方（沿用既有两种廉价手法）
+
+### 5.1 真实解码器接受（不需要 GPU）
+
+把编好的 realize 请求送进真实 Native：
+
+```java
+int status = binding.realizeRenderingFrame(runtimeToken, request, response);
+// 期望：status != success，且 detail 是业务失败而不是解码失败
+```
+
+约定：detail 形如 `no resource driver is attached to this runtime`（无设备时）或
+`no execution backend factory is attached`（enqueue 时）就说明**全部段都解码通过**；
+出现 `invalid_argument` + 段名/字段描述则说明字节有问题。参考
+`PresentationFrameNativeTests.enqueueWithSlotSelectionsIsDecodedBeforeTheFrameTableIsChecked`。
+
+### 5.2 真机物化数量（需要 GPU）
+
+`BarriEwwVulkanDeviceProbe` / `BarriEwwClearGraphIntegrationTests` 已有 create→realize→enqueue→
+submit→poll→readback 的骨架；补一条"材质段进来后 `materializePipelines` 计数为 1"的断言，
+就能把"写了"和"物化了"分开证明。copy probe（`cmdCopyImage` 1024/1024）是同类证据的样板。
+
+---
+
+## 6. 建议的最小闭环（一次提交）
+
+1. `MaterialsEncodingFixtures`（测试/夹具层）：构造一份最小材质——一个 SPIR-V blob（全屏三角形
+   顶点 + 采样片元）、一个 binding layout（一个采样纹理 binding）、一个 pipeline（引用它）；
+2. `RenderingFrameRequestEncoder.writeMaterialSections(writer, fixture)`：按 26–32 段序写
+   `material_requests` / `material_textures` / `samplers` / `binding_layouts` / `layout_bindings` /
+   `pipelines` / `shader_blobs` + `table_module_bytes`；
+3. `realizeRenderingFrame` 送真实 Native，断言"业务失败而非解码失败"；
+4. 真机再断言 `materializePipelines` 产出 1 条管线；
+5. 门禁：Core `test`+`nativeIntegrationTest`+`verifyNaming`+jacoco，Native `ctest`（排除两条既有的
+   退出期 SIGSEGV 用例：`-E "Upload executor receives|Realize runs the attached upload"`）。
+
+---
+
+## 7. 相关提交（便于回溯）
+
+| 提交 | 内容 |
+|---|---|
+| `cbe5722` | COPY_IMAGE 写侧/解析/分发 |
+| `a016add` | 视口/裁剪/绘制/管线绑定接进产品路径 |
+| `0c9642c` | 设备探针证明 `cmdCopyImage` 字节正确（1024/1024） |
+| `5924af4` | 管线绑定改按批次 `pipeline_slots` 解析 |
+| `dbd2da3` | Core 生产 `binding_slots` / `pipeline_slots` |
