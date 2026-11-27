@@ -232,3 +232,30 @@ submit→poll→readback 的骨架；补一条"材质段进来后 `materializePi
   均过 `spirv-val`。
 - 尚未做：`RenderingFrameRequestEncoder.writeMaterialSections(...)` 与 `MaterialsEncodingFixtures`。
   写这两个时按 §8 的偏移填字段，并注意 §4 的四个坑。
+
+---
+
+## 10. 编码材质请求时踩到的结构约束（重要，改计划）
+
+`material_request` 的 `parameterHandle`（偏移 8，32 字节）**不能全零**：
+
+```cpp
+// RenderingRequestDecoder.cpp decodeResourceHandle(...)
+if (!isPositiveLong(registryIdentifier) || !isPositiveLong(slotGeneration)
+    || !isNonNegativeInt(slotIndex)) {
+    return std::unexpected("resource handle identity is outside its domain");
+}
+```
+
+也就是说**每条材质请求都必须引用一个真实的参数资源**（registry/slot/generation 都要合法），
+`parameterRange` 同样要过 `decodeResourceRange` 的校验。
+
+因此最小闭环需要补一件东西：**一个参数缓冲**（哪怕只有几个字节），与两张图像一起作为
+BORROWED 资源声明并按 handle+range 填进 `material_request`。
+
+同时已经把两份 SPIR-V 作为 Core 资源落地（供后续 Mod 复用，不必从 TestData 读）：
+
+- `BarriEww/Core/Shaders/FullscreenTriangleUv.vert.spv`
+- `BarriEww/Core/Shaders/SampledSwapChannels.frag.spv`
+- 加载器：`Rendering/Interoperability/BuiltinCompositeShaders`（`vertexModule()` / `fragmentModule()`，
+  缺失或为空时抛 `IllegalStateException`）
