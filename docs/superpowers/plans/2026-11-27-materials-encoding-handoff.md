@@ -163,3 +163,72 @@ submit→poll→readback 的骨架；补一条"材质段进来后 `materializePi
 | `0c9642c` | 设备探针证明 `cmdCopyImage` 字节正确（1024/1024） |
 | `5924af4` | 管线绑定改按批次 `pipeline_slots` 解析 |
 | `dbd2da3` | Core 生产 `binding_slots` / `pipeline_slots` |
+
+---
+
+## 8. 已核对的记录字段偏移（从 `RenderingProtocol.hpp` 抄下，写编码器时直接用）
+
+### 8.1 `material_request`（步长 128）
+
+| 偏移 | 字段 |
+|---|---|
+| 0 | selectionIdentifier u64 |
+| 8 | parameterHandle（32 字节） |
+| 40 | parameterRange（40 字节） |
+| 80 | shaderVersion u64 |
+| 88 | interfaceVersion u64 |
+| 96 | firstTextureIndex u32 |
+| 100 | textureCount u32 |
+| 104 | bindingLayoutIndex u32 |
+| 108 | pipelineIndex u32 |
+| 112 | reserved（16 字节必须为 0） |
+
+### 8.2 `material_texture`（步长 96）
+
+| 偏移 | 字段 |
+|---|---|
+| 0 | channelCode u64 |
+| 8 | resourceHandle（32 字节） |
+| 40 | resourceRange（40 字节） |
+| 80 | samplerIndex u32 |
+| 84 | layoutBindingIndex u32 |
+| 88 | viewKind u32 |
+| 92 | elementIndex u32 |
+
+### 8.3 `sampler`（步长 64）
+
+0 minFilter、4 magFilter、8 mipmapMode、12 addressU、16 addressV、20 addressW、
+24 compareEnabled、28 compareOperation、32 minimumLevel、36 maximumLevel、40 levelBias、
+44 maximumAnisotropy、48 anisotropyEnabled、52 borderColor、56 reserved（8 字节须为 0）。
+
+### 8.4 `binding_layout`（步长 32）
+
+0 identifier u64、8 interfaceVersion u64、16 firstBindingIndex u32、20 bindingCount u32、
+24 pushConstantSize u32、28 pushConstantStageMask u32。
+
+### 8.5 `layout_binding`（步长 32）
+
+0 set、4 binding、8 descriptorKind、12 descriptorCount、16 stageMask、20 frequency、
+24 flags、28 reserved（须为 0）。
+
+### 8.6 `pipeline`（步长 160）
+
+0 identifier u64、8 shaderVersion u64、16 layoutIndex u32、20 kind u32、
+24 vertexBlobIndex、28 fragmentBlobIndex、32 computeBlobIndex、36 topology、40 cullMode、
+44 frontFace、48 depthTest、52 depthWrite、56 depthCompare、60 sampleCount、64 colorCount、
+68 depthFormat、72 stencilFormat、76 dynamicStateMask、80..111 colorFormats（8×u32）、
+112..143 blendModes（8×u32）、144 vertexInterface、148 reserved（12 字节须为 0）。
+
+### 8.7 `shader_blob`（步长 32）
+
+0 blobOffset u64（相对 `table_module_bytes` 的段内偏移）、8 byteCount u64，其余保留。
+
+---
+
+## 9. 最小闭环的进度
+
+- 已提交 `3a8b606`：`FullscreenTriangleUv.vert.spv`（全屏三角形 + UV）与
+  `SampledSwapChannels.frag.spv`（set0/binding0 采样，写出时交换 R/B），源码与 SPIR-V 同仓，
+  均过 `spirv-val`。
+- 尚未做：`RenderingFrameRequestEncoder.writeMaterialSections(...)` 与 `MaterialsEncodingFixtures`。
+  写这两个时按 §8 的偏移填字段，并注意 §4 的四个坑。
