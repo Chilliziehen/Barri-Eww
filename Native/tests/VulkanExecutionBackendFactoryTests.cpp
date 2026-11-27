@@ -232,6 +232,41 @@ public:
     }
 
     std::uint32_t m_copy_image_count = 0u;
+    std::uint32_t m_pipeline_bind_count = 0u;
+    VkPipeline m_last_pipeline = VK_NULL_HANDLE;
+    std::uint32_t m_viewport_count = 0u;
+    VkViewport m_last_viewport{};
+    std::uint32_t m_scissor_count = 0u;
+    VkRect2D m_last_scissor{};
+    std::uint32_t m_draw_count = 0u;
+    std::uint32_t m_last_draw_vertex_count = 0u;
+    std::uint32_t m_last_draw_instance_count = 0u;
+
+
+
+    void cmdBindGraphicsPipeline(VkPipeline pipeline) noexcept override {
+        ++m_pipeline_bind_count;
+        m_last_pipeline = pipeline;
+    }
+
+    void cmdSetViewport(float x, float y, float width, float height, float minDepth,
+                        float maxDepth) noexcept override {
+        ++m_viewport_count;
+        m_last_viewport = VkViewport{x, y, width, height, minDepth, maxDepth};
+    }
+
+    void cmdSetScissor(std::int32_t offsetX, std::int32_t offsetY, std::uint32_t width,
+                       std::uint32_t height) noexcept override {
+        ++m_scissor_count;
+        m_last_scissor = VkRect2D{VkOffset2D{offsetX, offsetY}, VkExtent2D{width, height}};
+    }
+
+    void cmdDraw(std::uint32_t vertexCount, std::uint32_t instanceCount,
+                 std::uint32_t firstVertex, std::uint32_t firstInstance) noexcept override {
+        ++m_draw_count;
+        m_last_draw_vertex_count = vertexCount;
+        m_last_draw_instance_count = instanceCount;
+    }
 
     void cmdClearColorImage(VkImage image, VkImageLayout imageLayout, const float* clearColor,
                             VkImageAspectFlags aspectMask, std::uint32_t baseMipLevel,

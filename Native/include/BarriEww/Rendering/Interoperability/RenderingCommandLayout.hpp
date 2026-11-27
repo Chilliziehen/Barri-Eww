@@ -21,6 +21,38 @@ struct RenderingCommandLayout {
     static constexpr std::uint16_t m_opcode_bind_resource_bindings = 0x0009u;
     /** Opcode of the first-time depth/stencil clear command. */
     static constexpr std::uint16_t m_opcode_clear_depth_stencil_image = 0x0044u;
+    /** Opcode of the graphics-pipeline bind command. */
+    static constexpr std::uint16_t m_opcode_bind_graphics_pipeline = 0x0001u;
+    /** Opcode of the viewport command. */
+    static constexpr std::uint16_t m_opcode_set_viewport = 0x0006u;
+    /** Opcode of the scissor command. */
+    static constexpr std::uint16_t m_opcode_set_scissor = 0x0007u;
+    /** Opcode of the indexed-less draw command. */
+    static constexpr std::uint16_t m_opcode_draw = 0x0010u;
+
+    static constexpr std::uint32_t m_bind_graphics_pipeline_byte_size = 16u;
+    static constexpr std::uint32_t m_bind_graphics_pipeline_slot_offset = 8u;
+
+    static constexpr std::uint32_t m_set_viewport_byte_size = 32u;
+    static constexpr std::uint32_t m_set_viewport_x_offset = 8u;
+    static constexpr std::uint32_t m_set_viewport_y_offset = 12u;
+    static constexpr std::uint32_t m_set_viewport_width_offset = 16u;
+    static constexpr std::uint32_t m_set_viewport_height_offset = 20u;
+    static constexpr std::uint32_t m_set_viewport_min_depth_offset = 24u;
+    static constexpr std::uint32_t m_set_viewport_max_depth_offset = 28u;
+
+    static constexpr std::uint32_t m_set_scissor_byte_size = 24u;
+    static constexpr std::uint32_t m_set_scissor_x_offset = 8u;
+    static constexpr std::uint32_t m_set_scissor_y_offset = 12u;
+    static constexpr std::uint32_t m_set_scissor_width_offset = 16u;
+    static constexpr std::uint32_t m_set_scissor_height_offset = 20u;
+
+    static constexpr std::uint32_t m_draw_byte_size = 24u;
+    static constexpr std::uint32_t m_draw_vertex_count_offset = 8u;
+    static constexpr std::uint32_t m_draw_instance_count_offset = 12u;
+    static constexpr std::uint32_t m_draw_first_vertex_offset = 16u;
+    static constexpr std::uint32_t m_draw_first_instance_offset = 20u;
+
     /** Opcode of the whole-image copy command (source image to destination image). */
     static constexpr std::uint16_t m_opcode_copy_image = 0x0041u;
     /** Fixed byte size of one copy-image command. */

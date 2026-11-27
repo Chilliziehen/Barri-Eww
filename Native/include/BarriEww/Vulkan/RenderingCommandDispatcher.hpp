@@ -59,6 +59,18 @@ private:
      * @param Rendering::Interoperability::RenderingCommandView& command Parsed copy-image command
      * @return std::expected<void, std::string_view> Success, or the first failing validation reason
      */
+    [[nodiscard]] std::expected<void, std::string_view> dispatchBindGraphicsPipeline(
+        const Rendering::Interoperability::RenderingCommandView& command);
+
+    [[nodiscard]] std::expected<void, std::string_view> dispatchSetViewport(
+        const Rendering::Interoperability::RenderingCommandView& command);
+
+    [[nodiscard]] std::expected<void, std::string_view> dispatchSetScissor(
+        const Rendering::Interoperability::RenderingCommandView& command);
+
+    [[nodiscard]] std::expected<void, std::string_view> dispatchDraw(
+        const Rendering::Interoperability::RenderingCommandView& command);
+
     [[nodiscard]] std::expected<void, std::string_view> dispatchCopyImage(
         const Rendering::Interoperability::RenderingCommandView& command);
 

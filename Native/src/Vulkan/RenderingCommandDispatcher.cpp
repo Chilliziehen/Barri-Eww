@@ -52,6 +52,19 @@ std::expected<void, std::string_view> RenderingCommandDispatcher::dispatch(
             case Rendering::Interoperability::RenderingCommandLayout::m_opcode_copy_image:
                 commandResult = dispatchCopyImage(command);
                 break;
+            case Rendering::Interoperability::RenderingCommandLayout::
+                m_opcode_bind_graphics_pipeline:
+                commandResult = dispatchBindGraphicsPipeline(command);
+                break;
+            case Rendering::Interoperability::RenderingCommandLayout::m_opcode_set_viewport:
+                commandResult = dispatchSetViewport(command);
+                break;
+            case Rendering::Interoperability::RenderingCommandLayout::m_opcode_set_scissor:
+                commandResult = dispatchSetScissor(command);
+                break;
+            case Rendering::Interoperability::RenderingCommandLayout::m_opcode_draw:
+                commandResult = dispatchDraw(command);
+                break;
             default:
                 return std::unexpected("command opcode has no dispatcher");
         }
@@ -285,6 +298,91 @@ std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchCopyIm
                         static_cast<VkImageAspectFlags>(aspectMask), sourceMipLevel,
                         sourceBaseArrayLayer, destinationMipLevel, destinationBaseArrayLayer,
                         layerCount, extent);
+    return std::expected<void, std::string_view>{};
+}
+
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchBindGraphicsPipeline(
+    const Rendering::Interoperability::RenderingCommandView& command) {
+    const std::uint32_t slotIndex = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::
+            m_bind_graphics_pipeline_slot_offset);
+    if (slotIndex >= m_slots.size()) {
+        return std::unexpected("pipeline bind names a resource slot outside the frame table");
+    }
+    /* The dispatcher holds no pipeline table: pipelines are materialized by the batch recorder,
+       which binds them before a task's commands run. A stream that binds its own pipeline needs
+       that seam, so it is reported instead of drawing with whatever happens to be bound. */
+    return std::unexpected("graphics pipeline binding needs the materialized pipeline table");
+}
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchSetViewport(
+    const Rendering::Interoperability::RenderingCommandView& command) {
+    const float x = readFloat(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_viewport_x_offset);
+    const float y = readFloat(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_viewport_y_offset);
+    const float width = readFloat(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_viewport_width_offset);
+    const float height = readFloat(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_viewport_height_offset);
+    if (width <= 0.0f || height <= 0.0f) {
+        return std::unexpected("viewport needs a positive extent");
+    }
+    const float minDepth = readFloat(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_viewport_min_depth_offset);
+    const float maxDepth = readFloat(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_viewport_max_depth_offset);
+    m_sink.cmdSetViewport(x, y, width, height, minDepth, maxDepth);
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchSetScissor(
+    const Rendering::Interoperability::RenderingCommandView& command) {
+    const std::int32_t offsetX = static_cast<std::int32_t>(readUint32(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_scissor_x_offset));
+    const std::int32_t offsetY = static_cast<std::int32_t>(readUint32(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_scissor_y_offset));
+    const std::uint32_t width = readUint32(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_scissor_width_offset);
+    const std::uint32_t height = readUint32(
+        command.m_payload, Rendering::Interoperability::RenderingCommandLayout::
+                               m_set_scissor_height_offset);
+    if (width == 0u || height == 0u) {
+        return std::unexpected("scissor needs a positive extent");
+    }
+    m_sink.cmdSetScissor(offsetX, offsetY, width, height);
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchDraw(
+    const Rendering::Interoperability::RenderingCommandView& command) {
+    const std::uint32_t vertexCount = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_draw_vertex_count_offset);
+    if (vertexCount == 0u) {
+        return std::unexpected("draw needs at least one vertex");
+    }
+    const std::uint32_t instanceCount = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_draw_instance_count_offset);
+    const std::uint32_t firstVertex = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_draw_first_vertex_offset);
+    const std::uint32_t firstInstance = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_draw_first_instance_offset);
+    m_sink.cmdDraw(vertexCount, instanceCount, firstVertex, firstInstance);
     return std::expected<void, std::string_view>{};
 }
 

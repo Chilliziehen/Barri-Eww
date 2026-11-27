@@ -115,6 +115,31 @@ public:
         m_last_copy_extent = extent;
     }
 
+
+    void cmdBindGraphicsPipeline(VkPipeline pipeline) noexcept override {
+        ++m_pipeline_bind_count;
+        m_last_pipeline = pipeline;
+    }
+
+    void cmdSetViewport(float x, float y, float width, float height, float minDepth,
+                        float maxDepth) noexcept override {
+        ++m_viewport_count;
+        m_last_viewport = VkViewport{x, y, width, height, minDepth, maxDepth};
+    }
+
+    void cmdSetScissor(std::int32_t offsetX, std::int32_t offsetY, std::uint32_t width,
+                       std::uint32_t height) noexcept override {
+        ++m_scissor_count;
+        m_last_scissor = VkRect2D{VkOffset2D{offsetX, offsetY}, VkExtent2D{width, height}};
+    }
+
+    void cmdDraw(std::uint32_t vertexCount, std::uint32_t instanceCount,
+                 std::uint32_t firstVertex, std::uint32_t firstInstance) noexcept override {
+        ++m_draw_count;
+        m_last_draw_vertex_count = vertexCount;
+        m_last_draw_instance_count = instanceCount;
+    }
+
     void cmdClearColorImage(VkImage image, VkImageLayout imageLayout, const float* clearColor,
                             VkImageAspectFlags aspectMask, std::uint32_t baseMipLevel,
                             std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,
@@ -170,6 +195,16 @@ public:
     std::uint32_t m_last_first_set = 0u;
     std::vector<std::uint32_t> m_last_dynamic_offsets;
     std::uint32_t m_copy_image_count = 0u;
+    std::uint32_t m_pipeline_bind_count = 0u;
+    VkPipeline m_last_pipeline = VK_NULL_HANDLE;
+    std::uint32_t m_viewport_count = 0u;
+    VkViewport m_last_viewport{};
+    std::uint32_t m_scissor_count = 0u;
+    VkRect2D m_last_scissor{};
+    std::uint32_t m_draw_count = 0u;
+    std::uint32_t m_last_draw_vertex_count = 0u;
+    std::uint32_t m_last_draw_instance_count = 0u;
+
     VkImage m_last_copy_source = VK_NULL_HANDLE;
     VkImage m_last_copy_destination = VK_NULL_HANDLE;
     VkImageLayout m_last_copy_source_layout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -492,4 +527,128 @@ TEST_CASE("Copy image dispatch rejects malformed commands") {
                           .has_value());
     }
     REQUIRE(sink.m_copy_image_count == 0u);
+}
+
+namespace {
+
+std::vector<std::byte> buildViewportCommand(float width, float height) {
+    std::vector<std::byte> stream(RenderingCommandLayout::m_set_viewport_byte_size, std::byte{0});
+    writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_set_viewport);
+    writeUint32(stream, 4u, RenderingCommandLayout::m_set_viewport_byte_size);
+    const auto writeFloat = [&](std::size_t offset, float value) {
+        std::uint32_t rawValue = 0u;
+        std::memcpy(&rawValue, &value, sizeof(rawValue));
+        writeUint32(stream, offset, rawValue);
+    };
+    writeFloat(RenderingCommandLayout::m_set_viewport_x_offset, 4.0f);
+    writeFloat(RenderingCommandLayout::m_set_viewport_y_offset, 8.0f);
+    writeFloat(RenderingCommandLayout::m_set_viewport_width_offset, width);
+    writeFloat(RenderingCommandLayout::m_set_viewport_height_offset, height);
+    writeFloat(RenderingCommandLayout::m_set_viewport_min_depth_offset, 0.0f);
+    writeFloat(RenderingCommandLayout::m_set_viewport_max_depth_offset, 1.0f);
+    return stream;
+}
+
+std::vector<std::byte> buildScissorCommand(std::uint32_t width, std::uint32_t height) {
+    std::vector<std::byte> stream(RenderingCommandLayout::m_set_scissor_byte_size, std::byte{0});
+    writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_set_scissor);
+    writeUint32(stream, 4u, RenderingCommandLayout::m_set_scissor_byte_size);
+    writeUint32(stream, RenderingCommandLayout::m_set_scissor_x_offset, 2u);
+    writeUint32(stream, RenderingCommandLayout::m_set_scissor_y_offset, 3u);
+    writeUint32(stream, RenderingCommandLayout::m_set_scissor_width_offset, width);
+    writeUint32(stream, RenderingCommandLayout::m_set_scissor_height_offset, height);
+    return stream;
+}
+
+std::vector<std::byte> buildDrawCommand(std::uint32_t vertexCount) {
+    std::vector<std::byte> stream(RenderingCommandLayout::m_draw_byte_size, std::byte{0});
+    writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_draw);
+    writeUint32(stream, 4u, RenderingCommandLayout::m_draw_byte_size);
+    writeUint32(stream, RenderingCommandLayout::m_draw_vertex_count_offset, vertexCount);
+    writeUint32(stream, RenderingCommandLayout::m_draw_instance_count_offset, 1u);
+    writeUint32(stream, RenderingCommandLayout::m_draw_first_vertex_offset, 0u);
+    writeUint32(stream, RenderingCommandLayout::m_draw_first_instance_offset, 0u);
+    return stream;
+}
+
+} // namespace
+
+TEST_CASE("Viewport, scissor and draw reach the sink") {
+    const FakeSlotResolverAccess backingAccess;
+    const RenderingResourceSections resources = makeResources();
+    const std::vector<FrameResourceEntry> entries{
+        FrameResourceEntry{ResourceHandle{5u, 3u, 9u, ResourceKind::IMAGE},
+                           ResourceRange{BarriEww::Rendering::Foundation::ResourceRangeKind::
+                                             IMAGE_SUBRESOURCES,
+                                         2u, 0u, 1u, 0u, 1u, 0u, 0u},
+                           2u, 1u, 0u, 1u}};
+    const VulkanSlotResolver resolver(backingAccess, entries, resources);
+    const std::vector<ResourceSlot> slots{makeDepthSlot()};
+    FakeCommandSink sink;
+    RenderingCommandBindingState bindingState;
+    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+
+    REQUIRE(dispatcher.dispatch(parseCommands(buildViewportCommand(320.0f, 240.0f),
+                                               RenderingCommandLayout::m_set_viewport_byte_size))
+                .has_value());
+    REQUIRE(dispatcher.dispatch(parseCommands(buildScissorCommand(320u, 240u),
+                                               RenderingCommandLayout::m_set_scissor_byte_size))
+                .has_value());
+    REQUIRE(dispatcher
+                .dispatch(parseCommands(buildDrawCommand(3u),
+                                        RenderingCommandLayout::m_draw_byte_size))
+                .has_value());
+
+    REQUIRE(sink.m_viewport_count == 1u);
+    REQUIRE(sink.m_last_viewport.width == 320.0f);
+    REQUIRE(sink.m_last_viewport.height == 240.0f);
+    REQUIRE(sink.m_last_viewport.maxDepth == 1.0f);
+    REQUIRE(sink.m_scissor_count == 1u);
+    REQUIRE(sink.m_last_scissor.extent.width == 320u);
+    REQUIRE(sink.m_last_scissor.offset.x == 2);
+    REQUIRE(sink.m_draw_count == 1u);
+    REQUIRE(sink.m_last_draw_vertex_count == 3u);
+
+    /* Zero extents and an empty draw are rejected before reaching the sink. */
+    REQUIRE_FALSE(dispatcher
+                      .dispatch(parseCommands(buildViewportCommand(0.0f, 240.0f),
+                                              RenderingCommandLayout::m_set_viewport_byte_size))
+                      .has_value());
+    REQUIRE_FALSE(dispatcher
+                      .dispatch(parseCommands(buildScissorCommand(0u, 240u),
+                                              RenderingCommandLayout::m_set_scissor_byte_size))
+                      .has_value());
+    REQUIRE_FALSE(dispatcher
+                      .dispatch(parseCommands(buildDrawCommand(0u),
+                                              RenderingCommandLayout::m_draw_byte_size))
+                      .has_value());
+    REQUIRE(sink.m_draw_count == 1u);
+}
+
+TEST_CASE("Graphics pipeline binding reports that the dispatcher has no pipeline table") {
+    const FakeSlotResolverAccess backingAccess;
+    const RenderingResourceSections resources = makeResources();
+    const std::vector<FrameResourceEntry> entries{
+        FrameResourceEntry{ResourceHandle{5u, 3u, 9u, ResourceKind::IMAGE},
+                           ResourceRange{BarriEww::Rendering::Foundation::ResourceRangeKind::
+                                             IMAGE_SUBRESOURCES,
+                                         2u, 0u, 1u, 0u, 1u, 0u, 0u},
+                           2u, 1u, 0u, 1u}};
+    const VulkanSlotResolver resolver(backingAccess, entries, resources);
+    const std::vector<ResourceSlot> slots{makeDepthSlot()};
+    FakeCommandSink sink;
+    RenderingCommandBindingState bindingState;
+    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+    std::vector<std::byte> stream(RenderingCommandLayout::m_bind_graphics_pipeline_byte_size,
+                                  std::byte{0});
+    writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_bind_graphics_pipeline);
+    writeUint32(stream, 4u, RenderingCommandLayout::m_bind_graphics_pipeline_byte_size);
+    writeUint32(stream, RenderingCommandLayout::m_bind_graphics_pipeline_slot_offset, 0u);
+
+    const auto result = dispatcher.dispatch(parseCommands(
+        stream, RenderingCommandLayout::m_bind_graphics_pipeline_byte_size));
+
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error().find("pipeline table") != std::string_view::npos);
+    REQUIRE(sink.m_pipeline_bind_count == 0u);
 }

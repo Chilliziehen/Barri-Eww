@@ -56,6 +56,26 @@ std::optional<std::uint32_t> expectedByteSize(std::span<const std::byte> command
                 return std::nullopt;
             }
             return declaredByteSize;
+        case RenderingCommandLayout::m_opcode_bind_graphics_pipeline:
+            if (declaredByteSize != RenderingCommandLayout::m_bind_graphics_pipeline_byte_size) {
+                return std::nullopt;
+            }
+            return declaredByteSize;
+        case RenderingCommandLayout::m_opcode_set_viewport:
+            if (declaredByteSize != RenderingCommandLayout::m_set_viewport_byte_size) {
+                return std::nullopt;
+            }
+            return declaredByteSize;
+        case RenderingCommandLayout::m_opcode_set_scissor:
+            if (declaredByteSize != RenderingCommandLayout::m_set_scissor_byte_size) {
+                return std::nullopt;
+            }
+            return declaredByteSize;
+        case RenderingCommandLayout::m_opcode_draw:
+            if (declaredByteSize != RenderingCommandLayout::m_draw_byte_size) {
+                return std::nullopt;
+            }
+            return declaredByteSize;
         case RenderingCommandLayout::m_opcode_copy_image:
             if (declaredByteSize != RenderingCommandLayout::m_copy_image_byte_size) {
                 return std::nullopt;

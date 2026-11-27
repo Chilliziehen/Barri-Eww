@@ -186,6 +186,36 @@ void VkDeviceCommandSink::cmdEndRendering() noexcept {
     vkCmdEndRendering(m_command_buffer);
 }
 
+void VkDeviceCommandSink::cmdBindGraphicsPipeline(VkPipeline pipeline) noexcept {
+    vkCmdBindPipeline(m_command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+}
+
+void VkDeviceCommandSink::cmdSetViewport(float x, float y, float width, float height,
+                                         float minDepth, float maxDepth) noexcept {
+    VkViewport viewport{};
+    viewport.x = x;
+    viewport.y = y;
+    viewport.width = width;
+    viewport.height = height;
+    viewport.minDepth = minDepth;
+    viewport.maxDepth = maxDepth;
+    vkCmdSetViewport(m_command_buffer, 0u, 1u, &viewport);
+}
+
+void VkDeviceCommandSink::cmdSetScissor(std::int32_t offsetX, std::int32_t offsetY,
+                                        std::uint32_t width, std::uint32_t height) noexcept {
+    VkRect2D scissor{};
+    scissor.offset = VkOffset2D{offsetX, offsetY};
+    scissor.extent = VkExtent2D{width, height};
+    vkCmdSetScissor(m_command_buffer, 0u, 1u, &scissor);
+}
+
+void VkDeviceCommandSink::cmdDraw(std::uint32_t vertexCount, std::uint32_t instanceCount,
+                                  std::uint32_t firstVertex,
+                                  std::uint32_t firstInstance) noexcept {
+    vkCmdDraw(m_command_buffer, vertexCount, instanceCount, firstVertex, firstInstance);
+}
+
 void VkDeviceCommandSink::cmdPushConstants(VkPipelineLayout pipelineLayout,
                                            VkShaderStageFlags stageMask, std::uint32_t offset,
                                            std::span<const std::byte> data) noexcept {

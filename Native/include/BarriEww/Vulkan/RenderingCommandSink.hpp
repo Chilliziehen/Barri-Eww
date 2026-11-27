@@ -95,6 +95,40 @@ public:
      */
     virtual void cmdEndRendering() noexcept = 0;
 
+    /**
+     * @param VkPipeline pipeline Graphics pipeline to bind, or VK_NULL_HANDLE to unbind
+     */
+    virtual void cmdBindGraphicsPipeline(VkPipeline pipeline) noexcept = 0;
+
+    /**
+     * @param float x Left edge in framebuffer coordinates
+     * @param float y Top edge in framebuffer coordinates
+     * @param float width Viewport width
+     * @param float height Viewport height
+     * @param float minDepth Minimum depth
+     * @param float maxDepth Maximum depth
+     */
+    virtual void cmdSetViewport(float x, float y, float width, float height, float minDepth,
+                                float maxDepth) noexcept = 0;
+
+    /**
+     * @param std::int32_t offsetX Scissor left edge
+     * @param std::int32_t offsetY Scissor top edge
+     * @param std::uint32_t width Scissor width
+     * @param std::uint32_t height Scissor height
+     */
+    virtual void cmdSetScissor(std::int32_t offsetX, std::int32_t offsetY, std::uint32_t width,
+                               std::uint32_t height) noexcept = 0;
+
+    /**
+     * @param std::uint32_t vertexCount Vertices to draw
+     * @param std::uint32_t instanceCount Instances to draw
+     * @param std::uint32_t firstVertex First vertex index
+     * @param std::uint32_t firstInstance First instance index
+     */
+    virtual void cmdDraw(std::uint32_t vertexCount, std::uint32_t instanceCount,
+                         std::uint32_t firstVertex, std::uint32_t firstInstance) noexcept = 0;
+
     virtual void cmdPushConstants(VkPipelineLayout pipelineLayout,
                                   VkShaderStageFlags stageMask, std::uint32_t offset,
                                   std::span<const std::byte> data) noexcept = 0;

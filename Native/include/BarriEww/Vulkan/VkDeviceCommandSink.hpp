@@ -46,6 +46,17 @@ public:
 
     void cmdEndRendering() noexcept override;
 
+    void cmdBindGraphicsPipeline(VkPipeline pipeline) noexcept override;
+
+    void cmdSetViewport(float x, float y, float width, float height, float minDepth,
+                        float maxDepth) noexcept override;
+
+    void cmdSetScissor(std::int32_t offsetX, std::int32_t offsetY, std::uint32_t width,
+                       std::uint32_t height) noexcept override;
+
+    void cmdDraw(std::uint32_t vertexCount, std::uint32_t instanceCount,
+                 std::uint32_t firstVertex, std::uint32_t firstInstance) noexcept override;
+
     void cmdPushConstants(VkPipelineLayout pipelineLayout, VkShaderStageFlags stageMask,
                           std::uint32_t offset,
                           std::span<const std::byte> data) noexcept override;
