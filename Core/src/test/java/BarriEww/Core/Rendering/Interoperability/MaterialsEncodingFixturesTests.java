@@ -77,8 +77,10 @@ class MaterialsEncodingFixturesTests {
                     material.get(m_int_layout, 16L));
             assertEquals(MaterialsEncodingFixtures.m_parameter_buffer_generation,
                     material.get(m_long_layout, 24L));
+            /* The parameter range starts at +40; its byte length sits at +32 inside that record. */
+            assertEquals(1, material.get(m_int_layout, 40L));
             assertEquals(MaterialsEncodingFixtures.m_parameter_byte_size,
-                    material.get(m_long_layout, 56L));
+                    material.get(m_long_layout, 72L));
             assertEquals(MaterialsEncodingFixtures.m_shader_version,
                     material.get(m_long_layout, 80L));
 
@@ -106,12 +108,13 @@ class MaterialsEncodingFixturesTests {
             long fragmentOffset = blobs.get(m_long_layout, 32L);
             long fragmentByteCount = blobs.get(m_long_layout, 40L);
             assertEquals(vertexByteCount, fragmentOffset);
-            long dataByteCount = vertexByteCount + fragmentByteCount;
-            MemorySegment dataBytes = section(writer, envelope,
-                    RenderingProtocolSection.m_data_bytes, 1L, dataByteCount);
-            /* Both modules really are SPIR-V and sit exactly where the directory says. */
-            assertEquals(0x07230203L, firstWord(dataBytes, 0L));
-            assertEquals(0x07230203L, firstWord(dataBytes, fragmentOffset));
+            /* Module bytes travel through the encoder's DATA_BYTES, in module order. */
+            java.util.List<byte[]> modules = fixtures.moduleBytes();
+            assertEquals(2, modules.size());
+            assertEquals(vertexByteCount, modules.get(0).length);
+            assertEquals(fragmentByteCount, modules.get(1).length);
+            assertEquals(0x07230203L, firstWordOf(modules.get(0)));
+            assertEquals(0x07230203L, firstWordOf(modules.get(1)));
         }
     }
 

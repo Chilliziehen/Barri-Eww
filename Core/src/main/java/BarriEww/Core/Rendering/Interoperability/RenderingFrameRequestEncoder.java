@@ -42,6 +42,29 @@ import java.util.Objects;
  * task windows must keep addressing the plan's own use order.
  */
 public final class RenderingFrameRequestEncoder {
+    /**
+     * @note ThreadSafety: Called on the encoding thread inside one realize envelope.
+     * Writes the material sections of a realize request. They belong between the resource sections
+     * and DATA_BYTES, so the encoder calls this hook at exactly that point instead of appending.
+     */
+    @FunctionalInterface
+    public interface MaterialSectionWriter {
+        /**
+         * @param RenderingRequestWriter writer Writer positioned after the resource sections
+         * @throws RenderingOperationException When a section cannot be written
+         */
+        void writeMaterialSections(RenderingRequestWriter writer)
+                throws RenderingOperationException;
+
+        /**
+         * @return java.util.List<byte[]> Shader module bytes the material sections point at, in the
+         *         order their offsets assume; the encoder writes them at the start of DATA_BYTES
+         */
+        default java.util.List<byte[]> moduleBytes() {
+            return java.util.List.of();
+        }
+    }
+
     /** Operation code of a realize request. */
     public static final int m_operation_realize = 2;
     /** Operation code of an enqueue request. */
@@ -68,6 +91,24 @@ public final class RenderingFrameRequestEncoder {
                                     ExecutionIdentity identity, FramePlan framePlan,
                                     ResourceRequestBatch requestBatch)
             throws RenderingOperationException {
+        writeRealize(writer, requestSequence, identity, framePlan, requestBatch, null);
+    }
+
+    /**
+     * @param RenderingRequestWriter writer Writer on an empty envelope
+     * @param long requestSequence Request sequence of the execution
+     * @param ExecutionIdentity identity Execution identity
+     * @param FramePlan framePlan Frozen plan
+     * @param ResourceRequestBatch requestBatch Physical requirements of the execution
+     * @param MaterialSectionWriter materialSectionWriter Material sections to write between the
+     *        resource sections and DATA_BYTES, or null when the frame declares none
+     * @throws RenderingOperationException When a record cannot be encoded
+     */
+    public static void writeRealize(RenderingRequestWriter writer, long requestSequence,
+                                    ExecutionIdentity identity, FramePlan framePlan,
+                                    ResourceRequestBatch requestBatch,
+                                    MaterialSectionWriter materialSectionWriter)
+            throws RenderingOperationException {
         Objects.requireNonNull(writer, "writer");
         Objects.requireNonNull(identity, "identity");
         Objects.requireNonNull(framePlan, "framePlan");
@@ -81,7 +122,13 @@ public final class RenderingFrameRequestEncoder {
         writeIdentifierSection(writer, windows);
         writeScopeSections(writer, framePlan, windows);
         writeResourceSections(writer, requestBatch);
-        writeOutputUploadAndDataSections(writer, framePlan, requestBatch);
+        java.util.List<byte[]> materialModuleBytes = java.util.List.of();
+        if (materialSectionWriter != null) {
+            /* Material sections (26-32) must precede DATA_BYTES (33) and follow the resources. */
+            materialSectionWriter.writeMaterialSections(writer);
+            materialModuleBytes = materialSectionWriter.moduleBytes();
+        }
+        writeOutputUploadAndDataSections(writer, framePlan, requestBatch, materialModuleBytes);
     }
 
     /**
@@ -469,10 +516,22 @@ public final class RenderingFrameRequestEncoder {
                                                          FramePlan framePlan,
                                                          ResourceRequestBatch requestBatch)
             throws RenderingOperationException {
+        writeOutputUploadAndDataSections(writer, framePlan, requestBatch, List.of());
+    }
+
+    private static void writeOutputUploadAndDataSections(RenderingRequestWriter writer,
+                                                         FramePlan framePlan,
+                                                         ResourceRequestBatch requestBatch,
+                                                         List<byte[]> materialModuleBytes)
+            throws RenderingOperationException {
         List<ResourceUpload> uploads = requestBatch.getUploads();
         long uploadByteCount = 0L;
         for (ResourceUpload upload : uploads) {
             uploadByteCount = Math.addExact(uploadByteCount, upload.getContentBytes().length);
+        }
+        long materialByteCount = 0L;
+        for (byte[] materialBytes : materialModuleBytes) {
+            materialByteCount = Math.addExact(materialByteCount, materialBytes.length);
         }
         List<byte[]> outputNames = new ArrayList<>();
         long outputNameByteCount = 0L;
@@ -512,7 +571,7 @@ public final class RenderingFrameRequestEncoder {
             MemorySegment outputSection = writer.beginSection(
                     RenderingProtocolSection.m_graph_outputs,
                     RenderingProtocolRecordLayout.m_graph_output_stride, outputs.size());
-            long nameOffset = uploadByteCount;
+            long nameOffset = materialByteCount + uploadByteCount;
             for (int outputIndex = 0; outputIndex < outputs.size(); outputIndex++) {
                 byte[] nameBytes = outputNames.get(outputIndex);
                 RenderingProtocolRecords.writeGraphOutput(outputSection,
@@ -522,13 +581,21 @@ public final class RenderingFrameRequestEncoder {
                 nameOffset += nameBytes.length;
             }
         }
-        long dataByteCount = uploadByteCount + outputNameByteCount;
+        long dataByteCount = materialByteCount + uploadByteCount + outputNameByteCount;
         if (dataByteCount == 0L) {
             return;
         }
         MemorySegment dataBytes = writer.beginSection(
                 RenderingProtocolSection.m_data_bytes, 1, dataByteCount);
         long byteOffset = 0L;
+        /* Material modules come first so the shader blob offsets (relative to this section) hold. */
+        for (byte[] materialBytes : materialModuleBytes) {
+            for (int byteIndex = 0; byteIndex < materialBytes.length; byteIndex++) {
+                dataBytes.set(ValueLayout.JAVA_BYTE, byteOffset + byteIndex,
+                        materialBytes[byteIndex]);
+            }
+            byteOffset += materialBytes.length;
+        }
         for (ResourceUpload upload : uploads) {
             byte[] contentBytes = upload.getContentBytes();
             for (int contentIndex = 0; contentIndex < contentBytes.length; contentIndex++) {

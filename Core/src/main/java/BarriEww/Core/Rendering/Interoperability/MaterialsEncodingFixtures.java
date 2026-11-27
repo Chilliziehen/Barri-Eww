@@ -19,7 +19,8 @@ import java.util.Objects;
  * <p>Writing is split into the seven material sections plus the DATA_BYTES the shader blobs live in,
  * because a shader blob offset is relative to the realize request's DATA_BYTES.
  */
-public final class MaterialsEncodingFixtures {
+public final class MaterialsEncodingFixtures
+        implements RenderingFrameRequestEncoder.MaterialSectionWriter {
     /** Registry every fixture handle belongs to. */
     public static final long m_registry_identifier = 7L;
     /** Slot index of the copied-from image. */
@@ -46,8 +47,11 @@ public final class MaterialsEncodingFixtures {
     public static final long m_pipeline_identifier = 81L;
     /** Byte size of the parameter buffer the request references. */
     public static final long m_parameter_byte_size = 4L;
-    /** Fragment stage bit of a layout binding; a sampling fragment shader binds there. */
-    public static final int m_fragment_stage_mask = 0x10;
+    /**
+     * Fragment stage bit of a layout binding. The wire uses its own stage codes (1 vertex,
+     * 2 fragment, 4 compute), not the Vulkan shader-stage bits.
+     */
+    public static final int m_fragment_stage_mask = 2;
 
     private static final ValueLayout.OfLong m_long_layout =
             ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
@@ -118,11 +122,12 @@ public final class MaterialsEncodingFixtures {
      * Writes the five material sections this minimal material needs plus the DATA_BYTES that carry
      * both shader modules. Sections are written in ascending order, as the envelope requires:
      * material requests (26), binding layout (29), layout binding (30), pipeline (31),
-     * shader blobs (32) and DATA_BYTES (33).
+     * shader blobs (32). DATA_BYTES is written by the encoder, with this material's modules first.
      *
      * @param RenderingRequestWriter writer Writer positioned on the realize envelope
      * @throws RenderingOperationException When a section cannot be opened
      */
+    @Override
     public void writeMaterialSections(RenderingRequestWriter writer)
             throws RenderingOperationException {
         Objects.requireNonNull(writer, "writer");
@@ -131,7 +136,6 @@ public final class MaterialsEncodingFixtures {
         writeLayoutBindingSection(writer);
         writePipelineSection(writer);
         writeShaderBlobSection(writer);
-        writeShaderModuleBytes(writer);
     }
 
     private void writeMaterialRequestSection(RenderingRequestWriter writer)
@@ -185,13 +189,15 @@ public final class MaterialsEncodingFixtures {
         section.set(m_int_layout, 20L, 1);
         section.set(m_int_layout, 24L, 0);
         section.set(m_int_layout, 28L, 1);
-        section.set(m_int_layout, 32L, 0);
+        /* Graphics pipelines carry the "unused" sentinel in the compute slot. */
+        section.set(m_int_layout, 32L, -1);
         section.set(m_int_layout, 36L, 3);
         section.set(m_int_layout, 40L, 1);
         section.set(m_int_layout, 44L, 1);
         section.set(m_int_layout, 48L, 0);
         section.set(m_int_layout, 52L, 0);
-        section.set(m_int_layout, 56L, 0);
+        /* State codes are 1-based on the wire: 1 = NEVER, even when depth testing is off. */
+        section.set(m_int_layout, 56L, 1);
         section.set(m_int_layout, 60L, 1);
         section.set(m_int_layout, 64L, 1);
         section.set(m_int_layout, 68L, 0);
@@ -199,7 +205,10 @@ public final class MaterialsEncodingFixtures {
         section.set(m_int_layout, 76L, 0x3);
         /* One colour format: neutral code 1 (RGBA8), the host frame's own format. */
         section.set(m_int_layout, 80L, 1);
-        section.set(m_int_layout, 144L, 0);
+        /* Blend preset 0 = disabled; the wire needs an assigned preset even when blending is off. */
+        section.set(m_int_layout, 112L, 0);
+        /* 1 = vertex pulling: the viewport triangle reads no vertex buffer. */
+        section.set(m_int_layout, 144L, 1);
     }
 
     private void writeShaderBlobSection(RenderingRequestWriter writer)
@@ -213,21 +222,13 @@ public final class MaterialsEncodingFixtures {
         section.set(m_long_layout, 32L, fragmentOffset);
         section.set(m_long_layout, 40L, (long) m_fragment_module.length);
         section.set(m_long_layout, 48L, 1L);
-        section.set(m_int_layout, 56L, 0x10);
+        /* Wire stage codes again: 1 vertex, 2 fragment (not the Vulkan shader-stage bits). */
+        section.set(m_int_layout, 56L, 2);
     }
 
-    private void writeShaderModuleBytes(RenderingRequestWriter writer)
-            throws RenderingOperationException {
-        long byteCount = (long) m_vertex_module.length + m_fragment_module.length;
-        MemorySegment section = writer.beginSection(RenderingProtocolSection.m_data_bytes, 1,
-                byteCount);
-        for (int byteIndex = 0; byteIndex < m_vertex_module.length; byteIndex++) {
-            section.set(ValueLayout.JAVA_BYTE, byteIndex, m_vertex_module[byteIndex]);
-        }
-        for (int byteIndex = 0; byteIndex < m_fragment_module.length; byteIndex++) {
-            section.set(ValueLayout.JAVA_BYTE, (long) m_vertex_module.length + byteIndex,
-                    m_fragment_module[byteIndex]);
-        }
+    @Override
+    public java.util.List<byte[]> moduleBytes() {
+        return java.util.List.of(m_vertex_module.clone(), m_fragment_module.clone());
     }
 
     /**
@@ -251,10 +252,16 @@ public final class MaterialsEncodingFixtures {
         section.set(m_long_layout, offset + 16L, handle.getSlotGeneration());
     }
 
+    /** Writes one BUFFER_BYTES range: kind 1, image coordinates zero, byte window at +24/+32. */
     private static void writeRange(MemorySegment section, long offset, long byteSize) {
-        section.set(m_long_layout, offset, 1L);
-        section.set(m_int_layout, offset + 8L, 1);
-        section.set(m_long_layout, offset + 16L, byteSize);
+        section.set(m_int_layout, offset, 1);
+        section.set(m_int_layout, offset + 4L, 0);
+        section.set(m_int_layout, offset + 8L, 0);
+        section.set(m_int_layout, offset + 12L, 0);
+        section.set(m_int_layout, offset + 16L, 0);
+        section.set(m_int_layout, offset + 20L, 0);
+        section.set(m_long_layout, offset + 24L, 0L);
+        section.set(m_long_layout, offset + 32L, byteSize);
     }
 
     private static byte[] validatedModule(byte[] module, String argumentName) {

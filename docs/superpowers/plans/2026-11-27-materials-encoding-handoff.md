@@ -320,3 +320,29 @@ Native 250/250 仍全绿。
 3. enqueue 仍需写 `table_module_bytes`(49)（可为空内容的合法段），但与本材质无关；
 4. `material_request.parameterHandle/parameterRange` 必须指向真实资源（参数缓冲），
    且每个资源用自己的 slot/generation。
+
+---
+
+## 13. 钩子已接、材质段已在正确位置，剩余最后一道校验
+
+- `RenderingFrameRequestEncoder` 新增 `MaterialSectionWriter` 钩子（`writeMaterialSections` +
+  `moduleBytes()` 默认空），`writeRealize` 在**资源段之后、`data_bytes` 之前**调用它；
+  材质模块字节由编码器写在 `data_bytes` **最前面**（上传内容与输出名依次后移），
+  这样 `shader_blob.blobOffset` 相对 `data_bytes` 成立。
+- 夹具改为只写 26–32 五段（不再自己写 33），并实现 `moduleBytes()`。
+
+逐条踩过的解码校验（都已在夹具里修正，供后人省时间）：
+
+| 校验报错 | 真实规则 |
+|---|---|
+| `buffer range bytes are outside their domain` | BUFFER_BYTES 范围：kind=1（不是 2）、镜像坐标全 0、`byteOffset`@+24、`byteLength`@+32 且 >0 |
+| `layout binding carries an empty array or stage mask` | 阶段位是**线上码**：1 顶点 / 2 片元 / 4 计算（不是 Vulkan 的 0x10） |
+| `pipeline uses an unknown state code` | 状态码 1-based：topology 1–5、cull 1–4、front 1–2、depthCompare **1–8**（0 非法） |
+| `pipeline carries an invalid identity or attachment table` | graphics 管线：vertexBlob 必须有效、**computeBlob 必须为哨兵 0xFFFFFFFF**、`vertexInterface` 必须是 1（vertex pulling）、每个用到的色格式都要有合法 blend 预设（0=disabled 也算合法预设） |
+| `shader blob carries an invalid offset, size or stage` | blob 的 stage 同样是**线上码**：1 顶点 / 2 片元 |
+
+**当前最后一个未通过的校验**：`shader blob bytes leave the data section`。
+blob 目录写的是 offset=0 / vertexLen，size 分别是两段长度，理论上正好落在编码器写在
+`data_bytes` 最前面的两段模块里；下一步要打印 `data_bytes` 实际长度与 blob 总长对比
+（怀疑点：编码器在 `outputs` 存在时是否仍把模块写在最前，或 realize 的 `data_bytes`
+被另一处先行写入）。相应 nativeIntegration 用例暂未合入，避免留下失败用例。
