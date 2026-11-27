@@ -396,3 +396,28 @@ blob 目录写的是 offset=0 / vertexLen，size 分别是两段长度，理论�
 - Core 单测：`HostCompositeFrame.prepare` 后批次有 3 条，任务仍是 1 条 COPY；
 - 真实解码器：realize 返回 `no resource driver is attached`（不含任何段/身份错误）；
 - 真机：`materializePipelines` 产出 1 条管线（在 `VulkanBatchCommandRecorder` 或探针里断言）。
+
+---
+
+## 16. §15 第 3 步的真实阻塞：Mod 造不出缓冲句柄
+
+前两步已落地（`RenderingFrameExecutor` 钩子、`HostCompositeFrame` 第三个 BORROWED 缓冲 +
+条目顺序 `[源图, 目标图, 参数缓冲]`，旧 `prepare` 重载保留）。第 3 步卡在一个结构问题上：
+
+- `material_request.parameterHandle` 必须指向**已请求的资源**，而 BORROWED 资源需要**宿主提供的真实
+  Vulkan 句柄 + 注册 token**；
+- Mod 侧没有任何分配 Vulkan 缓冲的路径（它只能借 Minecraft 已有的对象），
+  `RenderingRuntimeHost` 目前也只有 `importHostImage`（图像），没有缓冲导入入口；
+- 即便补一个 `importExternalBuffer`，Mod 也拿不出一个 4 字节的宿主缓冲句柄。
+
+因此第 3 步有两种可选形态，必须二选一：
+
+1. **引擎自持（推荐）**：把参数缓冲声明成 `PERSISTENT`（引擎分配、按描述签名复用），
+   材质请求指向它。这样不需要宿主句柄，`HostCompositeFrame` 也就少一个 token 参数。
+   注意 `PERSISTENT` 的 backing 由 `VulkanResourceManager` 复用，`releasePersistentBackings()`
+   由 runtime close 调用。
+2. **宿主分配**：让 Mod 通过 Minecraft 的分配器创建 4 字节缓冲并导入，需要新的 transport 入口
+   （`importExternalBuffer`）与 Mod 侧分配代码，成本更高、也把引擎内部细节推给了宿主。
+
+建议走第 1 种；`HostCompositeFrame` 的 `parameterRegistrationToken` 参数届时改为
+"是否声明参数缓冲"的布尔或构造期固定。
