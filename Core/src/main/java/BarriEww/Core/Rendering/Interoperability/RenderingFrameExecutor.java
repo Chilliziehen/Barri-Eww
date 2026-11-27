@@ -57,6 +57,25 @@ public final class RenderingFrameExecutor {
                                          RenderTaskBatch taskBatch,
                                          ReadbackDeclaration readback)
             throws RenderingOperationException {
+        return execute(framePlan, requestBatch, taskBatch, readback, null);
+    }
+
+    /**
+     * @param FramePlan framePlan Plan of the frame
+     * @param ResourceRequestBatch requestBatch Physical requirements of the frame
+     * @param RenderTaskBatch taskBatch Tasks of the frame
+     * @param ReadbackDeclaration readback Explicit readback, or null
+     * @param RenderingFrameRequestEncoder.MaterialSectionWriter materialSectionWriter Material
+     *        sections to write inside the realize request, or null when the frame has none
+     * @return FrameExecutionOutcome Completed frame, with its readback bytes when requested
+     * @throws RenderingOperationException When realization, recording, submission or execution fails
+     */
+    public FrameExecutionOutcome execute(FramePlan framePlan, ResourceRequestBatch requestBatch,
+                                         RenderTaskBatch taskBatch,
+                                         ReadbackDeclaration readback,
+                                         RenderingFrameRequestEncoder.MaterialSectionWriter
+                                                 materialSectionWriter)
+            throws RenderingOperationException {
         Objects.requireNonNull(framePlan, "framePlan");
         Objects.requireNonNull(requestBatch, "requestBatch");
         Objects.requireNonNull(taskBatch, "taskBatch");
@@ -69,7 +88,7 @@ public final class RenderingFrameExecutor {
             RenderingRequestWriter writer = new RenderingRequestWriter(target,
                     m_maximum_section_count);
             RenderingFrameRequestEncoder.writeRealize(writer, 1L, framePlan.getExecutionIdentity(),
-                    framePlan, requestBatch);
+                    framePlan, requestBatch, materialSectionWriter);
             frameTableToken = m_transport.realizeFrame(m_runtime_token,
                     copyOut(writer.finish()));
         }

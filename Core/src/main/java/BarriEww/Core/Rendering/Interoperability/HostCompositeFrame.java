@@ -19,6 +19,9 @@ import BarriEww.Core.Rendering.Graph.PlannedPass;
 import BarriEww.Core.Rendering.Graph.RenderGraphCompiler;
 import BarriEww.Core.Rendering.Materials.MaterialSelectionSnapshot;
 import BarriEww.Core.Rendering.Resources.FrameResourceView;
+import BarriEww.Core.CommandStream.CommandStreamBufferMemoryKind;
+import BarriEww.Core.Rendering.Resources.BufferResourceDescription;
+import java.util.ArrayList;
 import BarriEww.Core.Rendering.Resources.ImageDimension;
 import BarriEww.Core.Rendering.Resources.ImageResourceDescription;
 import BarriEww.Core.Rendering.Resources.LogicalResourceRegistry;
@@ -50,11 +53,13 @@ public final class HostCompositeFrame {
     private final FramePlan m_frame_plan;
     private final ResourceRequestBatch m_request_batch;
     private final RenderTaskBatch m_task_batch;
+    private final MaterialsEncodingFixtures m_material_fixtures;
 
     private HostCompositeFrame(ResourceHandle sourceHandle, ResourceHandle destinationHandle,
                                long sourceRegistrationToken, long destinationRegistrationToken,
                                FramePlan framePlan, ResourceRequestBatch requestBatch,
-                               RenderTaskBatch taskBatch) {
+                               RenderTaskBatch taskBatch,
+                               MaterialsEncodingFixtures materialFixtures) {
         m_source_handle = sourceHandle;
         m_destination_handle = destinationHandle;
         m_source_registration_token = sourceRegistrationToken;
@@ -62,6 +67,7 @@ public final class HostCompositeFrame {
         m_frame_plan = framePlan;
         m_request_batch = requestBatch;
         m_task_batch = taskBatch;
+        m_material_fixtures = materialFixtures;
     }
 
     /**
@@ -86,6 +92,39 @@ public final class HostCompositeFrame {
                                              int height, String presentationOutputName,
                                              long sourceRegistrationToken,
                                              long destinationRegistrationToken,
+                                             DeviceCapabilities capabilities,
+                                             RenderingLimits limits, long frameTableIdentifier)
+            throws RenderingOperationException {
+        return prepare(graphIdentifier, definitionRevision, executionIdentity, imageFormat,
+                width, height, presentationOutputName, sourceRegistrationToken,
+                destinationRegistrationToken, 0L, capabilities, limits, frameTableIdentifier);
+    }
+
+    /**
+     * @param long graphIdentifier Stable graph identity
+     * @param long definitionRevision Revision of the definition
+     * @param ExecutionIdentity executionIdentity Execution this frame belongs to
+     * @param CommandStreamImageFormat imageFormat Shared format of both images
+     * @param int width Copied width in texels
+     * @param int height Copied height in texels
+     * @param String presentationOutputName Name of the single presentation output
+     * @param long sourceRegistrationToken Registration token of the copied-from image
+     * @param long destinationRegistrationToken Registration token of the copied-into image
+     * @param long parameterRegistrationToken Registration token of the material parameter buffer,
+     *        or zero when the frame carries no material
+     * @param DeviceCapabilities capabilities Capabilities of the attached device
+     * @param RenderingLimits limits Budgets of the execution
+     * @param long frameTableIdentifier Frame table identity used by the resource view
+     * @return HostCompositeFrame Prepared frame, ready to execute
+     * @throws RenderingOperationException When the definition, preparation or compile fails
+     */
+    public static HostCompositeFrame prepare(long graphIdentifier, long definitionRevision,
+                                             ExecutionIdentity executionIdentity,
+                                             CommandStreamImageFormat imageFormat, int width,
+                                             int height, String presentationOutputName,
+                                             long sourceRegistrationToken,
+                                             long destinationRegistrationToken,
+                                             long parameterRegistrationToken,
                                              DeviceCapabilities capabilities,
                                              RenderingLimits limits, long frameTableIdentifier)
             throws RenderingOperationException {
@@ -132,15 +171,28 @@ public final class HostCompositeFrame {
         final FramePlan framePlan = new RenderGraphCompiler().compile(
                 preparation.freeze(snapshot), capabilities, limits);
 
+        final List<ResourceRequestEntry> requestEntries = new ArrayList<>();
+        requestEntries.add(new ResourceRequestEntry(sourceHandle, definitionRevision,
+                definitionRevision, sourceDescription, List.of(sourceRange), List.of(),
+                sourceRegistrationToken));
+        requestEntries.add(new ResourceRequestEntry(destinationHandle, definitionRevision,
+                definitionRevision, destinationDescription, List.of(destinationRange), List.of(),
+                destinationRegistrationToken));
+        MaterialsEncodingFixtures materialFixtures = null;
+        if (parameterRegistrationToken > 0L) {
+            /* The material request always names a parameter resource, so it travels with the frame
+               instead of being invented by the encoder. */
+            materialFixtures = MaterialsEncodingFixtures.builtin();
+            final BufferResourceDescription parameterDescription = new BufferResourceDescription(
+                    ResourceOwnership.BORROWED, MaterialsEncodingFixtures.m_parameter_byte_size, 4L,
+                    CommandStreamBufferMemoryKind.NONE, Set.of(ResourceUsage.UNIFORM));
+            final ResourceRange parameterRange = parameterDescription.getWholeRange();
+            requestEntries.add(new ResourceRequestEntry(materialFixtures.parameterBufferHandle(),
+                    definitionRevision, definitionRevision, parameterDescription,
+                    List.of(parameterRange), List.of(), parameterRegistrationToken));
+        }
         final ResourceRequestBatch requestBatch = new ResourceRequestBatch(executionIdentity,
-                List.of(new ResourceRequestEntry(sourceHandle, definitionRevision,
-                            definitionRevision, sourceDescription, List.of(sourceRange), List.of(),
-                            sourceRegistrationToken),
-                        new ResourceRequestEntry(destinationHandle, definitionRevision,
-                            definitionRevision, destinationDescription,
-                            List.of(destinationRange), List.of(),
-                            destinationRegistrationToken)),
-                List.of(), List.of());
+                requestEntries, List.of(), List.of());
         final RenderTaskBuilder taskBuilder = new RenderTaskBuilder(framePlan,
                 new FrameResourceView(executionIdentity, frameTableIdentifier), limits);
         final PlannedPass copyPass = framePlan.getPasses().get(0);
@@ -151,7 +203,8 @@ public final class HostCompositeFrame {
                 List.of(), taskBuilder);
         final RenderTaskBatch taskBatch = taskBuilder.finish();
         return new HostCompositeFrame(sourceHandle, destinationHandle, sourceRegistrationToken,
-                destinationRegistrationToken, framePlan, requestBatch, taskBatch);
+                destinationRegistrationToken, framePlan, requestBatch, taskBatch,
+                materialFixtures);
     }
 
     /**
@@ -162,7 +215,8 @@ public final class HostCompositeFrame {
     public FrameExecutionOutcome execute(RenderingFrameExecutor executor)
             throws RenderingOperationException {
         Objects.requireNonNull(executor, "executor");
-        return executor.execute(m_frame_plan, m_request_batch, m_task_batch, null);
+        return executor.execute(m_frame_plan, m_request_batch, m_task_batch, null,
+                m_material_fixtures);
     }
 
     /**

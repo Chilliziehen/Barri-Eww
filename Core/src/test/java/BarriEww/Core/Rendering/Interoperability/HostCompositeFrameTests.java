@@ -1,6 +1,7 @@
 package BarriEww.Core.Rendering.Interoperability;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -31,11 +32,36 @@ class HostCompositeFrameTests {
                         new FormatCapabilities(2, 0b11L, 0b10, true, false)));
     }
 
+    private static HostCompositeFrame prepareFrame(long parameterToken) throws Exception {
+        return HostCompositeFrame.prepare(7501L, 1L, m_execution_identity,
+                CommandStreamImageFormat.B8G8R8A8_UNORM, m_width, m_height, "swapchain.color",
+                9001L, 9002L, parameterToken, createCapabilities(),
+                RenderingLimits.createDevelopmentDefaults(), 1L);
+    }
+
     private static HostCompositeFrame prepareFrame() throws Exception {
         return HostCompositeFrame.prepare(7501L, 1L, m_execution_identity,
                 CommandStreamImageFormat.B8G8R8A8_UNORM, m_width, m_height, "swapchain.color",
                 9001L, 9002L, createCapabilities(), RenderingLimits.createDevelopmentDefaults(),
                 1L);
+    }
+
+    @Test
+    void aParameterTokenAddsTheMaterialBufferAsAThirdRequest() throws Exception {
+        HostCompositeFrame frame = prepareFrame(9301L);
+
+        assertEquals(3, frame.getRequestBatch().getEntries().size());
+        assertEquals(BarriEww.Core.Rendering.Foundation.ResourceKind.BUFFER,
+                frame.getRequestBatch().getEntries().get(2).getDescription().getResourceKind());
+        assertEquals(9301L, frame.getRequestBatch().getEntries().get(2)
+                .getExternalRegistrationIdentifier());
+        /* Images keep their own identity; the material buffer is not one of them. */
+        assertEquals(9001L, frame.getRequestBatch().getEntries().get(0)
+                .getExternalRegistrationIdentifier());
+        assertEquals(9002L, frame.getRequestBatch().getEntries().get(1)
+                .getExternalRegistrationIdentifier());
+        assertNotEquals(frame.getRequestBatch().getEntries().get(0)
+                .getExternalRegistrationIdentifier(), 9301L);
     }
 
     @Test
