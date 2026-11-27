@@ -329,3 +329,31 @@ TRANSFER_SRC 时仍能创建且不请求它"。
 
 **未验证**：真机复跑。两次尝试都卡在窗口创建阶段（屏幕锁定期间 macOS 不允许客户端出画面，
 日志无帧、无 hs_err），因此这条只有规格与单测支撑，等屏幕可用时需要再跑一次确认。
+
+### 7.9 方案 A 第一层：COPY_IMAGE 可用（同日第六轮）
+
+GUI 回贴需要图像间拷贝，而 `COPY_IMAGE (0x0041)` 此前只有操作码常量。本轮落地协议与 Native 侧：
+
+- **Core**：`CommandStreamWriter.appendCopyImage(...)`，固定 64 字节载荷——
+  `+0 srcSlot / +4 dstSlot / +8 srcLayout / +12 dstLayout / +16 aspect / +20 srcMip /
+  +24 srcBaseLayer / +28 dstMip / +32 dstBaseLayer / +36 layerCount / +40 width /
+  +44 height / +48 depth / +52 reserved`（相对命令起点，头 8 字节）。
+- **Native**：`RenderingCommandLayout` 增同名字段与 `m_opcode_copy_image`；解析器按固定长度校验；
+  `RenderingCommandDispatcher::dispatchCopyImage` 校验两个槽都是图像、布局已分配、mip/layer/范围
+  不越界，然后调用 sink。
+- **sink**：`RenderingCommandSink::cmdCopyImage` + `VkDeviceCommandSink` 实现——源
+  `声明布局 → TRANSFER_SRC`、目标 `UNDEFINED → TRANSFER_DST`，`vkCmdCopyImage`，再把两侧恢复到
+  各自声明布局（目标回到 `COLOR_ATTACHMENT_OPTIMAL`，与既有呈现契约一致）。
+
+测试：Core golden 逐字节断言；Native 分发器两条用例（正常转发 + slot 越界 / 未知布局 / mip 越界 /
+零 extent 四类拒绝）；三个测试假 sink 补齐实现。Native 248/248，Core 0.9003。
+
+**下一层（未做）**：
+
+1. `Scene/CopyDrawer`：按 `ResourceRequestBatch` 条目顺序取两个槽位下标（`appendCopyImage` 的槽即
+   `resource_slots` 的顺序），为 pass 追加一条带命令流的 `COPY` 任务。
+2. `RenderingGraphFactory.createCompositeGraph`：源图读、目标图写（COPY 域、无附件），
+   `PRESENTATION` 输出在目标图上。
+3. Mod：`SwapchainPresentationFrame` 从"清屏"改为"导入 MC 主颜色纹理（`COLOR_ATTACHMENT` 布局）→
+   拷贝进交换链 → present"。注意 MC 主颜色纹理尺寸与交换链不同，需要 BLIT（缩放）或在同一尺寸下
+   裁切；先按"尺寸一致才拷贝、否则退回清屏"起步，尺寸对齐再上 `BLIT_IMAGE`。
