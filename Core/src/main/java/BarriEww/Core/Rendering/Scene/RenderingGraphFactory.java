@@ -1,5 +1,6 @@
 package BarriEww.Core.Rendering.Scene;
 
+import BarriEww.Core.Rendering.Foundation.AccessMode;
 import BarriEww.Core.Rendering.Foundation.ResourceHandle;
 import BarriEww.Core.Rendering.Foundation.ResourceRange;
 import BarriEww.Core.Rendering.Graph.AttachmentConfiguration;
@@ -9,6 +10,7 @@ import BarriEww.Core.Rendering.Graph.GraphIdentityAllocator;
 import BarriEww.Core.Rendering.Graph.GraphOutputDeclaration;
 import BarriEww.Core.Rendering.Graph.GraphOutputKind;
 import BarriEww.Core.Rendering.Graph.GraphValidationException;
+import BarriEww.Core.Rendering.Graph.InitializationAction;
 import BarriEww.Core.Rendering.Graph.PassAttachmentConfiguration;
 import BarriEww.Core.Rendering.Graph.PassExecutionDomain;
 import BarriEww.Core.Rendering.Graph.PassSideEffect;
@@ -107,6 +109,67 @@ public final class RenderingGraphFactory {
                         ResourceReference.forLeaf(colorImage, colorRange),
                         GraphOutputKind.PRESENTATION, ResourceUsage.PRESENT)),
                 identityAllocator);
+    }
+
+    /**
+     * @note ThreadSafety: Pure function over immutable values.
+     * Builds the composite twin of the presentation graph: one non-graphics pass copies a source
+     * image into the presentation image, so the host keeps rendering its own content while the
+     * engine still owns the presented surface.
+     *
+     * @param long graphIdentifier Stable graph identity
+     * @param long definitionRevision Revision of this definition
+     * @param ResourceHandle sourceImage Image copied from
+     * @param ResourceRange sourceRange Range read from that image
+     * @param ResourceHandle destinationImage Image copied into
+     * @param ResourceRange destinationRange Range written in that image
+     * @param int width Copied width in texels
+     * @param int height Copied height in texels
+     * @param String presentationOutputName Name of the single presentation output
+     * @param GraphIdentityAllocator identityAllocator Allocator of the graph identities
+     * @return GraphDefinition Definition with one copy pass and one presentation output
+     * @throws GraphValidationException When an identity cannot be allocated
+     */
+    public static GraphDefinition createCompositeGraph(long graphIdentifier,
+                                                       long definitionRevision,
+                                                       ResourceHandle sourceImage,
+                                                       ResourceRange sourceRange,
+                                                       ResourceHandle destinationImage,
+                                                       ResourceRange destinationRange, int width,
+                                                       int height, String presentationOutputName,
+                                                       GraphIdentityAllocator identityAllocator)
+            throws GraphValidationException {
+        Objects.requireNonNull(sourceImage, "sourceImage");
+        Objects.requireNonNull(sourceRange, "sourceRange");
+        Objects.requireNonNull(destinationImage, "destinationImage");
+        Objects.requireNonNull(destinationRange, "destinationRange");
+        Objects.requireNonNull(presentationOutputName, "presentationOutputName");
+        Objects.requireNonNull(identityAllocator, "identityAllocator");
+        if (graphIdentifier <= 0L || definitionRevision <= 0L) {
+            throw new IllegalArgumentException("graph and revision must be positive");
+        }
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("composite extent must be positive");
+        }
+        final long copyPassIdentifier = identityAllocator.allocateIdentifier();
+        final ResourceAccess sourceRead = new ResourceAccess(
+                ResourceReference.forLeaf(sourceImage, sourceRange), AccessMode.READ,
+                ResourceUsage.TRANSFER_SOURCE, InitializationAction.NONE,
+                WriteCoverage.NO_DEFINED_CONTENT,
+                ResourceStorePolicy.STORE, "composite.source");
+        final ResourceAccess destinationWrite = new ResourceAccess(
+                ResourceReference.forLeaf(destinationImage, destinationRange), AccessMode.WRITE,
+                ResourceUsage.TRANSFER_DESTINATION, InitializationAction.NONE,
+                WriteCoverage.FULL_RANGE, ResourceStorePolicy.STORE, "composite.destination");
+        final RenderPassNode copyPass = new RenderPassNode(copyPassIdentifier, "composite",
+                new RenderingDescription(List.of(sourceRead), List.of(destinationWrite), null,
+                        null),
+                PassExecutionDomain.COMPUTE, PassSideEffect.NONE);
+        final List<GraphOutputDeclaration> outputs = List.of(new GraphOutputDeclaration(
+                presentationOutputName, ResourceReference.forLeaf(destinationImage,
+                        destinationRange), GraphOutputKind.PRESENTATION, ResourceUsage.PRESENT));
+        return new GraphDefinition(graphIdentifier, definitionRevision, List.of(copyPass),
+                List.of(), List.of(), List.of(), outputs, 0L);
     }
 
     private static GraphDefinition createHostTargetGraph(long graphIdentifier,

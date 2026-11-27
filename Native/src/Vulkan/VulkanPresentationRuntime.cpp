@@ -68,9 +68,17 @@ VulkanPresentationRuntime::create(const CreateInfo& createInfo) {
                    && candidate.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         });
     };
-    auto selectedFormat = selectFormat(VK_FORMAT_B8G8R8A8_SRGB);
+    /* RGBA byte order first, in either colour space: the host's own colour target is RGBA8, and a
+       whole-image copy only keeps its channels right when both sides use the same byte order. */
+    auto selectedFormat = selectFormat(VK_FORMAT_R8G8B8A8_SRGB);
     if (selectedFormat == surfaceFormats.end()) {
-        selectedFormat = selectFormat(VK_FORMAT_R8G8B8A8_SRGB);
+        selectedFormat = std::ranges::find_if(surfaceFormats,
+            [](const VkSurfaceFormatKHR& candidate) {
+                return candidate.format == VK_FORMAT_R8G8B8A8_UNORM;
+            });
+    }
+    if (selectedFormat == surfaceFormats.end()) {
+        selectedFormat = selectFormat(VK_FORMAT_B8G8R8A8_SRGB);
     }
     const VkSurfaceFormatKHR surfaceFormat = selectedFormat == surfaceFormats.end()
         ? surfaceFormats.front()

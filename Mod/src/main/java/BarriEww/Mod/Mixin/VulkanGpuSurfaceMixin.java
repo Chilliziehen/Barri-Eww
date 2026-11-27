@@ -5,6 +5,8 @@ import BarriEww.Core.Interoperability.PresentationBootstrapHandles;
 import BarriEww.Mod.BarriEwwClientInitializer;
 import BarriEww.Mod.CorePresentationRuntimeFactory;
 import BarriEww.Mod.MinecraftClearTakeoverReadiness;
+import BarriEww.Mod.MinecraftHostColorTexture;
+import net.minecraft.client.Minecraft;
 import BarriEww.Mod.MinecraftVulkanBootstrapHandles;
 import BarriEww.Mod.PresentationGenerationInputs;
 import BarriEww.Mod.PresentationTakeoverCoordinator;
@@ -192,8 +194,14 @@ public abstract class VulkanGpuSurfaceMixin {
         if (renderingRuntimeHost != null && renderingRuntimeHost.isOpen()) {
             BarriEww.Core.Interoperability.PresentationAcquiredImage acquiredImage =
                 coordinator.acquiredFrameImage();
+            /* Minecraft finished its main target for this frame, so this is the moment where its
+               declared attachment layout is true and the frame can be copied to the surface. */
+            Minecraft minecraft = Minecraft.getInstance();
+            BarriEww.Mod.MinecraftHostColorTexture sourceTexture =
+                SwapchainPresentationFrame.captureSourceTexture(
+                    minecraft == null ? null : minecraft.gameRenderer);
             if (SwapchainPresentationFrame.render(renderingRuntimeHost, acquiredImage,
-                    barrieww$next_execution_sequence())) {
+                    sourceTexture, barrieww$next_execution_sequence())) {
                 coordinator.markFrameRendered();
             }
         }

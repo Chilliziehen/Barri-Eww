@@ -146,6 +146,98 @@ final class SwapchainPresentationFrameTests {
         return new RenderingRuntimeHost(transport, m_handles, m_logger, 1000000L);
     }
 
+
+    private static com.mojang.blaze3d.vulkan.VulkanGpuTexture createHostTexture(
+            com.mojang.blaze3d.GpuFormat format, int width, int height, long handle) {
+        com.mojang.blaze3d.vulkan.VulkanGpuTexture texture =
+            org.mockito.Mockito.mock(com.mojang.blaze3d.vulkan.VulkanGpuTexture.class);
+        org.mockito.Mockito.when(texture.getFormat()).thenReturn(format);
+        org.mockito.Mockito.when(texture.getWidth(0)).thenReturn(width);
+        org.mockito.Mockito.when(texture.getHeight(0)).thenReturn(height);
+        org.mockito.Mockito.when(texture.getDepthOrLayers()).thenReturn(1);
+        org.mockito.Mockito.when(texture.getMipLevels()).thenReturn(1);
+        org.mockito.Mockito.when(texture.usage()).thenReturn(
+            com.mojang.blaze3d.textures.GpuTexture.USAGE_COPY_SRC
+                | com.mojang.blaze3d.textures.GpuTexture.USAGE_TEXTURE_BINDING);
+        org.mockito.Mockito.when(texture.isClosed()).thenReturn(false);
+        org.mockito.Mockito.when(texture.vkImage()).thenReturn(handle);
+        return texture;
+    }
+
+    private static com.mojang.blaze3d.textures.GpuTextureView createHostView(
+            com.mojang.blaze3d.textures.GpuTexture texture, int width, int height) {
+        com.mojang.blaze3d.textures.GpuTextureView view =
+            org.mockito.Mockito.mock(com.mojang.blaze3d.textures.GpuTextureView.class);
+        org.mockito.Mockito.when(view.texture()).thenReturn(texture);
+        org.mockito.Mockito.when(view.getWidth(0)).thenReturn(width);
+        org.mockito.Mockito.when(view.getHeight(0)).thenReturn(height);
+        org.mockito.Mockito.when(view.baseMipLevel()).thenReturn(0);
+        org.mockito.Mockito.when(view.mipLevels()).thenReturn(1);
+        org.mockito.Mockito.when(view.isClosed()).thenReturn(false);
+        return view;
+    }
+
+    @Test
+    void captureSourceTextureReportsNothingWithoutARenderer() {
+        org.junit.jupiter.api.Assertions.assertNull(
+            SwapchainPresentationFrame.captureSourceTexture(null));
+        /* A renderer without a main target is not importable either. */
+        org.junit.jupiter.api.Assertions.assertNull(SwapchainPresentationFrame.captureSourceTexture(
+            org.mockito.Mockito.mock(net.minecraft.client.renderer.GameRenderer.class)));
+        /* A renderer whose state throws must not break the frame: the capture is optional. */
+        net.minecraft.client.renderer.GameRenderer failingRenderer = org.mockito.Mockito.mock(
+            net.minecraft.client.renderer.GameRenderer.class);
+        org.mockito.Mockito.when(failingRenderer.mainRenderTarget())
+            .thenThrow(new IllegalStateException("renderer is mid-resize"));
+        org.junit.jupiter.api.Assertions.assertNull(
+            SwapchainPresentationFrame.captureSourceTexture(failingRenderer));
+    }
+
+    @Test
+    void renderCopiesTheHostFrameWhenFormatAndExtentMatch() {
+        FakeTransport transport = new FakeTransport();
+        RenderingRuntimeHost host = createHost(transport);
+        assertTrue(host.open());
+        transport.m_calls.clear();
+        final com.mojang.blaze3d.vulkan.VulkanGpuTexture texture = createHostTexture(
+            com.mojang.blaze3d.GpuFormat.RGBA8_UNORM, 64, 32, 0x7001L);
+        final MinecraftHostColorTexture sourceTexture = MinecraftHostColorTexture.tryCapture(
+            texture, createHostView(texture, 64, 32),
+            org.lwjgl.vulkan.VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL).orElseThrow();
+        /* The acquired image must share the RGBA order and the extent for a whole-image copy. */
+        final PresentationAcquiredImage rgbaImage =
+            new PresentationAcquiredImage(m_image_handle, 2, 64, 32, 1);
+
+        assertTrue(SwapchainPresentationFrame.render(host, rgbaImage, sourceTexture, 3L));
+
+        assertEquals(List.of("import:" + RenderingRuntimeHost.m_first_registration_token + ":"
+                + m_image_handle + ":1:64x32:0",
+            "import:" + (RenderingRuntimeHost.m_first_registration_token + 1L) + ":28673:1:64x32:2",
+            "frame-transport:77"), transport.m_calls);
+        host.close();
+    }
+
+    @Test
+    void renderFallsBackToTheClearFrameWhenTheHostFrameDoesNotMatch() {
+        FakeTransport transport = new FakeTransport();
+        RenderingRuntimeHost host = createHost(transport);
+        assertTrue(host.open());
+        transport.m_calls.clear();
+        final com.mojang.blaze3d.vulkan.VulkanGpuTexture texture = createHostTexture(
+            com.mojang.blaze3d.GpuFormat.RGBA8_UNORM, 32, 32, 0x7002L);
+        final MinecraftHostColorTexture sourceTexture = MinecraftHostColorTexture.tryCapture(
+            texture, createHostView(texture, 32, 32),
+            org.lwjgl.vulkan.VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL).orElseThrow();
+
+        /* A different extent cannot be copied; the clear frame keeps the surface alive. */
+        assertTrue(SwapchainPresentationFrame.render(host,
+            new PresentationAcquiredImage(m_image_handle, 2, 64, 32, 1), sourceTexture, 4L));
+
+        assertEquals(1L, transport.m_calls.stream()
+            .filter(call -> call.startsWith("import:")).count());
+        host.close();
+    }
+
     @Test
     void openRetainsTheVerifiedDeviceCapabilities() {
         FakeTransport transport = new FakeTransport();
@@ -177,17 +269,17 @@ final class SwapchainPresentationFrameTests {
         assertTrue(host.open());
         transport.m_calls.clear();
 
-        assertFalse(SwapchainPresentationFrame.render(null, createImage(), 1L));
-        assertFalse(SwapchainPresentationFrame.render(host, null, 1L));
+        assertFalse(SwapchainPresentationFrame.render(null, createImage(), null, 1L));
+        assertFalse(SwapchainPresentationFrame.render(host, null, null, 1L));
         assertFalse(SwapchainPresentationFrame.render(host,
-            new PresentationAcquiredImage(0L, 0, 64, 32, 2), 1L));
+            new PresentationAcquiredImage(0L, 0, 64, 32, 2), null, 1L));
         assertFalse(SwapchainPresentationFrame.render(host,
-            new PresentationAcquiredImage(m_image_handle, 2, 0, 32, 2), 1L));
+            new PresentationAcquiredImage(m_image_handle, 2, 0, 32, 2), null, 1L));
         assertFalse(SwapchainPresentationFrame.render(host,
-            new PresentationAcquiredImage(m_image_handle, 2, 64, 0, 2), 1L));
+            new PresentationAcquiredImage(m_image_handle, 2, 64, 0, 2), null, 1L));
         /* An unknown neutral format cannot be described as a resource. */
         assertFalse(SwapchainPresentationFrame.render(host,
-            new PresentationAcquiredImage(m_image_handle, 2, 64, 32, 0), 1L));
+            new PresentationAcquiredImage(m_image_handle, 2, 64, 32, 0), null, 1L));
 
         assertTrue(transport.m_calls.isEmpty());
         host.close();
@@ -201,7 +293,7 @@ final class SwapchainPresentationFrameTests {
         assertTrue(host.open());
         transport.m_calls.clear();
 
-        assertFalse(SwapchainPresentationFrame.render(host, createImage(), 1L));
+        assertFalse(SwapchainPresentationFrame.render(host, createImage(), null, 1L));
 
         assertTrue(transport.m_calls.isEmpty());
         host.close();
@@ -215,7 +307,7 @@ final class SwapchainPresentationFrameTests {
         /* A closed host refuses the import, which is the failure this branch contains. */
         host.close();
 
-        assertFalse(SwapchainPresentationFrame.render(host, createImage(), 1L));
+        assertFalse(SwapchainPresentationFrame.render(host, createImage(), null, 1L));
     }
 
     @Test
@@ -225,8 +317,8 @@ final class SwapchainPresentationFrameTests {
         assertTrue(host.open());
         transport.m_calls.clear();
 
-        assertTrue(SwapchainPresentationFrame.render(host, createImage(), 1L));
-        assertTrue(SwapchainPresentationFrame.render(host, createImage(), 2L));
+        assertTrue(SwapchainPresentationFrame.render(host, createImage(), null, 1L));
+        assertTrue(SwapchainPresentationFrame.render(host, createImage(), null, 2L));
 
         /* One registration for the image identity, then one frame transport per execution. */
         /* The transport resolves the library once, so it is created once per runtime. */
@@ -247,7 +339,7 @@ final class SwapchainPresentationFrameTests {
         assertTrue(host.open());
         transport.m_calls.clear();
 
-        assertFalse(SwapchainPresentationFrame.render(host, createImage(), 1L));
+        assertFalse(SwapchainPresentationFrame.render(host, createImage(), null, 1L));
 
         assertTrue(transport.m_calls.contains("frame-transport:77"));
         host.close();
@@ -258,7 +350,7 @@ final class SwapchainPresentationFrameTests {
         FakeTransport transport = new FakeTransport();
         RenderingRuntimeHost host = createHost(transport);
         assertTrue(host.open());
-        assertTrue(SwapchainPresentationFrame.render(host, createImage(), 1L));
+        assertTrue(SwapchainPresentationFrame.render(host, createImage(), null, 1L));
 
         host.close();
 
@@ -271,7 +363,7 @@ final class SwapchainPresentationFrameTests {
         FakeTransport transport = new FakeTransport();
         RenderingRuntimeHost host = createHost(transport);
         assertTrue(host.open());
-        assertTrue(SwapchainPresentationFrame.render(host, createImage(), 1L));
+        assertTrue(SwapchainPresentationFrame.render(host, createImage(), null, 1L));
         transport.m_last_frame_transport.m_close_fails = true;
 
         /* A failing transport close is logged, never thrown at Minecraft's teardown. */

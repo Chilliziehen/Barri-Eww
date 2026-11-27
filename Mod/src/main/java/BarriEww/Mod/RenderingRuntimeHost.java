@@ -203,6 +203,32 @@ public final class RenderingRuntimeHost implements AutoCloseable {
     }
 
     /**
+     * @note ThreadSafety: Render thread, once per frame at most.
+     * Executes one prepared composite frame: the source image is copied into the presentation image
+     * and nothing is read back.
+     *
+     * @param HostCompositeFrame frame Prepared composite frame
+     * @return FrameExecutionOutcome Completed frame with no readback bytes
+     * @throws RenderingOperationException When the host has no runtime or the frame fails
+     */
+    public BarriEww.Core.Rendering.Interoperability.FrameExecutionOutcome executeCompositeFrame(
+            BarriEww.Core.Rendering.Interoperability.HostCompositeFrame frame)
+            throws RenderingOperationException {
+        java.util.Objects.requireNonNull(frame, "frame");
+        if (m_runtime_token <= 0L) {
+            throw new RenderingOperationException(new BarriEww.Core.Rendering.Foundation
+                .RenderingFailure(BarriEww.Core.Rendering.Foundation.RenderingErrorCode
+                    .STALE_HANDLE, null, 0L, null, "executeCompositeFrame",
+                    "this host has no open runtime", null));
+        }
+        if (m_frame_transport == null) {
+            m_frame_transport = m_transport.createFrameTransport(m_runtime_token);
+        }
+        return frame.execute(new RenderingFrameExecutor(m_frame_transport, m_runtime_token,
+            m_frame_poll_budget_iterations));
+    }
+
+    /**
      * @return long Registration token of the most recently imported host image, or zero
      */
     public long getImportedRegistrationToken() {

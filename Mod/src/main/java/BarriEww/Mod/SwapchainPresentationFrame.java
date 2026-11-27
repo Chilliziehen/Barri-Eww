@@ -7,6 +7,7 @@ import BarriEww.Core.Rendering.Foundation.ExecutionIdentity;
 import BarriEww.Core.Rendering.Foundation.RenderingLimits;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import BarriEww.Core.Rendering.Interoperability.HostColorFrame;
+import BarriEww.Core.Rendering.Interoperability.HostCompositeFrame;
 import org.lwjgl.vulkan.VK10;
 
 /**
@@ -42,7 +43,7 @@ public final class SwapchainPresentationFrame {
      * @warning MemoryOwnership: The imported handle stays owned by the presentation runtime.
      */
     public static boolean render(RenderingRuntimeHost host, PresentationAcquiredImage acquiredImage,
-                          long executionSequence) {
+                          MinecraftHostColorTexture sourceTexture, long executionSequence) {
         if (host == null || acquiredImage == null || !acquiredImage.isPresent()
             || acquiredImage.width() <= 0 || acquiredImage.height() <= 0) {
             return false;
@@ -66,6 +67,32 @@ public final class SwapchainPresentationFrame {
         if (registrationToken <= 0L) {
             return false;
         }
+        /* A whole-image copy needs the same format and extent on both sides. When the host frame
+           does not match, the clear frame keeps the surface alive instead of failing the frame. */
+        final boolean canComposite = sourceTexture != null
+            && sourceTexture.neutralFormatCode() == acquiredImage.formatValue()
+            && sourceTexture.width() == acquiredImage.width()
+            && sourceTexture.height() == acquiredImage.height();
+        if (canComposite) {
+            final long sourceToken = host.importHostImage(sourceTexture.vkImageHandle(),
+                sourceTexture.neutralFormatCode(), sourceTexture.width(),
+                sourceTexture.height(), sourceTexture.declaredLayout());
+            if (sourceToken > 0L && sourceToken != registrationToken) {
+                try {
+                    final HostCompositeFrame composite = HostCompositeFrame.prepare(
+                        m_graph_identifier, m_definition_revision,
+                        new ExecutionIdentity(m_graph_identifier, m_definition_revision,
+                            executionSequence, 0L),
+                        imageFormat, acquiredImage.width(), acquiredImage.height(), m_output_name,
+                        sourceToken, registrationToken, capabilities,
+                        RenderingLimits.createDevelopmentDefaults(), m_frame_table_identifier);
+                    host.executeCompositeFrame(composite);
+                    return true;
+                } catch (RenderingOperationException compositeFailure) {
+                    /* Fall through to the clear frame below so the surface still presents. */
+                }
+            }
+        }
         try {
             final HostColorFrame frame = HostColorFrame.preparePresentation(m_graph_identifier,
                 m_definition_revision,
@@ -79,6 +106,19 @@ public final class SwapchainPresentationFrame {
         } catch (RenderingOperationException frameFailure) {
             return false;
         }
+    }
+
+    /**
+     * @note ThreadSafety: Render thread, after Minecraft finished its main target for the frame.
+     * Captures the host frame that the composite copy reads, or null when it is not importable.
+     *
+     * @param GameRenderer gameRenderer Borrowed Minecraft renderer, or null when absent
+     * @return MinecraftHostColorTexture Capture of the host frame, or null
+     */
+    public static MinecraftHostColorTexture captureSourceTexture(
+            net.minecraft.client.renderer.GameRenderer gameRenderer) {
+        return MinecraftHostColorTexture.tryCapture(gameRenderer,
+            VK10.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL).orElse(null);
     }
 
     /**

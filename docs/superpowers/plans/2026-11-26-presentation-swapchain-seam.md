@@ -357,3 +357,23 @@ GUI 回贴需要图像间拷贝，而 `COPY_IMAGE (0x0041)` 此前只有操作�
 3. Mod：`SwapchainPresentationFrame` 从"清屏"改为"导入 MC 主颜色纹理（`COLOR_ATTACHMENT` 布局）→
    拷贝进交换链 → present"。注意 MC 主颜色纹理尺寸与交换链不同，需要 BLIT（缩放）或在同一尺寸下
    裁切；先按"尺寸一致才拷贝、否则退回清屏"起步，尺寸对齐再上 `BLIT_IMAGE`。
+
+### 7.10 方案 A 第二层：GUI 回贴接线（同日第七轮）
+
+- **Scene**：`CopyDrawer`（把整幅拷贝表达为一条 COPY 任务，命令流 96 字节）与 `CopyPassHelper`
+  （prepare 只做身份校验；buildTasks 发一个批次 + 一条 COPY 任务）。命令流里的槽位下标就是
+  `ResourceRequestBatch.getEntries()` 的顺序。
+- **Graph**：`RenderingGraphFactory.createCompositeGraph`——一个 `COMPUTE` 域 pass（图里没有 COPY 域），
+  读源图（`TRANSFER_SOURCE`）、写目标图（`TRANSFER_DESTINATION`），`PRESENTATION` 输出在目标图。
+  读访问的 `WriteCoverage` 必须是 `NO_DEFINED_CONTENT`（否则 `ResourceAccess` 直接拒绝）。
+- **Core 帧**：`HostCompositeFrame`（两张 BORROWED 图、各自注册 token；无回读）。
+- **Mod**：`SwapchainPresentationFrame` 优先组合——源纹理格式码与范围都要与取得的交换链图一致，
+  否则退回原来的清屏帧；抓取逻辑移到 `captureSourceTexture`（可从 mixin 里移出来做单测）。
+  `RenderingRuntimeHost.executeCompositeFrame` 复用同一个缓存的帧传输。
+- **格式对齐**：交换链选择顺序改为 RGBA 优先（`R8G8B8A8_SRGB` → `R8G8B8A8_UNORM` →
+  `B8G8R8A8_SRGB`），因为整幅拷贝只有字节序一致才不串色，而 Minecraft 主颜色纹理是 RGBA8。
+
+门禁：Native 248/248（格式断言改为中性码 1）；Core `HostCompositeFrameTests` 通过；Mod jacoco 通过。
+
+**未做/限制**：跨尺寸仍需 `BLIT_IMAGE (0x0042)`；交换链是 `*_SRGB` 而宿主纹理是 UNORM，
+拷贝后颜色空间有轻微偏差（先按可用验收，后续再用 blit/转换修正）。

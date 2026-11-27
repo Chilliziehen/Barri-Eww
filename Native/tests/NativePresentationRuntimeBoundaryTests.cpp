@@ -436,7 +436,8 @@ TEST_CASE("Presentation runtime boundary selects MAILBOX and preferred format",
     REQUIRE(barriEwwCreatePresentationRuntimeVersion1(&createInfo, &createResult)
             == NativePresentationRuntimeOperationResult::Success);
     REQUIRE(createResult.m_runtimeAddress != 0u);
-    REQUIRE(createResult.m_selectedFormatValue == 2u); // B8G8R8A8
+    /* RGBA order wins so the surface can be copied from the host's RGBA colour target. */
+    REQUIRE(createResult.m_selectedFormatValue == 1u);
     REQUIRE(createResult.m_selectedPresentModeValue
             == static_cast<std::uint32_t>(VK_PRESENT_MODE_MAILBOX_KHR));
     REQUIRE(createResult.m_selectedSharingModeValue
@@ -611,8 +612,8 @@ TEST_CASE("Acquired presentation image is reported only while a frame is open",
     REQUIRE(acquiredImage.m_imageIndex == 2u);
     REQUIRE(acquiredImage.m_width == 1280u);
     REQUIRE(acquiredImage.m_height == 720u);
-    /* B8G8R8A8_SRGB is the preferred surface format; its neutral code is 2. */
-    REQUIRE(acquiredImage.m_formatValue == 2u);
+    /* RGBA order is preferred, so the reported neutral code is 1. */
+    REQUIRE(acquiredImage.m_formatValue == 1u);
 
     REQUIRE(barriEwwAcquiredPresentationImageVersion1(runtimeAddress, nullptr)
             == NativePresentationRuntimeOperationResult::InvalidArgument);
