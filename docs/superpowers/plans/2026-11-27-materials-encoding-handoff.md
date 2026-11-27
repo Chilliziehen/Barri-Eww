@@ -259,3 +259,35 @@ BORROWED 资源声明并按 handle+range 填进 `material_request`。
 - `BarriEww/Core/Shaders/SampledSwapChannels.frag.spv`
 - 加载器：`Rendering/Interoperability/BuiltinCompositeShaders`（`vertexModule()` / `fragmentModule()`，
   缺失或为空时抛 `IllegalStateException`）
+
+---
+
+## 11. 着色器字节到底放哪个请求（开口问题，写编码器前必须先定）
+
+已确认的事实：
+
+- `decodeMaterialSections(...)` 处理 **26–32 七个段**（material_requests / material_textures /
+  samplers / binding_layouts / layout_bindings / pipelines / shader_blobs）。`shader_blob` 记录是
+  32 字节：`+0 blobOffset u64`、`+8 byteCount u64`、`+16 contentVersion u64`、`+24 stageMask u32`。
+- 但 **`table_module_bytes`(49) 出现在 enqueue 的解码路径里且是必需段**：
+  `findPayload(request, m_section_table_module_bytes, 1u)` 的结果一旦缺失直接报错。
+- 段号顺序约束仍在：`beginSection` 只能递增，所以 `table_module_bytes`(49) 必须在
+  `binding_slots`(47)/`pipeline_slots`(48) 之后写。
+
+由此产生的两种可能，必须二选一（不要凭感觉写）：
+
+1. **blob 本体在 enqueue 的 `table_module_bytes`**：realize 只带目录（offset/count/stage），
+   enqueue 带字节；那么 `blobOffset` 是相对 enqueue 那段区间，realize 的目录必须与 enqueue 的
+   字节一一对应，跨请求校验。
+2. **blob 本体在 realize 的 `data_bytes`(33)**，而 enqueue 的 `table_module_bytes` 是另一份用途
+   （例如命令流模块表，见 `m_table_module_bytes` 在 0.1 模块校验里的用法）。
+
+建议先做一件事再写编码：在 Native 侧给 `FrameResourceTable::retainMaterialSections` 的调用点
+（`RenderingRuntimeBoundary::realizeRenderingFrame`）打一条临时日志，把
+`m_material_data_bytes.size()` 与 `m_shader_blobs` 的 offset/count 打出来；或者在
+`materializePipelines` 里断言 blob 区间不越界。**跑通一次真实的 realize 就能定性**，
+这比在 Core 侧猜更快。
+
+**另**：`material_request` 的 `textureCount` 为 0 在结构上合法，但采样管线真正运行时需要
+`material_textures` 里的一条采样绑定（sampler + layoutBinding 索引）。因此编码器第一版可以
+先写 `textureCount=0` 打通"解码接受"，第二版再补纹理那一行。
