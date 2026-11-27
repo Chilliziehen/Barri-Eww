@@ -429,3 +429,19 @@ DIAG source=true code=1 extent=1708x960 image=1708x960 code=2
 3. Mod：呈现帧从"拷贝"改为"全屏采样绘制"，在写入时完成 RGBA→BGRA 的通道重排。
 4. 硬件层面先补一个 COPY 探针（`VkDeviceCommandSink::cmdCopyImage` 直接调用 + 读回比对），
    把"COPY 在真机上的字节正确性"与"交换链格式限制"分开证明。
+
+### 7.13 COPY 真机证明 + 管线绑定接通（同日第九轮）
+
+- **硬件探针**：`BarriEwwVulkanDeviceProbe` 新增 copy probe——清一张 RGBA8 后经生产 sink 的
+  `cmdCopyImage` 拷进第二张图，再用 `FrameOutputReader` 读回：**1024/1024 texel 精确匹配**
+  (64,128,191,255)。这把"COPY 在硬件上正确"与"交换链只给 BGRA"两件事彻底分开。
+- **管线绑定**：上一版把 `BindGraphicsPipeline` 的槽当资源槽并直接报错。现在分发器接收该批次的
+  `pipeline_slots`（`SlotSelection` 列表），用 `VulkanSlotResolver::resolvePipeline` 解析后真正
+  绑定；批次录制器把 enqueue 的 `pipeline_slots` 传进来。用例改为"批次里没有管线槽 → 明确报错"
+  与"有槽但未物化 → 解析失败且不绑定"。
+
+门禁：Native 250/250、Core 0.9002、Mod jacoco 通过。
+
+**下一步（继续做，不再确认）**：Core 侧全屏材质——`ShaderModuleTable`/`GraphicsPipelineTable`
+的构造、材质选择落到 pipeline+binding 槽，然后 `DRAW` 任务在同一作用域内绑定管线与采样纹理；
+最后把 Mod 的呈现帧从拷贝换成采样绘制，在写入时完成 RGBA→BGRA 重排。
