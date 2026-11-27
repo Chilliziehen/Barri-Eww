@@ -377,3 +377,28 @@ GUI 回贴需要图像间拷贝，而 `COPY_IMAGE (0x0041)` 此前只有操作�
 
 **未做/限制**：跨尺寸仍需 `BLIT_IMAGE (0x0042)`；交换链是 `*_SRGB` 而宿主纹理是 UNORM，
 拷贝后颜色空间有轻微偏差（先按可用验收，后续再用 blit/转换修正）。
+
+### 7.11 真机验证：本机 surface 只给 BGRA8，整幅拷贝会串色
+
+带诊断跑客户端，决策输入是：
+
+```
+DIAG source=true code=1 extent=1708x960 image=1708x960 code=2
+```
+
+即宿主主颜色纹理是 **RGBA8（中性码 1）**，而本机 surface 选出的交换链是 **BGRA8（中性码 2）**
+（把选择顺序改成 RGBA 优先后仍是 2，说明 surface 只提供 BGRA 系列）。整幅 `vkCmdCopyImage`
+按字节搬运，会把 R/B 对调，所以 `canComposite` 判定不成立、按设计回退到清屏帧——窗口显示引擎清屏色
+（深蓝 `(0.05,0.10,0.20)`），与代码行为一致。
+
+结论：**整幅拷贝只能在两侧字节序一致时使用**。要让 BGRA 表面正确显示宿主画面，必须在采样阶段完成
+通道重排，也就是回到"全屏采样管线"（方案 B）：
+
+- 需要 0.2 的材质/管线链路：全屏三角形 + 采样源纹理 + 输出到交换链（`TRANSFER_DST`/颜色附件）。
+- 现有 `materializeBindings`/`materializePipelines` 已能把 BINDING_SLOTS 与管线槽物化，
+  缺的是 Core 侧的材质选择与全屏绘制命令（`DRAW` 已实现）。
+- 或者给 `BLIT_IMAGE (0x0042)` 补实现并用 `VkImageView` 的 component swizzle——但 present 读的是
+  图像本身而不是 view，通道重排只能发生在写入时，所以仍要经过采样。
+
+因此 GUI 回贴的下一个可交付增量是"全屏采样绘制"，而不是继续在 COPY 上加功能；COPY 通路本身
+（协议 + 分发 + 布局转换）已经可用并为同格式表面准备好。
