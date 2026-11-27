@@ -402,3 +402,30 @@ DIAG source=true code=1 extent=1708x960 image=1708x960 code=2
 
 因此 GUI 回贴的下一个可交付增量是"全屏采样绘制"，而不是继续在 COPY 上加功能；COPY 通路本身
 （协议 + 分发 + 布局转换）已经可用并为同格式表面准备好。
+
+### 7.12 绘制命令接通（同日第八轮）
+
+全屏采样绘制的前置条件补齐：`SET_VIEWPORT (0x0006)`、`SET_SCISSOR (0x0007)`、`DRAW (0x0010)`、
+`BIND_GRAPHICS_PIPELINE (0x0001)` 此前只有 Core 写侧，Native 分发器一律报"未知操作码"。
+
+- 布局常量与解析器长度校验补齐；
+- `RenderingCommandSink` 增 `cmdSetViewport/cmdSetScissor/cmdDraw/cmdBindGraphicsPipeline`，
+  `VkDeviceCommandSink` 直连 `vkCmd*`；
+- 分发器：视口/裁剪校验正尺寸，绘制校验至少 1 个顶点；
+  管线绑定显式返回 "needs the materialized pipeline table"——dispatcher 不持有管线表，
+  管线由批次录制器物化后预先绑定，静默沿用已绑定管线比报错更危险；
+- 三个测试假 sink 补齐实现；新增两条用例（正常转发 + 零尺寸/零顶点拒绝、管线绑定的显式失败）。
+
+同时删除 `Scene/CopyPassHelper`：组合帧走 `HostCompositeFrame` 直接建任务的路径，它没有任何引用，
+保留只会变成只为覆盖率高存在的死代码。
+
+门禁：Native 250/250、Core 0.9002（`test`/`nativeIntegrationTest`/`verifyNaming` 全绿）、Mod jacoco 通过。
+
+**剩余（顺序明确）**：
+
+1. 材质/管线：Core 侧给出全屏三角形的材质选择与 `DRAW` 任务；Native 侧把
+   `materializePipelines` 物化的管线在任务命令前绑定（补 `BindGraphicsPipeline` 的真实解析）。
+2. 描述符：源纹理作为采样输入绑定到该管线。
+3. Mod：呈现帧从"拷贝"改为"全屏采样绘制"，在写入时完成 RGBA→BGRA 的通道重排。
+4. 硬件层面先补一个 COPY 探针（`VkDeviceCommandSink::cmdCopyImage` 直接调用 + 读回比对），
+   把"COPY 在真机上的字节正确性"与"交换链格式限制"分开证明。
