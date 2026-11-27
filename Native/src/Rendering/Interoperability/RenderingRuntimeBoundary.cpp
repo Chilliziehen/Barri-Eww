@@ -445,7 +445,15 @@ std::uint32_t RenderingRuntimeBoundary::realizeRenderingFrame(
                                     m_failure_phase_realization, "realizeRenderingFrame",
                                     "no resource driver is attached to this runtime");
     }
-    auto realizedTable = resourceManager->realize(ownedInput->m_resources);
+    /* Material sections are optional; when the request carries none the table must stay without
+       them, because a frame with an empty material table is not the same as one that never
+       declared materials (the recorder distinguishes those two cases). */
+    const bool hasMaterialSections = !ownedInput->m_materials.m_material_requests.empty();
+    auto realizedTable = hasMaterialSections
+        ? resourceManager->realize(ownedInput->m_resources,
+              std::make_shared<const RenderingMaterialSections>(ownedInput->m_materials),
+              std::span<const std::byte>(ownedInput->m_material_data_bytes))
+        : resourceManager->realize(ownedInput->m_resources);
     if (!realizedTable.has_value()) {
         return writeFailureResponse(responseBytes, responseCapacity, runtimeToken,
                                     view->getRequestSequence(),

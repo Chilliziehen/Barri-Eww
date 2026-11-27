@@ -291,3 +291,32 @@ BORROWED 资源声明并按 handle+range 填进 `material_request`。
 **另**：`material_request` 的 `textureCount` 为 0 在结构上合法，但采样管线真正运行时需要
 `material_textures` 里的一条采样绑定（sampler + layoutBinding 索引）。因此编码器第一版可以
 先写 `textureCount=0` 打通"解码接受"，第二版再补纹理那一行。
+
+---
+
+## 12. §11 的开口问题已定：主体在 realize 的 `data_bytes`，而且边界之前根本没接材质
+
+代码路径定案（不需要临时日志）：
+
+- `OwnedFrameRealizationInput::copyFrom` **已经**解码材质段（`decodeMaterialSections`），并持有
+  `m_materials` 与 `m_material_data_bytes`，同时把 `m_materials.m_data_bytes` 重绑到这份自有字节上。
+- `shader_blob.blobOffset` 相对的就是这份 `data_bytes`（realize 的 33 段），**不是** enqueue 的
+  `table_module_bytes`。enqueue 的 `table_module_bytes` 是另一条（0.1 模块表）用途，仍是必需段。
+- **真正的缺口**：`RenderingRuntimeBoundary::realizeRenderingFrame` 之前调的是
+  `resourceManager->realize(ownedInput->m_resources)`——材质根本没挂到帧表，所以
+  `materializeBindings` 必然报 "frame table retained no material sections"。
+
+已修复（同一提交）：有材质请求时改调带材质的重载
+`realize(resources, std::make_shared<const RenderingMaterialSections>(m_materials), 自有字节)`；
+没有材质段时保持原样——**"空材质表"与"从未声明材质"必须区分**，否则录制器会走进错误分支。
+
+Native 250/250 仍全绿。
+
+### 由此确定的编码器写法
+
+1. 七个材质段写在 **realize**：26 material_requests、27 material_textures、28 samplers、
+   29 binding_layouts、30 layout_bindings、31 pipelines、32 shader_blobs；
+2. **blob 本体写 realize 的 `data_bytes`(33)**，`shader_blob.blobOffset` 相对 33 段起点；
+3. enqueue 仍需写 `table_module_bytes`(49)（可为空内容的合法段），但与本材质无关；
+4. `material_request.parameterHandle/parameterRange` 必须指向真实资源（参数缓冲），
+   且每个资源用自己的 slot/generation。
