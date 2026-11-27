@@ -445,3 +445,29 @@ DIAG source=true code=1 extent=1708x960 image=1708x960 code=2
 **下一步（继续做，不再确认）**：Core 侧全屏材质——`ShaderModuleTable`/`GraphicsPipelineTable`
 的构造、材质选择落到 pipeline+binding 槽，然后 `DRAW` 任务在同一作用域内绑定管线与采样纹理；
 最后把 Mod 的呈现帧从拷贝换成采样绘制，在写入时完成 RGBA→BGRA 重排。
+
+### 7.14 相位划分与现状（全屏材质第一段）
+
+按约定拆两段：**第一段**做 shader/管线槽的构造与物化并单测覆盖；**第二段**接线整帧 + 真机验证。
+
+第一段盘点结果（重要，避免下一轮重新摸索）：
+
+- **Native 侧已就绪**：`RenderingRequestDecoder` 能解 `binding_slots`/`pipeline_slots`/`shader_blobs`/
+  `pipelines` 等段；`VulkanBatchCommandRecorder::materializeBindings/materializePipelines` 会按
+  `SlotSelection` 物化描述符集与管线并登记到 `VulkanSlotObjects`；分发器的
+  `BindGraphicsPipeline` 现在按批次管线槽解析并真正绑定（§7.13）。
+- **Core 侧缺口**：`RenderingFrameRequestEncoder` 目前只写 resource/use/task/stream 等段，
+  **完全不写** `binding_slots`、`pipeline_slots`、`shader_blobs`、`pipelines`、`layout_bindings`
+  这些材质相关段。也就是说 Native 的物化能力至今没有 Core 生产者。
+- 线上格式：`SlotSelection` 16 字节（`selectionIdentifier u64` + `planIdentifier u64`），
+  与 `RenderingProtocol::m_slot_selection_stride` 一致。
+
+第一段的下一步（按依赖顺序）：
+
+1. Core：`SlotSelection` 值类型 + `RenderingFrameRequestEncoder.writeSlotSelectionSection(...)`，
+   在 `writeEnqueue` 里写 `binding_slots`/`pipeline_slots`（签名增加两个列表参数，调用点：
+   `RenderingFrameExecutor`、`ClearGraphProtocolFixtures`、若干测试）。
+2. Core：shader 模块与图形管线描述的构造（`CommandStreamShaderModuleTableWriter` /
+   `CommandStreamGraphicsPipelineTableWriter` 已存在），落成 realize 的 `materials` 段。
+3. 单测：编码后的 enqueue 能被真实 Native 解码器接受（沿用"预期业务失败"这一廉价证明手法），
+   并断言物化数量。
