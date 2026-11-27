@@ -21,6 +21,24 @@ struct RenderingCommandLayout {
     static constexpr std::uint16_t m_opcode_bind_resource_bindings = 0x0009u;
     /** Opcode of the first-time depth/stencil clear command. */
     static constexpr std::uint16_t m_opcode_clear_depth_stencil_image = 0x0044u;
+    /** Opcode of the whole-image copy command (source image to destination image). */
+    static constexpr std::uint16_t m_opcode_copy_image = 0x0041u;
+    /** Fixed byte size of one copy-image command. */
+    static constexpr std::uint32_t m_copy_image_byte_size = 64u;
+
+    static constexpr std::uint32_t m_copy_image_source_slot_offset = 8u;
+    static constexpr std::uint32_t m_copy_image_destination_slot_offset = 12u;
+    static constexpr std::uint32_t m_copy_image_source_layout_offset = 16u;
+    static constexpr std::uint32_t m_copy_image_destination_layout_offset = 20u;
+    static constexpr std::uint32_t m_copy_image_aspect_offset = 24u;
+    static constexpr std::uint32_t m_copy_image_source_mip_offset = 28u;
+    static constexpr std::uint32_t m_copy_image_source_layer_offset = 32u;
+    static constexpr std::uint32_t m_copy_image_destination_mip_offset = 36u;
+    static constexpr std::uint32_t m_copy_image_destination_layer_offset = 40u;
+    static constexpr std::uint32_t m_copy_image_layer_count_offset = 44u;
+    static constexpr std::uint32_t m_copy_image_width_offset = 48u;
+    static constexpr std::uint32_t m_copy_image_height_offset = 52u;
+    static constexpr std::uint32_t m_copy_image_depth_offset = 56u;
 
     static constexpr std::uint32_t m_push_constants_offset_field_offset = 8u;
     static constexpr std::uint32_t m_push_constants_stage_mask_offset = 12u;

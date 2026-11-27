@@ -55,6 +55,13 @@ private:
     [[nodiscard]] std::expected<void, std::string_view> dispatchClearDepthStencil(
         const Rendering::Interoperability::RenderingCommandView& command);
 
+    /**
+     * @param Rendering::Interoperability::RenderingCommandView& command Parsed copy-image command
+     * @return std::expected<void, std::string_view> Success, or the first failing validation reason
+     */
+    [[nodiscard]] std::expected<void, std::string_view> dispatchCopyImage(
+        const Rendering::Interoperability::RenderingCommandView& command);
+
     [[nodiscard]] std::expected<void, std::string_view> dispatchPushConstants(
         const Rendering::Interoperability::RenderingCommandView& command);
 

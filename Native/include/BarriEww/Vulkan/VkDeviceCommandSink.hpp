@@ -29,6 +29,13 @@ public:
                             std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,
                             std::uint32_t arrayLayerCount) noexcept override;
 
+    void cmdCopyImage(VkImage sourceImage, VkImageLayout sourceLayout,
+                      VkImage destinationImage, VkImageLayout destinationLayout,
+                      VkImageAspectFlags aspectMask, std::uint32_t sourceMipLevel,
+                      std::uint32_t sourceBaseArrayLayer, std::uint32_t destinationMipLevel,
+                      std::uint32_t destinationBaseArrayLayer, std::uint32_t layerCount,
+                      VkExtent3D extent) noexcept override;
+
     void cmdTransitionImageLayout(VkImage image, VkImageLayout oldLayout,
                                   VkImageLayout newLayout, VkImageAspectFlags aspectMask,
                                   std::uint32_t baseMipLevel, std::uint32_t mipLevelCount,

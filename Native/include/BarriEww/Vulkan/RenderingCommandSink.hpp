@@ -43,6 +43,31 @@ public:
                                     std::uint32_t arrayLayerCount) noexcept = 0;
 
     /**
+     * @note ThreadSafety: Records one command; the sink owns the command buffer.
+     * Copies one whole image region between two images, transitioning each into its transfer layout
+     * and back to the declared layout, because callers keep their images in graph-visible layouts.
+     *
+     * @param VkImage sourceImage Image read from
+     * @param VkImageLayout sourceLayout Layout the source must keep afterwards
+     * @param VkImage destinationImage Image written to
+     * @param VkImageLayout destinationLayout Layout the destination ends in
+     * @param VkImageAspectFlags aspectMask Copied aspect
+     * @param std::uint32_t sourceMipLevel Source mip level
+     * @param std::uint32_t sourceBaseArrayLayer First source layer
+     * @param std::uint32_t destinationMipLevel Destination mip level
+     * @param std::uint32_t destinationBaseArrayLayer First destination layer
+     * @param std::uint32_t layerCount Copied layer count
+     * @param VkExtent3D extent Copied extent in texels
+     */
+    virtual void cmdCopyImage(VkImage sourceImage, VkImageLayout sourceLayout,
+                              VkImage destinationImage, VkImageLayout destinationLayout,
+                              VkImageAspectFlags aspectMask, std::uint32_t sourceMipLevel,
+                              std::uint32_t sourceBaseArrayLayer,
+                              std::uint32_t destinationMipLevel,
+                              std::uint32_t destinationBaseArrayLayer, std::uint32_t layerCount,
+                              VkExtent3D extent) noexcept = 0;
+
+    /**
      * @param VkImage image Image whose layout changes
      * @param VkImageLayout oldLayout Layout the image is in, or VK_IMAGE_LAYOUT_UNDEFINED
      * @param VkImageLayout newLayout Layout it must be in afterwards

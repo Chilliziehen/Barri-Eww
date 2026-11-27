@@ -1,5 +1,7 @@
 #include "BarriEww/Vulkan/VkDeviceCommandSink.hpp"
 
+#include <array>
+
 namespace BarriEww {
 
 void VkDeviceCommandSink::cmdClearDepthStencilImage(
@@ -67,6 +69,90 @@ void VkDeviceCommandSink::cmdClearColorImage(VkImage image, VkImageLayout imageL
                          &transition);
     vkCmdClearColorImage(m_command_buffer, image, imageLayout, &clearValue, 1u,
                          &subresourceRange);
+}
+
+void VkDeviceCommandSink::cmdCopyImage(
+    VkImage sourceImage, VkImageLayout sourceLayout, VkImage destinationImage,
+    VkImageLayout destinationLayout, VkImageAspectFlags aspectMask,
+    std::uint32_t sourceMipLevel, std::uint32_t sourceBaseArrayLayer,
+    std::uint32_t destinationMipLevel, std::uint32_t destinationBaseArrayLayer,
+    std::uint32_t layerCount, VkExtent3D extent) noexcept {
+    /* Both images keep their declared layouts outside this command, so each is moved into its
+       transfer layout, copied, and moved back. The source keeps its contents; the destination is
+       overwritten by the copy. */
+    VkImageSubresourceRange sourceRange{};
+    sourceRange.aspectMask = aspectMask;
+    sourceRange.baseMipLevel = sourceMipLevel;
+    sourceRange.levelCount = 1u;
+    sourceRange.baseArrayLayer = sourceBaseArrayLayer;
+    sourceRange.layerCount = layerCount;
+    VkImageSubresourceRange destinationRange{};
+    destinationRange.aspectMask = aspectMask;
+    destinationRange.baseMipLevel = destinationMipLevel;
+    destinationRange.levelCount = 1u;
+    destinationRange.baseArrayLayer = destinationBaseArrayLayer;
+    destinationRange.layerCount = layerCount;
+
+    VkImageMemoryBarrier toSourceTransfer = {};
+    toSourceTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    toSourceTransfer.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    toSourceTransfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    toSourceTransfer.oldLayout = sourceLayout;
+    toSourceTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    toSourceTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    toSourceTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    toSourceTransfer.image = sourceImage;
+    toSourceTransfer.subresourceRange = sourceRange;
+
+    VkImageMemoryBarrier toDestinationTransfer = {};
+    toDestinationTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    toDestinationTransfer.srcAccessMask = 0u;
+    toDestinationTransfer.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    toDestinationTransfer.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    toDestinationTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    toDestinationTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    toDestinationTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    toDestinationTransfer.image = destinationImage;
+    toDestinationTransfer.subresourceRange = destinationRange;
+
+    const std::array<VkImageMemoryBarrier, 2> transferBarriers{toSourceTransfer,
+                                                               toDestinationTransfer};
+    vkCmdPipelineBarrier(m_command_buffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0u, 0u, nullptr, 0u, nullptr,
+                         static_cast<std::uint32_t>(transferBarriers.size()),
+                         transferBarriers.data());
+
+    VkImageCopy copyRegion{};
+    copyRegion.srcSubresource.aspectMask = aspectMask;
+    copyRegion.srcSubresource.mipLevel = sourceMipLevel;
+    copyRegion.srcSubresource.baseArrayLayer = sourceBaseArrayLayer;
+    copyRegion.srcSubresource.layerCount = layerCount;
+    copyRegion.dstSubresource.aspectMask = aspectMask;
+    copyRegion.dstSubresource.mipLevel = destinationMipLevel;
+    copyRegion.dstSubresource.baseArrayLayer = destinationBaseArrayLayer;
+    copyRegion.dstSubresource.layerCount = layerCount;
+    copyRegion.extent = extent;
+    vkCmdCopyImage(m_command_buffer, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   destinationImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &copyRegion);
+
+    VkImageMemoryBarrier toSourceDeclared = toSourceTransfer;
+    toSourceDeclared.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    toSourceDeclared.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    toSourceDeclared.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    toSourceDeclared.newLayout = sourceLayout;
+
+    VkImageMemoryBarrier toDestinationDeclared = toDestinationTransfer;
+    toDestinationDeclared.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    toDestinationDeclared.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    toDestinationDeclared.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    toDestinationDeclared.newLayout = destinationLayout;
+
+    const std::array<VkImageMemoryBarrier, 2> declaredBarriers{toSourceDeclared,
+                                                              toDestinationDeclared};
+    vkCmdPipelineBarrier(m_command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0u, 0u, nullptr, 0u, nullptr,
+                         static_cast<std::uint32_t>(declaredBarriers.size()),
+                         declaredBarriers.data());
 }
 
 void VkDeviceCommandSink::cmdTransitionImageLayout(

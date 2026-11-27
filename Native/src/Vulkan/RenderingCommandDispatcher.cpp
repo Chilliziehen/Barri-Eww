@@ -1,5 +1,8 @@
 #include "BarriEww/Vulkan/RenderingCommandDispatcher.hpp"
 
+#include "BarriEww/CommandStream/CommandStreamImageLayout.hpp"
+#include "BarriEww/Vulkan/VulkanFormatMapping.hpp"
+
 #include <cstring>
 #include <vector>
 
@@ -45,6 +48,9 @@ std::expected<void, std::string_view> RenderingCommandDispatcher::dispatch(
             case Rendering::Interoperability::RenderingCommandLayout::
                 m_opcode_bind_resource_bindings:
                 commandResult = dispatchBindResourceBindings(command);
+                break;
+            case Rendering::Interoperability::RenderingCommandLayout::m_opcode_copy_image:
+                commandResult = dispatchCopyImage(command);
                 break;
             default:
                 return std::unexpected("command opcode has no dispatcher");
@@ -208,6 +214,77 @@ std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchBindRe
                 + 4u * offsetIndex));
     }
     m_sink.cmdBindDescriptorSets(vulkanBindPoint, descriptorSet, firstSet, dynamicOffsets);
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchCopyImage(
+    const Rendering::Interoperability::RenderingCommandView& command) {
+    namespace Protocol = Rendering::Interoperability;
+    const std::uint32_t sourceSlotIndex = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_source_slot_offset);
+    const std::uint32_t destinationSlotIndex = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_destination_slot_offset);
+    if (sourceSlotIndex >= m_slots.size() || destinationSlotIndex >= m_slots.size()) {
+        return std::unexpected("copy command names a resource slot outside the frame table");
+    }
+    const auto sourceSlot = m_slot_resolver.resolveResource(m_slots[sourceSlotIndex]);
+    if (!sourceSlot.has_value()) {
+        return std::unexpected(sourceSlot.error());
+    }
+    const auto destinationSlot = m_slot_resolver.resolveResource(m_slots[destinationSlotIndex]);
+    if (!destinationSlot.has_value()) {
+        return std::unexpected(destinationSlot.error());
+    }
+    if (!sourceSlot->m_is_image || !destinationSlot->m_is_image) {
+        return std::unexpected("copy command needs two image slots");
+    }
+    const std::uint32_t sourceLayoutValue = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_source_layout_offset);
+    const std::uint32_t destinationLayoutValue = readUint32(
+        command.m_payload,
+        Protocol::RenderingCommandLayout::m_copy_image_destination_layout_offset);
+    if (!isAssignedCommandStreamImageLayout(sourceLayoutValue)
+        || !isAssignedCommandStreamImageLayout(destinationLayoutValue)) {
+        return std::unexpected("copy command names an unknown image layout");
+    }
+    const std::uint32_t aspectMask = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_aspect_offset);
+    if (aspectMask == 0u) {
+        return std::unexpected("copy command needs an aspect");
+    }
+    const std::uint32_t sourceMipLevel = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_source_mip_offset);
+    const std::uint32_t sourceBaseArrayLayer = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_source_layer_offset);
+    const std::uint32_t destinationMipLevel = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_destination_mip_offset);
+    const std::uint32_t destinationBaseArrayLayer = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_destination_layer_offset);
+    const std::uint32_t layerCount = readUint32(
+        command.m_payload, Protocol::RenderingCommandLayout::m_copy_image_layer_count_offset);
+    VkExtent3D extent{};
+    extent.width = readUint32(command.m_payload,
+                             Protocol::RenderingCommandLayout::m_copy_image_width_offset);
+    extent.height = readUint32(command.m_payload,
+                              Protocol::RenderingCommandLayout::m_copy_image_height_offset);
+    extent.depth = readUint32(command.m_payload,
+                             Protocol::RenderingCommandLayout::m_copy_image_depth_offset);
+    if (layerCount == 0u || extent.width == 0u || extent.height == 0u || extent.depth == 0u
+        || sourceMipLevel >= sourceSlot->m_mipmap_level_count
+        || destinationMipLevel >= destinationSlot->m_mipmap_level_count
+        || sourceBaseArrayLayer + layerCount > sourceSlot->m_array_layer_count
+        || destinationBaseArrayLayer + layerCount > destinationSlot->m_array_layer_count) {
+        return std::unexpected("copy command leaves the copied subresource");
+    }
+    m_sink.cmdCopyImage(sourceSlot->m_image,
+                        mapCommandStreamImageLayout(
+                            static_cast<CommandStreamImageLayout>(sourceLayoutValue)),
+                        destinationSlot->m_image,
+                        mapCommandStreamImageLayout(
+                            static_cast<CommandStreamImageLayout>(destinationLayoutValue)),
+                        static_cast<VkImageAspectFlags>(aspectMask), sourceMipLevel,
+                        sourceBaseArrayLayer, destinationMipLevel, destinationBaseArrayLayer,
+                        layerCount, extent);
     return std::expected<void, std::string_view>{};
 }
 

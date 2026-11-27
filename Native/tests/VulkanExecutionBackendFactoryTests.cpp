@@ -211,6 +211,28 @@ public:
         ++m_clear_count;
     }
 
+
+    void cmdCopyImage(VkImage sourceImage, VkImageLayout sourceLayout, VkImage destinationImage,
+                      VkImageLayout destinationLayout, VkImageAspectFlags aspectMask,
+                      std::uint32_t sourceMipLevel, std::uint32_t sourceBaseArrayLayer,
+                      std::uint32_t destinationMipLevel, std::uint32_t destinationBaseArrayLayer,
+                      std::uint32_t layerCount, VkExtent3D extent) noexcept override {
+        static_cast<void>(sourceImage);
+        static_cast<void>(sourceLayout);
+        static_cast<void>(destinationImage);
+        static_cast<void>(destinationLayout);
+        static_cast<void>(aspectMask);
+        static_cast<void>(sourceMipLevel);
+        static_cast<void>(sourceBaseArrayLayer);
+        static_cast<void>(destinationMipLevel);
+        static_cast<void>(destinationBaseArrayLayer);
+        static_cast<void>(layerCount);
+        static_cast<void>(extent);
+        ++m_copy_image_count;
+    }
+
+    std::uint32_t m_copy_image_count = 0u;
+
     void cmdClearColorImage(VkImage image, VkImageLayout imageLayout, const float* clearColor,
                             VkImageAspectFlags aspectMask, std::uint32_t baseMipLevel,
                             std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,

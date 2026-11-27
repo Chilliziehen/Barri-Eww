@@ -101,6 +101,20 @@ public:
         m_last_layer_count = arrayLayerCount;
     }
 
+
+    void cmdCopyImage(VkImage sourceImage, VkImageLayout sourceLayout, VkImage destinationImage,
+                      VkImageLayout destinationLayout, VkImageAspectFlags aspectMask,
+                      std::uint32_t sourceMipLevel, std::uint32_t sourceBaseArrayLayer,
+                      std::uint32_t destinationMipLevel, std::uint32_t destinationBaseArrayLayer,
+                      std::uint32_t layerCount, VkExtent3D extent) noexcept override {
+        ++m_copy_image_count;
+        m_last_copy_source = sourceImage;
+        m_last_copy_destination = destinationImage;
+        m_last_copy_source_layout = sourceLayout;
+        m_last_copy_destination_layout = destinationLayout;
+        m_last_copy_extent = extent;
+    }
+
     void cmdClearColorImage(VkImage image, VkImageLayout imageLayout, const float* clearColor,
                             VkImageAspectFlags aspectMask, std::uint32_t baseMipLevel,
                             std::uint32_t mipLevelCount, std::uint32_t baseArrayLayer,
@@ -155,6 +169,12 @@ public:
     VkDescriptorSet m_last_descriptor_set = VK_NULL_HANDLE;
     std::uint32_t m_last_first_set = 0u;
     std::vector<std::uint32_t> m_last_dynamic_offsets;
+    std::uint32_t m_copy_image_count = 0u;
+    VkImage m_last_copy_source = VK_NULL_HANDLE;
+    VkImage m_last_copy_destination = VK_NULL_HANDLE;
+    VkImageLayout m_last_copy_source_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImageLayout m_last_copy_destination_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkExtent3D m_last_copy_extent{};
 };
 
 void writeUint16(std::vector<std::byte>& bytes, std::size_t offset, std::uint16_t value) {
@@ -358,4 +378,118 @@ TEST_CASE("Resource binding fails explicitly while no descriptor set is allocate
     REQUIRE(sink.m_last_descriptor_set
             == reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(44u)));
     REQUIRE(sink.m_last_dynamic_offsets == std::vector<std::uint32_t>{64u, 128u});
+}
+
+namespace {
+
+/** Builds one 64-byte copy-image command with the given fields. */
+std::vector<std::byte> buildCopyImageCommand(std::uint32_t sourceSlot,
+                                             std::uint32_t destinationSlot,
+                                             std::uint32_t sourceLayout,
+                                             std::uint32_t destinationLayout,
+                                             std::uint32_t sourceMip, std::uint32_t layerCount,
+                                             std::uint32_t width, std::uint32_t height) {
+    std::vector<std::byte> stream(RenderingCommandLayout::m_copy_image_byte_size, std::byte{0});
+    writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_copy_image);
+    writeUint32(stream, 4u, RenderingCommandLayout::m_copy_image_byte_size);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_source_slot_offset, sourceSlot);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_destination_slot_offset,
+                destinationSlot);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_source_layout_offset, sourceLayout);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_destination_layout_offset,
+                destinationLayout);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_aspect_offset, 1u);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_source_mip_offset, sourceMip);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_source_layer_offset, 0u);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_destination_mip_offset, 0u);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_destination_layer_offset, 0u);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_layer_count_offset, layerCount);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_width_offset, width);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_height_offset, height);
+    writeUint32(stream, RenderingCommandLayout::m_copy_image_depth_offset, 1u);
+    return stream;
+}
+
+} // namespace
+
+TEST_CASE("Copy image dispatch resolves both slots and forwards the copied window") {
+    const FakeSlotResolverAccess backingAccess;
+    const RenderingResourceSections resources = makeResources();
+    const std::vector<FrameResourceEntry> entries{
+        FrameResourceEntry{ResourceHandle{5u, 3u, 9u, ResourceKind::IMAGE},
+                           ResourceRange{BarriEww::Rendering::Foundation::ResourceRangeKind::
+                                             IMAGE_SUBRESOURCES,
+                                         2u, 0u, 1u, 0u, 1u, 0u, 0u},
+                           2u, 1u, 0u, 1u}};
+    const VulkanSlotResolver resolver(backingAccess, entries, resources);
+    const std::vector<ResourceSlot> slots{makeDepthSlot(), makeDepthSlot()};
+    FakeCommandSink sink;
+    RenderingCommandBindingState bindingState;
+    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+    const std::vector<std::byte> stream =
+        buildCopyImageCommand(0u, 1u, 2u, 6u, 0u, 1u, 128u, 64u);
+    const std::vector<RenderingCommandView> commands =
+        parseCommands(stream, RenderingCommandLayout::m_copy_image_byte_size);
+
+    REQUIRE(dispatcher.dispatch(commands).has_value());
+    REQUIRE(sink.m_copy_image_count == 1u);
+    /* The colour-attachment source keeps its declared layout outside the copy; the destination is
+       written through transfer-destination. */
+    REQUIRE(sink.m_last_copy_source_layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    REQUIRE(sink.m_last_copy_destination_layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    REQUIRE(sink.m_last_copy_extent.width == 128u);
+    REQUIRE(sink.m_last_copy_extent.height == 64u);
+    REQUIRE(sink.m_last_copy_extent.depth == 1u);
+    REQUIRE(sink.m_last_copy_source ==
+            reinterpret_cast<VkImage>(static_cast<std::uintptr_t>(22u)));
+}
+
+TEST_CASE("Copy image dispatch rejects malformed commands") {
+    const FakeSlotResolverAccess backingAccess;
+    const RenderingResourceSections resources = makeResources();
+    const std::vector<FrameResourceEntry> entries{
+        FrameResourceEntry{ResourceHandle{5u, 3u, 9u, ResourceKind::IMAGE},
+                           ResourceRange{BarriEww::Rendering::Foundation::ResourceRangeKind::
+                                             IMAGE_SUBRESOURCES,
+                                         2u, 0u, 1u, 0u, 1u, 0u, 0u},
+                           2u, 1u, 0u, 1u}};
+    const VulkanSlotResolver resolver(backingAccess, entries, resources);
+    const std::vector<ResourceSlot> slots{makeDepthSlot(), makeDepthSlot()};
+    FakeCommandSink sink;
+    RenderingCommandBindingState bindingState;
+    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+
+    SECTION("slot outside the table") {
+        const std::vector<std::byte> stream =
+            buildCopyImageCommand(0u, 5u, 2u, 6u, 0u, 1u, 16u, 16u);
+        REQUIRE_FALSE(dispatcher
+                          .dispatch(parseCommands(stream,
+                                                  RenderingCommandLayout::m_copy_image_byte_size))
+                          .has_value());
+    }
+    SECTION("unknown destination layout") {
+        const std::vector<std::byte> stream =
+            buildCopyImageCommand(0u, 1u, 2u, 9u, 0u, 1u, 16u, 16u);
+        REQUIRE_FALSE(dispatcher
+                          .dispatch(parseCommands(stream,
+                                                  RenderingCommandLayout::m_copy_image_byte_size))
+                          .has_value());
+    }
+    SECTION("mip level outside the source") {
+        const std::vector<std::byte> stream =
+            buildCopyImageCommand(0u, 1u, 2u, 6u, 3u, 1u, 16u, 16u);
+        REQUIRE_FALSE(dispatcher
+                          .dispatch(parseCommands(stream,
+                                                  RenderingCommandLayout::m_copy_image_byte_size))
+                          .has_value());
+    }
+    SECTION("zero extent") {
+        const std::vector<std::byte> stream =
+            buildCopyImageCommand(0u, 1u, 2u, 6u, 0u, 1u, 0u, 16u);
+        REQUIRE_FALSE(dispatcher
+                          .dispatch(parseCommands(stream,
+                                                  RenderingCommandLayout::m_copy_image_byte_size))
+                          .has_value());
+    }
+    REQUIRE(sink.m_copy_image_count == 0u);
 }

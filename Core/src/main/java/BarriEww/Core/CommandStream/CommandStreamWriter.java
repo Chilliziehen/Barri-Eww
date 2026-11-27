@@ -448,6 +448,63 @@ public final class CommandStreamWriter {
 
     /**
      * @note ThreadSafety: Not thread-safe (see class note).
+     * Appends a CopyImage command (opcode 0x0041). Both images must already be in the declared
+     * layouts when the command executes. Pinned payload layout (mirrored by the native command
+     * stream parser and dispatcher): +0 sourceImageSlot u32, +4 destinationImageSlot u32,
+     * +8 sourceLayoutValue u32, +12 destinationLayoutValue u32, +16 aspectMaskValue u32,
+     * +20 sourceMipLevel u32, +24 sourceBaseArrayLayer u32, +28 destinationMipLevel u32,
+     * +32 destinationBaseArrayLayer u32, +36 arrayLayerCount u32, +40 copyWidth u32,
+     * +44 copyHeight u32, +48 copyDepth u32, +52 reserved zero; command byteSize 64.
+     *
+     * @param int sourceImageSlot Image table slot to copy from
+     * @param int destinationImageSlot Image table slot to copy into
+     * @param CommandStreamImageLayout sourceLayout Layout the source is in when it is read
+     * @param CommandStreamImageLayout destinationLayout Layout the destination is in when it is
+     *        written
+     * @param int aspectMaskValue OR-mask of CommandStreamImageAspect bits
+     * @param int sourceMipLevel Mip level read from the source
+     * @param int sourceBaseArrayLayer First array layer read from the source
+     * @param int destinationMipLevel Mip level written in the destination
+     * @param int destinationBaseArrayLayer First array layer written in the destination
+     * @param int arrayLayerCount Array layer count; must be concrete (no sentinel)
+     * @param int copyWidth Copied extent width in texels
+     * @param int copyHeight Copied extent height in texels
+     * @param int copyDepth Copied extent depth in texels
+     */
+    public void appendCopyImage(int sourceImageSlot, int destinationImageSlot,
+                                CommandStreamImageLayout sourceLayout,
+                                CommandStreamImageLayout destinationLayout, int aspectMaskValue,
+                                int sourceMipLevel, int sourceBaseArrayLayer,
+                                int destinationMipLevel, int destinationBaseArrayLayer,
+                                int arrayLayerCount, int copyWidth, int copyHeight,
+                                int copyDepth) {
+        writeCommandHeader(CommandStreamOpcode.COPY_IMAGE, 64);
+        long payloadOffset = m_current_byte_offset + 8;
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset, sourceImageSlot);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 4,
+                destinationImageSlot);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 8,
+                sourceLayout.rawImageLayoutValue());
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 12,
+                destinationLayout.rawImageLayoutValue());
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 16, aspectMaskValue);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 20, sourceMipLevel);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 24,
+                sourceBaseArrayLayer);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 28,
+                destinationMipLevel);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 32,
+                destinationBaseArrayLayer);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 36, arrayLayerCount);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 40, copyWidth);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 44, copyHeight);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 48, copyDepth);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 52, 0);
+        m_current_byte_offset += 64;
+    }
+
+    /**
+     * @note ThreadSafety: Not thread-safe (see class note).
      * Writes the 32-byte stream header (magic, version, laneIndex, commandCount,
      * totalByteSize, graphHash) and seals the writer.
      *

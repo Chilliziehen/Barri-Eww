@@ -56,6 +56,11 @@ std::optional<std::uint32_t> expectedByteSize(std::span<const std::byte> command
                 return std::nullopt;
             }
             return declaredByteSize;
+        case RenderingCommandLayout::m_opcode_copy_image:
+            if (declaredByteSize != RenderingCommandLayout::m_copy_image_byte_size) {
+                return std::nullopt;
+            }
+            return declaredByteSize;
         default:
             return std::nullopt;
     }

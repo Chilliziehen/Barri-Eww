@@ -240,6 +240,38 @@ class CommandStreamWriterTests {
     }
 
     @Test
+    void copyImageUsesThePinnedPayloadLayout() {
+        // One CopyImage command (64B): 32-byte header + 64 = 96.
+        ByteBuffer expectedBytes = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN);
+        expectedBytes.put(new byte[] {0x42, 0x45, 0x43, 0x53});
+        expectedBytes.putShort(CommandStreamFormat.m_current_version_major);
+        expectedBytes.putShort(CommandStreamFormat.m_current_version_minor);
+        expectedBytes.putInt(0);
+        expectedBytes.putInt(1);
+        expectedBytes.putLong(96);
+        expectedBytes.putLong(m_golden_graph_hash);
+        expectedBytes.putShort((short) 0x0041).putShort((short) 0).putInt(64);
+        expectedBytes.putInt(2).putInt(3)
+                .putInt(CommandStreamImageLayout.COLOR_ATTACHMENT.rawImageLayoutValue())
+                .putInt(CommandStreamImageLayout.TRANSFER_DESTINATION.rawImageLayoutValue())
+                .putInt(CommandStreamImageAspect.m_color)
+                .putInt(0).putInt(0).putInt(0).putInt(0).putInt(1)
+                .putInt(640).putInt(360).putInt(1).putInt(0);
+
+        try (Arena testArena = Arena.ofConfined()) {
+            MemorySegment streamSegment = testArena.allocate(96, 8);
+            CommandStreamWriter streamWriter =
+                    new CommandStreamWriter(streamSegment, 0, m_golden_graph_hash);
+            streamWriter.appendCopyImage(2, 3, CommandStreamImageLayout.COLOR_ATTACHMENT,
+                    CommandStreamImageLayout.TRANSFER_DESTINATION,
+                    CommandStreamImageAspect.m_color, 0, 0, 0, 0, 1, 640, 360, 1);
+            assertEquals(96, streamWriter.finish());
+            assertArrayEquals(expectedBytes.array(),
+                    streamSegment.toArray(ValueLayout.JAVA_BYTE));
+        }
+    }
+
+    @Test
     void writerRejectsUseAfterFinish() {
         try (Arena testArena = Arena.ofConfined()) {
             MemorySegment streamSegment = testArena.allocate(80, 8);
