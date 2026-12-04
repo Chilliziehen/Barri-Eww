@@ -61,8 +61,8 @@ public:
                           std::uint32_t offset,
                           std::span<const std::byte> data) noexcept override;
 
-    void cmdBindDescriptorSets(VkPipelineBindPoint bindPoint, VkDescriptorSet descriptorSet,
-                               std::uint32_t firstSet,
+    void cmdBindDescriptorSets(VkPipelineBindPoint bindPoint, VkPipelineLayout pipelineLayout,
+                               VkDescriptorSet descriptorSet, std::uint32_t firstSet,
                                std::span<const std::uint32_t> dynamicOffsets) noexcept override;
 
 private:

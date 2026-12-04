@@ -29,6 +29,14 @@ public:
     [[nodiscard]] virtual std::expected<VkDescriptorSet, std::string_view> allocateSet(
         VkDescriptorPool pool, VkDescriptorSetLayout setLayout) = 0;
 
+    /**
+     * @note ThreadSafety: Owner thread, after allocateSet() succeeded.
+     * Applies descriptor writes. The structures the writes point at only need to live for the call.
+     *
+     * @param std::span<const VkWriteDescriptorSet> writes Writes to apply, in order
+     */
+    virtual void updateDescriptorSets(std::span<const VkWriteDescriptorSet> writes) = 0;
+
     virtual void destroyPool(VkDescriptorPool pool) noexcept = 0;
 
     virtual void destroySetLayout(VkDescriptorSetLayout setLayout) noexcept = 0;
@@ -64,6 +72,22 @@ public:
     [[nodiscard]] std::expected<VulkanDescriptorSetHandles, std::string_view> allocate(
         std::span<const VulkanDescriptorBindingInput> bindings,
         std::uint32_t pushConstantByteCount);
+
+    /**
+     * @note ThreadSafety: Owner thread, after allocate() succeeded.
+     * Writes one combined image sampler into an allocated set. The caller has already checked that
+     * the layout carries a combined image sampler binding at that number and element.
+     *
+     * @param VkDescriptorSet descriptorSet Set to write
+     * @param std::uint32_t bindingNumber Layout binding number
+     * @param std::uint32_t arrayElement Element inside the binding
+     * @param VkSampler sampler Sampler of the pair
+     * @param VkImageView imageView View of the pair
+     * @param VkImageLayout imageLayout Layout the view is read in
+     */
+    void writeCombinedImageSampler(VkDescriptorSet descriptorSet, std::uint32_t bindingNumber,
+                                   std::uint32_t arrayElement, VkSampler sampler,
+                                   VkImageView imageView, VkImageLayout imageLayout);
 
     /**
      * @param VulkanDescriptorSetHandles& handles Handles to destroy

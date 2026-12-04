@@ -27,9 +27,9 @@ struct RenderingCommandBindingState {
  * @note ThreadSafety: Owned by the recording thread; dispatches one command list per call.
  * Dispatches parsed 0.2 commands to the sink. ClearDepthStencilImage is fully dispatchable: the
  * slot index is resolved through RESOURCE_SLOTS, the view must be a depth format and the aspect
- * mask must be legal. PushConstants and BindResourceBindings validate their own fields first and
- * then fail with a stable reason while no pipeline layout or descriptor set is bound, so a missing
- * dependency never silently drops a command.
+ * mask must be legal. PushConstants fails with a stable reason while no pipeline layout is bound,
+ * and BindResourceBindings resolves its slot index through the batch's binding slots and needs a
+ * bound pipeline layout, so a missing dependency never silently drops a command.
  */
 class RenderingCommandDispatcher {
 public:
@@ -38,12 +38,15 @@ public:
                                const RenderingCommandBindingState& bindingState,
                                RenderingCommandSink& sink,
                                std::span<const Rendering::Interoperability::SlotSelection>
-                                   pipelineSlots = {})
+                                   pipelineSlots = {},
+                               std::span<const Rendering::Interoperability::SlotSelection>
+                                   bindingSlots = {})
         : m_slot_resolver(slotResolver),
           m_slots(slots),
           m_binding_state(bindingState),
           m_sink(sink),
-          m_pipeline_slots(pipelineSlots) {
+          m_pipeline_slots(pipelineSlots),
+          m_binding_slots(bindingSlots) {
     }
 
     /**
@@ -88,6 +91,7 @@ private:
     const RenderingCommandBindingState& m_binding_state;
     RenderingCommandSink& m_sink;
     std::span<const Rendering::Interoperability::SlotSelection> m_pipeline_slots;
+    std::span<const Rendering::Interoperability::SlotSelection> m_binding_slots;
 };
 
 } // namespace BarriEww

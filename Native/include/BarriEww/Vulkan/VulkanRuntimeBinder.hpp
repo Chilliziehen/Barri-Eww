@@ -10,6 +10,7 @@
 #include "BarriEww/Vulkan/VulkanImageAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanResourceDriver.hpp"
+#include "BarriEww/Vulkan/VulkanSamplerBackend.hpp"
 #include "BarriEww/Vulkan/VulkanUploadBackend.hpp"
 
 #include <cstdint>
@@ -33,6 +34,7 @@ public:
                         VulkanImageAllocator& imageAllocator,
                         VulkanCommandBackend& commandBackend, VulkanUploadBackend& uploadBackend,
                         VulkanDescriptorBackend& descriptorBackend,
+                        VulkanSamplerBackend& samplerBackend,
                         VulkanPipelineBackend& pipelineBackend, VkQueue queue,
                         std::uint32_t queueFamilyIndex, std::uint64_t deviceGeneration,
                         VkDevice logicalDevice = VK_NULL_HANDLE);
@@ -64,6 +66,7 @@ private:
     VulkanCommandBackend& m_command_backend;
     VulkanUploadBackend& m_upload_backend;
     VulkanDescriptorBackend& m_descriptor_backend;
+    VulkanSamplerBackend& m_sampler_backend;
     VulkanPipelineBackend& m_pipeline_backend;
     VkQueue m_queue;
     std::uint32_t m_queue_family_index;

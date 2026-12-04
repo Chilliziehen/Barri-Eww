@@ -87,9 +87,9 @@ struct VulkanSlotObjects {
  * @note ThreadSafety: Read-only lookups on the owner thread; the frame table and the backing access
  * must outlive the resolver.
  * Resolves RESOURCE_SLOTS of one execution to the Vulkan objects of its frame table. A slot is
- * looked up by logical handle, so a stale handle or a slot whose backing is gone is rejected. The
- * descriptor-set and pipeline slot kinds are not resolvable yet because descriptor allocation and
- * pipeline creation do not exist in the Native layer; those lookups report that explicitly.
+ * looked up by logical handle, so a stale handle or a slot whose backing is gone is rejected.
+ * Descriptor-set and pipeline slots resolve through the slot objects the recorder materialized for
+ * this execution; without them, those lookups report that explicitly.
  */
 class VulkanSlotResolver {
 public:

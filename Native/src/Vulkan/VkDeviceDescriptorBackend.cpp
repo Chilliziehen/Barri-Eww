@@ -38,6 +38,12 @@ std::expected<VkDescriptorSet, std::string_view> VkDeviceDescriptorBackend::allo
     return descriptorSet;
 }
 
+void VkDeviceDescriptorBackend::updateDescriptorSets(
+    std::span<const VkWriteDescriptorSet> writes) {
+    vkUpdateDescriptorSets(m_logical_device, static_cast<std::uint32_t>(writes.size()),
+                           writes.empty() ? nullptr : writes.data(), 0u, nullptr);
+}
+
 void VkDeviceDescriptorBackend::destroyPool(VkDescriptorPool pool) noexcept {
     if (pool != VK_NULL_HANDLE) {
         vkDestroyDescriptorPool(m_logical_device, pool, nullptr);

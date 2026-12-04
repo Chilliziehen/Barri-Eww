@@ -224,9 +224,9 @@ void VkDeviceCommandSink::cmdPushConstants(VkPipelineLayout pipelineLayout,
 }
 
 void VkDeviceCommandSink::cmdBindDescriptorSets(
-    VkPipelineBindPoint bindPoint, VkDescriptorSet descriptorSet, std::uint32_t firstSet,
-    std::span<const std::uint32_t> dynamicOffsets) noexcept {
-    vkCmdBindDescriptorSets(m_command_buffer, bindPoint, VK_NULL_HANDLE, firstSet, 1u,
+    VkPipelineBindPoint bindPoint, VkPipelineLayout pipelineLayout, VkDescriptorSet descriptorSet,
+    std::uint32_t firstSet, std::span<const std::uint32_t> dynamicOffsets) noexcept {
+    vkCmdBindDescriptorSets(m_command_buffer, bindPoint, pipelineLayout, firstSet, 1u,
                             &descriptorSet, static_cast<std::uint32_t>(dynamicOffsets.size()),
                             dynamicOffsets.data());
 }

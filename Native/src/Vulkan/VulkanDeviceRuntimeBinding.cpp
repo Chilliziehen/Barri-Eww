@@ -32,10 +32,11 @@ VulkanDeviceRuntimeBinding::VulkanDeviceRuntimeBinding(VkPhysicalDevice physical
       m_command_backend(logicalDevice, graphicsQueue),
       m_upload_backend(physicalDevice, logicalDevice),
       m_descriptor_backend(logicalDevice),
+      m_sampler_backend(logicalDevice),
       m_pipeline_backend(logicalDevice),
       m_binder(m_buffer_allocator, m_image_allocator, m_command_backend, m_upload_backend,
-               m_descriptor_backend, m_pipeline_backend, graphicsQueue, graphicsQueueFamily,
-               deviceGeneration, logicalDevice) {
+               m_descriptor_backend, m_sampler_backend, m_pipeline_backend, graphicsQueue,
+               graphicsQueueFamily, deviceGeneration, logicalDevice) {
 }
 
 VulkanDeviceRuntimeBinding::~VulkanDeviceRuntimeBinding() = default;

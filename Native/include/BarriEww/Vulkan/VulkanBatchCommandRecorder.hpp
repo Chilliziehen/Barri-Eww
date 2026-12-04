@@ -9,6 +9,7 @@
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanImageStateCache.hpp"
+#include "BarriEww/Vulkan/VulkanSamplerAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
 
 #include <cstddef>
@@ -37,16 +38,18 @@ struct VulkanBatchCommandRecorderInput {
     RenderingCommandSinkFactory* m_sink_factory = nullptr;
     RenderingScopeAttachmentFactory* m_attachment_factory = nullptr;
     VulkanImageStateCache* m_state_cache = nullptr;
+    /* Samplers of the material textures; null leaves every sampled texture unmaterializable. */
+    VulkanSamplerAllocator* m_sampler_allocator = nullptr;
 };
 
 /**
  * @note ThreadSafety: Owned by one execution backend and used on the record thread.
- * Materializes one descriptor set per BINDING_SLOTS entry from the retained binding layouts, then
- * records every command stream of the batch through the 0.2 dispatcher. Pipeline materialization
- * needs the per-pipeline layout/set-layout pairing and is not implemented here yet; pipeline slots
- * are therefore only usable when the caller pre-populated VulkanSlotObjects. Any failure releases
- * every descriptor set created so far, so the coordinator records FAILED(RECORDING_FAILED) without
- * leaking objects.
+ * Materializes one descriptor set per BINDING_SLOTS entry from the retained binding layouts,
+ * writing the material request's textures into it (one view and one sampler per combined image
+ * sampler), then one pipeline per PIPELINE_SLOTS entry, and records every command stream of the
+ * batch through the 0.2 dispatcher. Sampled textures are moved into the shader-read layout around
+ * the batch and back to the layout the state cache says they had. Any failure releases every
+ * object created so far, so the coordinator records FAILED(RECORDING_FAILED) without leaking.
  */
 class VulkanBatchCommandRecorder final : public BatchCommandRecorder {
 public:
@@ -67,8 +70,61 @@ public:
      */
     [[nodiscard]] std::size_t getMaterializedPipelineCount() const noexcept;
 
+    /**
+     * @return std::size_t Number of material textures written into descriptor sets
+     */
+    [[nodiscard]] std::size_t getMaterializedTextureCount() const noexcept;
+
 private:
     [[nodiscard]] std::expected<void, std::string_view> materializeBindings();
+
+    /**
+     * @note ThreadSafety: Record thread, during materialization.
+     * Writes every texture of the material request a binding slot serves into its descriptor set.
+     *
+     * @param const Rendering::Interoperability::RenderingMaterialSections& materials Retained
+     *        material sections
+     * @param std::uint64_t selectionIdentifier Material selection the slot serves
+     * @param VkDescriptorSet descriptorSet Set materialized for that selection
+     * @param const Rendering::Interoperability::BindingLayout& layout Layout the set was built from
+     * @return std::expected<void, std::string_view> Success, or the first failing texture
+     */
+    [[nodiscard]] std::expected<void, std::string_view> materializeTextures(
+        const Rendering::Interoperability::RenderingMaterialSections& materials,
+        std::uint64_t selectionIdentifier, VkDescriptorSet descriptorSet,
+        const Rendering::Interoperability::BindingLayout& layout);
+
+    /**
+     * @note ThreadSafety: Record thread, around the batch commands.
+     * Moves every sampled texture between the layout the state cache records for it and the
+     * shader-read layout, recording the move so the next batch starts from the truth.
+     *
+     * @param RenderingCommandSink& sink Sink of the current command buffer
+     * @param bool toShaderReadOnly True on entering the batch, false on leaving it
+     * @return std::expected<void, std::string_view> Success, or the first unknown layout
+     */
+    [[nodiscard]] std::expected<void, std::string_view> transitionSampledTextures(
+        RenderingCommandSink& sink, bool toShaderReadOnly);
+
+    /**
+     * @note ThreadSafety: Record thread, after a failed batch that entered its textures.
+     * Nothing of a failed batch is submitted, so the cache is put back to the layouts the images
+     * really are in.
+     */
+    void restoreSampledTextureLayouts() noexcept;
+
+    /**
+     * @note ThreadSafety: Record thread, between entering and leaving the textures.
+     * The instance, the task commands and the end of the instance.
+     *
+     * @param std::uint64_t batchIdentifier Batch being recorded
+     * @param RenderingCommandSink& batchSink Sink of the current command buffer
+     * @param std::vector<VkImageView>& createdViews Views the scopes created
+     * @return std::expected<void, std::string_view> Success, or the first failing step
+     */
+    [[nodiscard]] std::expected<void, std::string_view> recordBatchCommands(
+        std::uint64_t batchIdentifier, RenderingCommandSink& batchSink,
+        std::vector<VkImageView>& createdViews);
 
     [[nodiscard]] std::expected<void, std::string_view> materializePipelines();
 
@@ -127,8 +183,29 @@ private:
      */
     void releaseRetainedAttachmentViews() noexcept;
 
+    /**
+     * @note ThreadSafety: Record-thread value.
+     * One material texture written into a descriptor set: the image it reads, the subresource the
+     * view covers and the layout the image had before the batch moved it.
+     */
+    struct SampledTexture {
+        VkImage m_image = VK_NULL_HANDLE;
+        std::uint64_t m_backing_identifier = 0u;
+        std::uint32_t m_aspect_key = 0u;
+        VkImageAspectFlags m_aspect_mask = 0u;
+        std::uint32_t m_base_mipmap_level = 0u;
+        std::uint32_t m_mipmap_level_count = 0u;
+        std::uint32_t m_base_array_layer = 0u;
+        std::uint32_t m_array_layer_count = 0u;
+        VkImageLayout m_layout_before_batch = VK_IMAGE_LAYOUT_UNDEFINED;
+    };
+
     const VulkanBatchCommandRecorderInput& m_recorder_input;
     std::vector<VulkanDescriptorSetHandles> m_descriptor_sets;
+    std::vector<VkSampler> m_samplers;
+    std::vector<VkImageView> m_texture_views;
+    std::vector<SampledTexture> m_sampled_textures;
+    bool m_sampled_textures_entered = false;
     std::vector<VulkanPipelineHandles> m_pipelines;
     std::vector<VkImageView> m_retained_attachment_views;
     RenderingScopeAttachmentFactory* m_retained_view_factory = nullptr;

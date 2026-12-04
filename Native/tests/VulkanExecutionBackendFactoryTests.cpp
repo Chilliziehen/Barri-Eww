@@ -116,9 +116,32 @@ public:
         (void) pool;
     }
 
+    void updateDescriptorSets(std::span<const VkWriteDescriptorSet> writes) override {
+        m_write_count += static_cast<std::uint32_t>(writes.size());
+    }
+
     void destroySetLayout(VkDescriptorSetLayout setLayout) noexcept override {
         (void) setLayout;
     }
+
+    std::uint32_t m_write_count = 0u;
+};
+
+/** Fake sampler backend: hands out a non-null handle so texture materialization can proceed. */
+class FakeSamplerBackend final : public VulkanSamplerBackend {
+public:
+    std::expected<VkSampler, std::string_view> createSampler(
+        const VkSamplerCreateInfo&) override {
+        ++m_create_count;
+        return reinterpret_cast<VkSampler>(static_cast<std::uintptr_t>(40u));
+    }
+
+    void destroySampler(VkSampler) noexcept override {
+        ++m_destroy_count;
+    }
+
+    std::uint32_t m_create_count = 0u;
+    std::uint32_t m_destroy_count = 0u;
 };
 
 class FakePipelineBackend final : public VulkanPipelineBackend {
@@ -286,8 +309,8 @@ public:
                           std::span<const std::byte>) noexcept override {
     }
 
-    void cmdBindDescriptorSets(VkPipelineBindPoint, VkDescriptorSet, std::uint32_t,
-                               std::span<const std::uint32_t>) noexcept override {
+    void cmdBindDescriptorSets(VkPipelineBindPoint, VkPipelineLayout, VkDescriptorSet,
+                               std::uint32_t, std::span<const std::uint32_t>) noexcept override {
     }
 
     std::uint32_t m_clear_count = 0u;
@@ -416,11 +439,12 @@ std::shared_ptr<const FrameResourceTable> makeFrameTable() {
 TEST_CASE("Execution backend factory assembles a recording bundle") {
     FakeCommandBackend commandBackend;
     FakeDescriptorBackend descriptorBackend;
+    FakeSamplerBackend samplerBackend;
     FakePipelineBackend pipelineBackend;
     FakeBackingAccess backingAccess;
     FakeSinkFactory sinkFactory;
     VulkanExecutionBackendFactory factory(commandBackend, backingAccess, descriptorBackend,
-                                          pipelineBackend, VK_NULL_HANDLE, 0u, 7u);
+                                          samplerBackend, pipelineBackend, VK_NULL_HANDLE, 0u, 7u);
     factory.setSinkFactory(&sinkFactory);
     ExecutionBackendCreateRequest request;
     request.m_batch_identifiers = {200u};
@@ -458,10 +482,11 @@ TEST_CASE("Execution backend factory assembles a recording bundle") {
 TEST_CASE("Execution backend factory refuses requests without a frame table") {
     FakeCommandBackend commandBackend;
     FakeDescriptorBackend descriptorBackend;
+    FakeSamplerBackend samplerBackend;
     FakePipelineBackend pipelineBackend;
     FakeBackingAccess backingAccess;
     VulkanExecutionBackendFactory factory(commandBackend, backingAccess, descriptorBackend,
-                                          pipelineBackend, VK_NULL_HANDLE, 0u, 7u);
+                                          samplerBackend, pipelineBackend, VK_NULL_HANDLE, 0u, 7u);
     ExecutionBackendCreateRequest request;
     request.m_batch_identifiers = {200u};
     request.m_enqueue = makeEnqueueSections();

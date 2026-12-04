@@ -3,6 +3,7 @@
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
 
 #include <expected>
+#include <span>
 #include <string_view>
 
 namespace BarriEww {
@@ -25,6 +26,8 @@ public:
 
     [[nodiscard]] std::expected<VkDescriptorSet, std::string_view> allocateSet(
         VkDescriptorPool pool, VkDescriptorSetLayout setLayout) override;
+
+    void updateDescriptorSets(std::span<const VkWriteDescriptorSet> writes) override;
 
     void destroyPool(VkDescriptorPool pool) noexcept override;
 

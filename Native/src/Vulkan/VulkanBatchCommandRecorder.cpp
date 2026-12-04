@@ -44,6 +44,28 @@ const Rendering::Interoperability::Pipeline* findPipeline(
     return nullptr;
 }
 
+/**
+ * @brief Finds the layout binding a material texture writes into, by its binding number.
+ * @param materials Material sections the frame table retained
+ * @param layout Binding layout the descriptor set was built from
+ * @param bindingNumber Binding number the texture names
+ * @return const Rendering::Interoperability::LayoutBinding* The named binding, or nullptr
+ */
+const Rendering::Interoperability::LayoutBinding* findLayoutBinding(
+    const Rendering::Interoperability::RenderingMaterialSections& materials,
+    const Rendering::Interoperability::BindingLayout& layout,
+    std::uint32_t bindingNumber) noexcept {
+    for (std::uint32_t bindingOffset = 0u; bindingOffset < layout.m_binding_window.m_item_count;
+         ++bindingOffset) {
+        const Rendering::Interoperability::LayoutBinding& layoutBinding =
+            materials.m_layout_bindings[layout.m_binding_window.m_first_index + bindingOffset];
+        if (layoutBinding.m_binding_number == bindingNumber) {
+            return &layoutBinding;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 VulkanBatchCommandRecorder::VulkanBatchCommandRecorder(
@@ -110,8 +132,182 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializeBin
         /* Pipelines find their set layout through the layout identity their index resolves to. */
         m_recorder_input.m_slot_objects.registerSetLayout(
             layout.m_layout_identifier, descriptorSet.value().m_layout);
+        const auto textureResult =
+            materializeTextures(*materials, slot.m_selection_identifier,
+                                descriptorSet.value().m_set, layout);
+        if (!textureResult.has_value()) {
+            return textureResult;
+        }
     }
     return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializeTextures(
+    const Rendering::Interoperability::RenderingMaterialSections& materials,
+    std::uint64_t selectionIdentifier, VkDescriptorSet descriptorSet,
+    const Rendering::Interoperability::BindingLayout& layout) {
+    for (const Rendering::Interoperability::MaterialRequest& request :
+         materials.m_material_requests) {
+        if (request.m_selection_identifier != selectionIdentifier) {
+            continue;
+        }
+        for (std::uint32_t textureOffset = 0u;
+             textureOffset < request.m_texture_window.m_item_count; ++textureOffset) {
+            const Rendering::Interoperability::MaterialTexture& texture =
+                materials.m_material_textures[request.m_texture_window.m_first_index
+                                              + textureOffset];
+            const Rendering::Interoperability::LayoutBinding* layoutBinding = findLayoutBinding(
+                materials, layout, texture.m_layout_binding_number);
+            if (layoutBinding == nullptr) {
+                return std::unexpected("material texture names a binding the layout does not carry");
+            }
+            if (layoutBinding->m_descriptor_kind
+                != Rendering::Bindings::DescriptorKind::COMBINED_IMAGE_SAMPLER) {
+                return std::unexpected("material textures are only encodable as combined image "
+                                       "samplers");
+            }
+            if (texture.m_element_index >= layoutBinding->m_descriptor_count) {
+                return std::unexpected("material texture element leaves its binding");
+            }
+            /* The attachment factory makes two-dimensional views; other kinds need their own. */
+            if (texture.m_view_kind != Rendering::Bindings::m_view_kind_image_two_dimensional) {
+                return std::unexpected("material texture view kind is not two-dimensional");
+            }
+            if (texture.m_sampler_index >= materials.m_samplers.size()) {
+                return std::unexpected("material texture names a sampler outside the frame table");
+            }
+            if (m_recorder_input.m_attachment_factory == nullptr
+                || m_recorder_input.m_sampler_allocator == nullptr) {
+                return std::unexpected("sampled textures need an attachment factory and a sampler "
+                                       "allocator");
+            }
+            const Rendering::Interoperability::FrameResourceEntry* entry = nullptr;
+            for (const Rendering::Interoperability::FrameResourceEntry& candidate :
+                 m_recorder_input.m_frame_table.getEntries()) {
+                if (candidate.m_resource_handle == texture.m_texture_handle) {
+                    entry = &candidate;
+                    break;
+                }
+            }
+            if (entry == nullptr) {
+                return std::unexpected("material texture names a resource outside the frame table");
+            }
+            std::uint32_t neutralFormat = 0u;
+            for (const Rendering::Interoperability::ResourceRequestDescription& resourceRequest :
+                 m_recorder_input.m_resources.m_requests) {
+                if (resourceRequest.m_resource_handle == texture.m_texture_handle) {
+                    /* Description kind 1 is an image; anything else cannot back a sampled texture. */
+                    if (resourceRequest.m_description_kind != 1u
+                        || resourceRequest.m_description_index
+                            >= m_recorder_input.m_resources.m_image_descriptions.size()) {
+                        return std::unexpected("material texture needs an image description");
+                    }
+                    neutralFormat =
+                        m_recorder_input.m_resources.m_image_descriptions[
+                            resourceRequest.m_description_index].m_format;
+                    break;
+                }
+            }
+            const auto imageHandles =
+                m_recorder_input.m_backing_access.getImage(entry->m_backing_identifier);
+            if (neutralFormat == 0u || !imageHandles.has_value()
+                || imageHandles->m_image == VK_NULL_HANDLE) {
+                return std::unexpected("material texture has no backing image");
+            }
+            const VkImageAspectFlags aspectMask = mapCommandStreamImageAspectMask(
+                texture.m_texture_range.m_aspect_mask);
+            const auto view = m_recorder_input.m_attachment_factory->createImageView(
+                imageHandles->m_image, mapCommandStreamImageFormat(
+                                           static_cast<CommandStreamImageFormat>(neutralFormat)),
+                aspectMask, texture.m_texture_range.m_base_mipmap_level,
+                texture.m_texture_range.m_mipmap_level_count,
+                texture.m_texture_range.m_base_array_layer,
+                texture.m_texture_range.m_array_layer_count);
+            if (!view.has_value()) {
+                return std::unexpected(view.error());
+            }
+            m_texture_views.push_back(view.value());
+            const auto sampler = m_recorder_input.m_sampler_allocator->create(
+                materials.m_samplers[texture.m_sampler_index]);
+            if (!sampler.has_value()) {
+                return std::unexpected(sampler.error());
+            }
+            m_samplers.push_back(sampler.value());
+            m_recorder_input.m_descriptor_allocator.writeCombinedImageSampler(
+                descriptorSet, texture.m_layout_binding_number, texture.m_element_index,
+                sampler.value(), view.value(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            SampledTexture sampledTexture;
+            sampledTexture.m_image = imageHandles->m_image;
+            sampledTexture.m_backing_identifier = entry->m_backing_identifier;
+            sampledTexture.m_aspect_key = static_cast<std::uint32_t>(aspectMask);
+            sampledTexture.m_aspect_mask = aspectMask;
+            sampledTexture.m_base_mipmap_level = texture.m_texture_range.m_base_mipmap_level;
+            sampledTexture.m_mipmap_level_count = texture.m_texture_range.m_mipmap_level_count;
+            sampledTexture.m_base_array_layer = texture.m_texture_range.m_base_array_layer;
+            sampledTexture.m_array_layer_count = texture.m_texture_range.m_array_layer_count;
+            m_sampled_textures.push_back(sampledTexture);
+        }
+    }
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> VulkanBatchCommandRecorder::transitionSampledTextures(
+    RenderingCommandSink& sink, bool toShaderReadOnly) {
+    VulkanImageStateCache& stateCache = m_recorder_input.m_state_cache != nullptr
+        ? *m_recorder_input.m_state_cache
+        : m_local_state_cache;
+    for (SampledTexture& texture : m_sampled_textures) {
+        const std::optional<VkImageLayout> trackedLayout =
+            stateCache.find(texture.m_backing_identifier, texture.m_aspect_key);
+        if (toShaderReadOnly) {
+            /* An unknown layout cannot be moved from: guessing would either discard content or
+               misdescribe the image to the driver. */
+            if (!trackedLayout.has_value()) {
+                return std::unexpected("sampled texture has no known layout");
+            }
+            texture.m_layout_before_batch = trackedLayout.value();
+            if (trackedLayout.value() != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+                sink.cmdTransitionImageLayout(texture.m_image, trackedLayout.value(),
+                                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                              texture.m_aspect_mask, texture.m_base_mipmap_level,
+                                              texture.m_mipmap_level_count,
+                                              texture.m_base_array_layer,
+                                              texture.m_array_layer_count);
+            }
+            stateCache.record(texture.m_backing_identifier, texture.m_aspect_key,
+                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        } else {
+            /* The host expects its image back in the layout it lent it in. */
+            if (texture.m_layout_before_batch != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                && texture.m_layout_before_batch != VK_IMAGE_LAYOUT_UNDEFINED) {
+                sink.cmdTransitionImageLayout(texture.m_image,
+                                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                              texture.m_layout_before_batch,
+                                              texture.m_aspect_mask, texture.m_base_mipmap_level,
+                                              texture.m_mipmap_level_count,
+                                              texture.m_base_array_layer,
+                                              texture.m_array_layer_count);
+            }
+            stateCache.record(texture.m_backing_identifier, texture.m_aspect_key,
+                              texture.m_layout_before_batch);
+        }
+    }
+    m_sampled_textures_entered = toShaderReadOnly;
+    return std::expected<void, std::string_view>{};
+}
+
+void VulkanBatchCommandRecorder::restoreSampledTextureLayouts() noexcept {
+    if (!m_sampled_textures_entered) {
+        return;
+    }
+    VulkanImageStateCache& stateCache = m_recorder_input.m_state_cache != nullptr
+        ? *m_recorder_input.m_state_cache
+        : m_local_state_cache;
+    for (const SampledTexture& texture : m_sampled_textures) {
+        stateCache.record(texture.m_backing_identifier, texture.m_aspect_key,
+                          texture.m_layout_before_batch);
+    }
+    m_sampled_textures_entered = false;
 }
 
 std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializePipelines() {
@@ -227,7 +423,6 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
         }
         m_is_materialized = true;
     }
-    const auto& commandBytes = m_recorder_input.m_enqueue.m_command_bytes;
     std::vector<VkImageView> createdViews;
     std::unique_ptr<RenderingCommandSink> scopeSink;
     RenderingCommandSink* batchSink = m_recorder_input.m_sink;
@@ -238,13 +433,44 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
         }
         batchSink = scopeSink.get();
     }
-    auto renderingInstance = buildRenderingInstance(batchIdentifier, createdViews, *batchSink);
+    if (batchSink == nullptr) {
+        return std::unexpected("command recording needs a sink or a sink factory");
+    }
+    /* Sampled textures move outside the rendering instance: transitions of images the instance
+       does not attach are only legal before it opens and after it closes. */
+    const auto entered = transitionSampledTextures(*batchSink, true);
+    if (!entered.has_value()) {
+        return entered;
+    }
+    const auto recorded = recordBatchCommands(batchIdentifier, *batchSink, createdViews);
+    if (!recorded.has_value()) {
+        restoreSampledTextureLayouts();
+        return recorded;
+    }
+    const auto left = transitionSampledTextures(*batchSink, false);
+    if (!left.has_value()) {
+        return left;
+    }
+    /* The recorded commands still reference these views. A backend that defers encoding work
+       (MoltenVK) dereferences them while committing the command buffer, so ownership moves to the
+       recorder and the views live until it is destroyed instead of dying with the record call. */
+    m_retained_view_factory = m_recorder_input.m_attachment_factory;
+    m_retained_attachment_views.insert(m_retained_attachment_views.end(), createdViews.begin(),
+                                       createdViews.end());
+    return std::expected<void, std::string_view>{};
+}
+
+std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatchCommands(
+    std::uint64_t batchIdentifier, RenderingCommandSink& batchSink,
+    std::vector<VkImageView>& createdViews) {
+    const auto& commandBytes = m_recorder_input.m_enqueue.m_command_bytes;
+    auto renderingInstance = buildRenderingInstance(batchIdentifier, createdViews, batchSink);
     if (!renderingInstance.has_value()) {
         return std::unexpected(renderingInstance.error());
     }
     const bool hasRenderingInstance = renderingInstance->hasAttachments();
     if (hasRenderingInstance) {
-        batchSink->cmdBeginRendering(renderingInstance->info());
+        batchSink.cmdBeginRendering(renderingInstance->info());
     }
     VulkanSlotObjects& slotObjects = m_recorder_input.m_slot_objects;
     for (const Rendering::Interoperability::RenderTask& task :
@@ -286,35 +512,18 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::recordBatch(
                 break;
             }
         }
-        std::unique_ptr<RenderingCommandSink> ownedSink;
-        RenderingCommandSink* sink = batchSink;
-        if (m_recorder_input.m_sink_factory != nullptr && scopeSink == nullptr) {
-            ownedSink = m_recorder_input.m_sink_factory->create(commandBuffer);
-            if (!ownedSink) {
-                return std::unexpected("command sink factory returned no sink");
-            }
-            sink = ownedSink.get();
-        }
-        if (sink == nullptr) {
-            return std::unexpected("command recording needs a sink or a sink factory");
-        }
         RenderingCommandDispatcher dispatcher(
-            resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState, *sink,
-            m_recorder_input.m_enqueue.m_pipeline_slots);
+            resolver, m_recorder_input.m_enqueue.m_resource_slots, bindingState, batchSink,
+            m_recorder_input.m_enqueue.m_pipeline_slots,
+            m_recorder_input.m_enqueue.m_binding_slots);
         const auto dispatchResult = dispatcher.dispatch(commands.value());
         if (!dispatchResult.has_value()) {
             return std::unexpected(dispatchResult.error());
         }
     }
     if (hasRenderingInstance) {
-        batchSink->cmdEndRendering();
+        batchSink.cmdEndRendering();
     }
-    /* The recorded commands still reference these views. A backend that defers encoding work
-       (MoltenVK) dereferences them while committing the command buffer, so ownership moves to the
-       recorder and the views live until it is destroyed instead of dying with the record call. */
-    m_retained_view_factory = m_recorder_input.m_attachment_factory;
-    m_retained_attachment_views.insert(m_retained_attachment_views.end(), createdViews.begin(),
-                                       createdViews.end());
     return std::expected<void, std::string_view>{};
 }
 
@@ -327,6 +536,22 @@ void VulkanBatchCommandRecorder::releaseMaterializedObjects() noexcept {
         m_recorder_input.m_descriptor_allocator.release(handles);
     }
     m_descriptor_sets.clear();
+    /* Views and samplers are only referenced by the sets just destroyed and by commands of a
+       batch that is never submitted after a failure, so they go now. */
+    if (m_recorder_input.m_attachment_factory != nullptr) {
+        for (const VkImageView textureView : m_texture_views) {
+            m_recorder_input.m_attachment_factory->destroyImageView(textureView);
+        }
+    }
+    m_texture_views.clear();
+    if (m_recorder_input.m_sampler_allocator != nullptr) {
+        for (VkSampler sampler : m_samplers) {
+            m_recorder_input.m_sampler_allocator->release(sampler);
+        }
+    }
+    m_samplers.clear();
+    m_sampled_textures.clear();
+    m_sampled_textures_entered = false;
     /* The slot registrations pointed at the objects just released; leaving them would let a later
        bind resolve a destroyed set or pipeline. */
     VulkanSlotObjects& slotObjects = m_recorder_input.m_slot_objects;
@@ -349,6 +574,10 @@ std::size_t VulkanBatchCommandRecorder::getMaterializedPipelineCount() const noe
 
 std::size_t VulkanBatchCommandRecorder::getMaterializedBindingCount() const noexcept {
     return m_descriptor_sets.size();
+}
+
+std::size_t VulkanBatchCommandRecorder::getMaterializedTextureCount() const noexcept {
+    return m_sampled_textures.size();
 }
 
 

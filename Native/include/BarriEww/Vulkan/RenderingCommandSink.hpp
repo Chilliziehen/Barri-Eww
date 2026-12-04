@@ -133,7 +133,19 @@ public:
                                   VkShaderStageFlags stageMask, std::uint32_t offset,
                                   std::span<const std::byte> data) noexcept = 0;
 
+    /**
+     * @note ThreadSafety: Command thread, inside a command buffer.
+     * Binds one descriptor set for the following draws or dispatches. Vulkan needs the pipeline
+     * layout the set is compatible with; a null layout is not a legal substitute.
+     *
+     * @param VkPipelineBindPoint bindPoint Graphics or compute
+     * @param VkPipelineLayout pipelineLayout Layout the set is compatible with
+     * @param VkDescriptorSet descriptorSet Set to bind
+     * @param std::uint32_t firstSet First set number the binding covers
+     * @param std::span<const std::uint32_t> dynamicOffsets Dynamic offsets, in binding order
+     */
     virtual void cmdBindDescriptorSets(VkPipelineBindPoint bindPoint,
+                                       VkPipelineLayout pipelineLayout,
                                        VkDescriptorSet descriptorSet, std::uint32_t firstSet,
                                        std::span<const std::uint32_t> dynamicOffsets) noexcept = 0;
 };

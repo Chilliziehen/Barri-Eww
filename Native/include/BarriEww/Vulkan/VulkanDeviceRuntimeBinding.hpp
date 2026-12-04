@@ -6,6 +6,7 @@
 #include "BarriEww/Vulkan/VkDeviceDescriptorBackend.hpp"
 #include "BarriEww/Vulkan/VkDeviceImageAllocator.hpp"
 #include "BarriEww/Vulkan/VkDevicePipelineBackend.hpp"
+#include "BarriEww/Vulkan/VkDeviceSamplerBackend.hpp"
 #include "BarriEww/Vulkan/VkDeviceUploadBackend.hpp"
 #include "BarriEww/Vulkan/VulkanRuntimeBinder.hpp"
 
@@ -90,6 +91,7 @@ private:
     VkDeviceCommandBackend m_command_backend;
     VkDeviceUploadBackend m_upload_backend;
     VkDeviceDescriptorBackend m_descriptor_backend;
+    VkDeviceSamplerBackend m_sampler_backend;
     VkDevicePipelineBackend m_pipeline_backend;
     VulkanRuntimeBinder m_binder;
 };

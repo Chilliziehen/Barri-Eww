@@ -12,7 +12,7 @@ namespace {
  *   1-2  frame table and the deep-copied enqueue sections outlive every consumer;
  *   3-5  allocators and slot objects outlive the recorder that releases through them;
  *   6    recorder input only borrows 1-5 and the factory-owned sink factory;
- *   7    recorder is destroyed before 3-5, releasing its descriptor sets and pipelines;
+ *   7    recorder is destroyed before 3-5, releasing its descriptor sets, samplers and pipelines;
  *   8    execution backend is destroyed first (frees command buffers/fences) and only borrows the
  *        recorder through a no-op deleter, which is safe because it dies before the recorder.
  */
@@ -22,6 +22,7 @@ public:
     VulkanExecutionBundle(VulkanCommandBackend& commandBackend,
                           const VulkanBackingAccess& backingAccess,
                           VulkanDescriptorBackend& descriptorBackend,
+                          VulkanSamplerBackend& samplerBackend,
                           VulkanPipelineBackend& pipelineBackend, VkQueue queue,
                           std::uint32_t queueFamilyIndex, std::uint64_t deviceGeneration,
                           const Rendering::Interoperability::ExecutionBackendCreateRequest&
@@ -32,11 +33,12 @@ public:
         : m_frame_table(request.m_frame_table),
           m_enqueue_sections(request.m_enqueue),
           m_descriptor_allocator(descriptorBackend),
+          m_sampler_allocator(samplerBackend),
           m_pipeline_allocator(pipelineBackend),
           m_recorder_input{*m_frame_table, /*resources=*/m_empty_resources,
                            *m_enqueue_sections, backingAccess, m_descriptor_allocator,
                            m_pipeline_allocator, m_slot_objects, /*sink=*/nullptr,
-                           &sinkFactory, attachmentFactory, stateCache},
+                           &sinkFactory, attachmentFactory, stateCache, &m_sampler_allocator},
           m_recorder(m_recorder_input),
           m_execution_backend(commandBackend, queue, queueFamilyIndex, deviceGeneration,
                               request.m_batch_identifiers) {
@@ -72,6 +74,7 @@ private:
     std::shared_ptr<const Rendering::Interoperability::RenderingEnqueueSections>
         m_enqueue_sections;
     VulkanDescriptorAllocator m_descriptor_allocator;
+    VulkanSamplerAllocator m_sampler_allocator;
     VulkanPipelineAllocator m_pipeline_allocator;
     VulkanSlotObjects m_slot_objects;
     VulkanBatchCommandRecorderInput m_recorder_input;
@@ -83,12 +86,13 @@ private:
 
 VulkanExecutionBackendFactory::VulkanExecutionBackendFactory(
     VulkanCommandBackend& commandBackend, const VulkanBackingAccess& backingAccess,
-    VulkanDescriptorBackend& descriptorBackend, VulkanPipelineBackend& pipelineBackend,
-    VkQueue queue, std::uint32_t queueFamilyIndex, std::uint64_t deviceGeneration,
-    VulkanImageStateCache* stateCache)
+    VulkanDescriptorBackend& descriptorBackend, VulkanSamplerBackend& samplerBackend,
+    VulkanPipelineBackend& pipelineBackend, VkQueue queue, std::uint32_t queueFamilyIndex,
+    std::uint64_t deviceGeneration, VulkanImageStateCache* stateCache)
     : m_command_backend(commandBackend),
       m_backing_access(backingAccess),
       m_descriptor_backend(descriptorBackend),
+      m_sampler_backend(samplerBackend),
       m_pipeline_backend(pipelineBackend),
       m_queue(queue),
       m_queue_family_index(queueFamilyIndex),
@@ -111,8 +115,8 @@ VulkanExecutionBackendFactory::create(
     }
     return std::unique_ptr<Rendering::Interoperability::ExecutionBackend>(
         std::make_unique<VulkanExecutionBundle>(
-            m_command_backend, m_backing_access, m_descriptor_backend, m_pipeline_backend,
-            m_queue, m_queue_family_index, m_device_generation, request,
+            m_command_backend, m_backing_access, m_descriptor_backend, m_sampler_backend,
+            m_pipeline_backend, m_queue, m_queue_family_index, m_device_generation, request,
             m_sink_factory != nullptr ? *m_sink_factory : *this,
             m_attachment_factory.get(), m_state_cache));
 }

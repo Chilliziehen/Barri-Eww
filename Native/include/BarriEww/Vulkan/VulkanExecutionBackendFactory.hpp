@@ -9,6 +9,7 @@
 #include "BarriEww/Vulkan/VulkanDescriptorAllocator.hpp"
 #include "BarriEww/Vulkan/VulkanExecutionBackend.hpp"
 #include "BarriEww/Vulkan/VulkanPipelineAllocator.hpp"
+#include "BarriEww/Vulkan/VulkanSamplerBackend.hpp"
 #include "BarriEww/Vulkan/VulkanSlotResolver.hpp"
 
 #include <cstdint>
@@ -32,6 +33,7 @@ public:
     VulkanExecutionBackendFactory(VulkanCommandBackend& commandBackend,
                                   const VulkanBackingAccess& backingAccess,
                                   VulkanDescriptorBackend& descriptorBackend,
+                                  VulkanSamplerBackend& samplerBackend,
                                   VulkanPipelineBackend& pipelineBackend, VkQueue queue,
                                   std::uint32_t queueFamilyIndex,
                                   std::uint64_t deviceGeneration,
@@ -57,6 +59,7 @@ private:
     VulkanCommandBackend& m_command_backend;
     const VulkanBackingAccess& m_backing_access;
     VulkanDescriptorBackend& m_descriptor_backend;
+    VulkanSamplerBackend& m_sampler_backend;
     VulkanPipelineBackend& m_pipeline_backend;
     VkQueue m_queue;
     std::uint32_t m_queue_family_index;

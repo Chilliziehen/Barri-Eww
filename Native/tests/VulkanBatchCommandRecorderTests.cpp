@@ -31,11 +31,14 @@ using BarriEww::Rendering::Interoperability::RenderingResourceSections;
 using BarriEww::Rendering::Interoperability::SlotSelection;
 using BarriEww::Rendering::Interoperability::CommandStream;
 using BarriEww::Rendering::Interoperability::ImageDescription;
+using BarriEww::Rendering::Interoperability::MaterialRequest;
+using BarriEww::Rendering::Interoperability::MaterialTexture;
 using BarriEww::Rendering::Interoperability::Pipeline;
 using BarriEww::Rendering::Interoperability::RenderTask;
 using BarriEww::Rendering::Interoperability::RenderingCommandLayout;
 using BarriEww::Rendering::Interoperability::ResourceRequestDescription;
 using BarriEww::Rendering::Interoperability::ResourceSlot;
+using BarriEww::Rendering::Interoperability::Sampler;
 using BarriEww::Rendering::Interoperability::ShaderBlob;
 using BarriEww::Rendering::Foundation::ResourceRange;
 using BarriEww::Rendering::Foundation::ResourceRangeKind;
@@ -80,12 +83,58 @@ public:
         ++m_destroy_layout_count;
     }
 
+    void updateDescriptorSets(std::span<const VkWriteDescriptorSet> writes) override {
+        for (const VkWriteDescriptorSet& write : writes) {
+            DescriptorWrite observed;
+            observed.m_binding_number = write.dstBinding;
+            observed.m_array_element = write.dstArrayElement;
+            observed.m_type = write.descriptorType;
+            if (write.pImageInfo != nullptr && write.descriptorCount > 0u) {
+                observed.m_sampler = write.pImageInfo->sampler;
+                observed.m_image_view = write.pImageInfo->imageView;
+                observed.m_image_layout = write.pImageInfo->imageLayout;
+            }
+            m_writes.push_back(observed);
+        }
+    }
+
+    /** One descriptor write the backend was asked to apply. */
+    struct DescriptorWrite {
+        std::uint32_t m_binding_number = 0u;
+        std::uint32_t m_array_element = 0u;
+        VkDescriptorType m_type = VK_DESCRIPTOR_TYPE_MAX_ENUM;
+        VkSampler m_sampler = VK_NULL_HANDLE;
+        VkImageView m_image_view = VK_NULL_HANDLE;
+        VkImageLayout m_image_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    };
+
     std::uint32_t m_last_binding_count = 0u;
     std::uint32_t m_destroy_pool_count = 0u;
     std::uint32_t m_destroy_layout_count = 0u;
+    std::vector<DescriptorWrite> m_writes;
 
 private:
     bool m_is_failing;
+};
+
+/** Fake sampler backend: hands out incrementing handles and counts destroy calls. */
+class FakeSamplerBackend final : public VulkanSamplerBackend {
+public:
+    std::expected<VkSampler, std::string_view> createSampler(
+        const VkSamplerCreateInfo& createInfo) override {
+        m_last_create_info = createInfo;
+        ++m_create_count;
+        return reinterpret_cast<VkSampler>(static_cast<std::uintptr_t>(300u + m_create_count));
+    }
+
+    void destroySampler(VkSampler sampler) noexcept override {
+        (void) sampler;
+        ++m_destroy_count;
+    }
+
+    std::uint32_t m_create_count = 0u;
+    std::uint32_t m_destroy_count = 0u;
+    VkSamplerCreateInfo m_last_create_info{};
 };
 
 class FakeBackingAccess final : public VulkanBackingAccess {
@@ -98,11 +147,13 @@ public:
 
     std::optional<VulkanImageHandles> getImage(
         std::uint64_t backingIdentifier) const noexcept override {
-        if (backingIdentifier != 2u) {
+        /* Backing 2 is the depth attachment of the scope tests; backing 3 is the sampled texture. */
+        if (backingIdentifier != 2u && backingIdentifier != 3u) {
             return std::nullopt;
         }
         VulkanImageHandles handles;
-        handles.m_image = reinterpret_cast<VkImage>(static_cast<std::uintptr_t>(22u));
+        handles.m_image = reinterpret_cast<VkImage>(
+            static_cast<std::uintptr_t>(backingIdentifier == 2u ? 22u : 33u));
         return handles;
     }
 };
@@ -120,6 +171,10 @@ public:
         (void) mipLevelCount;
         (void) baseArrayLayer;
         (void) arrayLayerCount;
+        if (m_transition_count == 0u) {
+            m_first_old_layout = oldLayout;
+            m_first_new_layout = newLayout;
+        }
         ++m_transition_count;
         m_last_old_layout = oldLayout;
         m_last_new_layout = newLayout;
@@ -136,6 +191,8 @@ public:
 
     std::uint32_t m_begin_rendering_count = 0u;
     std::uint32_t m_transition_count = 0u;
+    VkImageLayout m_first_old_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImageLayout m_first_new_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     VkImageLayout m_last_old_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     VkImageLayout m_last_new_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     std::uint32_t m_end_rendering_count = 0u;
@@ -221,9 +278,15 @@ public:
                           std::span<const std::byte>) noexcept override {
     }
 
-    void cmdBindDescriptorSets(VkPipelineBindPoint, VkDescriptorSet, std::uint32_t,
+    void cmdBindDescriptorSets(VkPipelineBindPoint, VkPipelineLayout pipelineLayout,
+                               VkDescriptorSet, std::uint32_t,
                                std::span<const std::uint32_t>) noexcept override {
+        m_last_bound_layout = pipelineLayout;
+        ++m_bind_count;
     }
+
+    std::uint32_t m_bind_count = 0u;
+    VkPipelineLayout m_last_bound_layout = VK_NULL_HANDLE;
 
     std::uint32_t m_clear_count = 0u;
     std::uint32_t m_color_clear_count = 0u;
@@ -366,6 +429,46 @@ RenderingMaterialSections makeFullMaterialSections(std::vector<std::byte>& dataB
     return materials;
 }
 
+/**
+ * The full material plus one material request for the given selection whose single texture is the
+ * colour image {5, 4, 9}, sampled by a linear clamp-to-edge sampler.
+ */
+RenderingMaterialSections makeSampledMaterialSections(std::vector<std::byte>& dataBytes,
+                                                      std::uint64_t selectionIdentifier) {
+    RenderingMaterialSections materials = makeFullMaterialSections(dataBytes);
+    MaterialRequest request;
+    request.m_selection_identifier = selectionIdentifier;
+    request.m_shader_version = 3u;
+    request.m_interface_version = 2u;
+    request.m_parameter_handle = Foundation::ResourceHandle{5u, 6u, 9u,
+                                                           Foundation::ResourceKind::BUFFER};
+    request.m_parameter_range = ResourceRange{Foundation::ResourceRangeKind::BUFFER_BYTES, 0u, 0u,
+                                              0u, 0u, 0u, 0u, 16u};
+    request.m_binding_layout_index = 0u;
+    request.m_pipeline_index = 0u;
+    request.m_texture_window = PlanWindow{0u, 1u};
+    materials.m_material_requests.push_back(request);
+    MaterialTexture texture;
+    texture.m_channel_identifier = 1u;
+    texture.m_texture_handle = Foundation::ResourceHandle{5u, 4u, 9u,
+                                                          Foundation::ResourceKind::IMAGE};
+    texture.m_texture_range = ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 1u, 0u, 1u, 0u, 1u, 0u, 0u};
+    texture.m_sampler_index = 0u;
+    texture.m_layout_binding_number = 7u;
+    texture.m_view_kind = Bindings::m_view_kind_image_two_dimensional;
+    texture.m_element_index = 0u;
+    materials.m_material_textures.push_back(texture);
+    Sampler sampler;
+    sampler.m_min_filter = Bindings::SamplerFilter::LINEAR;
+    sampler.m_mag_filter = Bindings::SamplerFilter::LINEAR;
+    sampler.m_address_u = Bindings::SamplerAddressMode::CLAMP_TO_EDGE;
+    sampler.m_address_v = Bindings::SamplerAddressMode::CLAMP_TO_EDGE;
+    sampler.m_address_w = Bindings::SamplerAddressMode::CLAMP_TO_EDGE;
+    materials.m_samplers.push_back(sampler);
+    return materials;
+}
+
 Rendering::Interoperability::SubmissionBatch makeSubmissionBatch(std::uint64_t batchIdentifier,
                                                                  std::uint64_t passIdentifier,
                                                                  std::uint32_t taskCount) {
@@ -427,6 +530,21 @@ RenderingResourceSections makeImageResources() {
     imageDescription.m_dimension = Resources::ImageDimension::TWO_DIMENSIONAL;
     imageDescription.m_usage_mask = 4u | 256u;
     resources.m_image_descriptions.push_back(imageDescription);
+    return resources;
+}
+
+/** Resources of the scope tests plus the colour image the sampled material reads (description 1). */
+RenderingResourceSections makeSampledResources() {
+    RenderingResourceSections resources = makeImageResources();
+    ResourceRequestDescription textureRequest;
+    textureRequest.m_resource_handle = Foundation::ResourceHandle{5u, 4u, 9u,
+                                                                 Foundation::ResourceKind::IMAGE};
+    textureRequest.m_description_kind = 1u;
+    textureRequest.m_description_index = 1u;
+    resources.m_requests.push_back(textureRequest);
+    ImageDescription textureDescription = resources.m_image_descriptions.front();
+    textureDescription.m_format = 1u; // R8G8B8A8_UNORM
+    resources.m_image_descriptions.push_back(textureDescription);
     return resources;
 }
 
@@ -519,6 +637,201 @@ TEST_CASE("Batch recorder materializes sets and pipelines then records commands"
     REQUIRE(slotObjects.m_set_layouts_by_plan.count(9u) == 1u);
     REQUIRE(slotObjects.m_pipelines.count(500u) == 1u);
     REQUIRE(sink.m_clear_count == 1u);
+}
+
+TEST_CASE("Batch recorder writes sampled textures into the materialized set and moves them through "
+          "the shader-read layout") {
+    FakeDescriptorBackend descriptorBackend;
+    VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+    FakePipelineBackend pipelineBackend;
+    VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
+    FakeSamplerBackend samplerBackend;
+    VulkanSamplerAllocator samplerAllocator(samplerBackend);
+    FakeBackingAccess backingAccess;
+    FakeCommandSink sink;
+    FakeAttachmentFactory attachmentFactory(900u);
+    VulkanSlotObjects slotObjects;
+    const std::uint32_t colourAspectKey = static_cast<std::uint32_t>(VK_IMAGE_ASPECT_COLOR_BIT);
+    VulkanImageStateCache stateCache;
+    stateCache.record(3u, colourAspectKey, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    const RenderingResourceSections resources = makeSampledResources();
+    std::vector<std::byte> materialDataBytes;
+    const RenderingMaterialSections materials = makeSampledMaterialSections(materialDataBytes,
+                                                                           400u);
+
+    RenderingEnqueueSections enqueue;
+    SlotSelection bindingSlot;
+    bindingSlot.m_selection_identifier = 400u;
+    bindingSlot.m_plan_identifier = 9u;
+    enqueue.m_binding_slots.push_back(bindingSlot);
+    ResourceSlot imageSlot;
+    imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
+                                                             Foundation::ResourceKind::IMAGE};
+    imageSlot.m_resource_range = ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 2u, 0u, 1u, 0u, 1u, 0u, 0u};
+    imageSlot.m_view_format = 5u;
+    imageSlot.m_view_kind = 3u;
+    imageSlot.m_table_entry_identifier = 1u;
+    enqueue.m_resource_slots.push_back(imageSlot);
+    std::vector<std::byte> commandBytes(48u, std::byte{0});
+    writeUint16(commandBytes, 0u, RenderingCommandLayout::m_opcode_clear_depth_stencil_image);
+    writeUint32(commandBytes, 4u, 48u);
+    writeUint32(commandBytes, 8u, 0u);
+    writeUint32(commandBytes, 12u, 7u);
+    writeUint32(commandBytes, 16u, 0x3F800000u);
+    writeUint32(commandBytes, 24u, 2u);
+    writeUint32(commandBytes, 32u, 1u);
+    writeUint32(commandBytes, 40u, 1u);
+    enqueue.m_command_bytes = commandBytes;
+    CommandStream stream;
+    stream.m_command_blob_relative_offset = 0u;
+    stream.m_byte_count = 48u;
+    enqueue.m_command_streams.push_back(stream);
+    RenderTask task;
+    task.m_task_identifier = 1000u;
+    task.m_pass_identifier = 7u;
+    task.m_batch_identifier = 200u;
+    task.m_command_stream_index = 0u;
+    task.m_task_kind = RenderTask::m_kind_graphics;
+    enqueue.m_render_tasks.push_back(task);
+    enqueue.m_submission_batches.push_back(makeSubmissionBatch(200u, 7u, 1u));
+
+    FrameResourceEntry depthEntry;
+    depthEntry.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
+                                                             Foundation::ResourceKind::IMAGE};
+    depthEntry.m_backing_identifier = 2u;
+    depthEntry.m_backing_generation = 1u;
+    depthEntry.m_table_entry_identifier = 1u;
+    FrameResourceEntry textureEntry;
+    textureEntry.m_resource_handle = Foundation::ResourceHandle{5u, 4u, 9u,
+                                                               Foundation::ResourceKind::IMAGE};
+    textureEntry.m_resource_range = ResourceRange{
+        Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 1u, 0u, 1u, 0u, 1u, 0u, 0u};
+    textureEntry.m_backing_identifier = 3u;
+    textureEntry.m_backing_generation = 1u;
+    textureEntry.m_table_entry_identifier = 2u;
+    FrameResourceTable table(1u, {depthEntry, textureEntry});
+    table.retainMaterialSections(
+        std::make_shared<const RenderingMaterialSections>(materials), materialDataBytes);
+    {
+        const VulkanBatchCommandRecorderInput recorderInput{
+            table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+            slotObjects, &sink, /*sinkFactory=*/nullptr, &attachmentFactory, &stateCache,
+            &samplerAllocator};
+        VulkanBatchCommandRecorder recorder(recorderInput);
+
+        const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
+        if (!recordResult.has_value()) {
+            UNSCOPED_INFO("record error: " << recordResult.error());
+        }
+        REQUIRE(recordResult.has_value());
+        REQUIRE(recorder.getMaterializedTextureCount() == 1u);
+        REQUIRE(descriptorBackend.m_writes.size() == 1u);
+        REQUIRE(descriptorBackend.m_writes[0].m_binding_number == 7u);
+        REQUIRE(descriptorBackend.m_writes[0].m_array_element == 0u);
+        REQUIRE(descriptorBackend.m_writes[0].m_type
+                == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
+        REQUIRE(descriptorBackend.m_writes[0].m_image_layout
+                == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        REQUIRE(descriptorBackend.m_writes[0].m_sampler
+                == reinterpret_cast<VkSampler>(static_cast<std::uintptr_t>(301u)));
+        REQUIRE(descriptorBackend.m_writes[0].m_image_view
+                == reinterpret_cast<VkImageView>(static_cast<std::uintptr_t>(900u)));
+        REQUIRE(attachmentFactory.m_create_count == 1u);
+        REQUIRE(samplerBackend.m_create_count == 1u);
+        REQUIRE(samplerBackend.m_last_create_info.minFilter == VK_FILTER_LINEAR);
+        REQUIRE(samplerBackend.m_last_create_info.addressModeU
+                == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
+        /* The texture leaves in the layout the cache recorded and comes back to it, around the
+           commands that read it. */
+        REQUIRE(sink.m_transition_count == 2u);
+        REQUIRE(sink.m_first_old_layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        REQUIRE(sink.m_first_new_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        REQUIRE(sink.m_last_old_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        REQUIRE(sink.m_last_new_layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        REQUIRE(sink.m_clear_count == 1u);
+        REQUIRE(stateCache.find(3u, colourAspectKey).value()
+                == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        REQUIRE(samplerBackend.m_destroy_count == 0u);
+        REQUIRE(attachmentFactory.m_destroy_count == 0u);
+    }
+    /* The recorder owned the view and the sampler; both go with it. */
+    REQUIRE(samplerBackend.m_destroy_count == 1u);
+    REQUIRE(attachmentFactory.m_destroy_count == 1u);
+    REQUIRE(descriptorBackend.m_destroy_pool_count == 1u);
+}
+
+TEST_CASE("Batch recorder refuses sampled textures it cannot place") {
+    const std::uint32_t colourAspectKey = static_cast<std::uint32_t>(VK_IMAGE_ASPECT_COLOR_BIT);
+    const auto recordWith = [&](VulkanImageStateCache* stateCache,
+                                VulkanSamplerAllocator* samplerAllocator,
+                                FakeCommandSink& sink) -> std::expected<void, std::string_view> {
+        FakeDescriptorBackend descriptorBackend;
+        VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+        FakePipelineBackend pipelineBackend;
+        VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
+        FakeBackingAccess backingAccess;
+        FakeAttachmentFactory attachmentFactory(900u);
+        VulkanSlotObjects slotObjects;
+        const RenderingResourceSections resources = makeSampledResources();
+        std::vector<std::byte> materialDataBytes;
+        const RenderingMaterialSections materials =
+            makeSampledMaterialSections(materialDataBytes, 400u);
+        RenderingEnqueueSections enqueue;
+        SlotSelection bindingSlot;
+        bindingSlot.m_selection_identifier = 400u;
+        bindingSlot.m_plan_identifier = 9u;
+        enqueue.m_binding_slots.push_back(bindingSlot);
+        enqueue.m_submission_batches.push_back(makeSubmissionBatch(200u, 7u, 0u));
+        FrameResourceEntry textureEntry;
+        textureEntry.m_resource_handle = Foundation::ResourceHandle{5u, 4u, 9u,
+                                                                   Foundation::ResourceKind::IMAGE};
+        textureEntry.m_resource_range = ResourceRange{
+            Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 1u, 0u, 1u, 0u, 1u, 0u, 0u};
+        textureEntry.m_backing_identifier = 3u;
+        textureEntry.m_backing_generation = 1u;
+        textureEntry.m_table_entry_identifier = 2u;
+        FrameResourceTable table(1u, {textureEntry});
+        table.retainMaterialSections(
+            std::make_shared<const RenderingMaterialSections>(materials), materialDataBytes);
+        const VulkanBatchCommandRecorderInput recorderInput{
+            table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+            slotObjects, &sink, nullptr, &attachmentFactory, stateCache, samplerAllocator};
+        VulkanBatchCommandRecorder recorder(recorderInput);
+        return recorder.recordBatch(200u, VK_NULL_HANDLE);
+    };
+
+    SECTION("a texture without a known layout is refused and never transitioned") {
+        FakeSamplerBackend samplerBackend;
+        VulkanSamplerAllocator samplerAllocator(samplerBackend);
+        VulkanImageStateCache stateCache;
+        FakeCommandSink sink;
+        const auto recordResult = recordWith(&stateCache, &samplerAllocator, sink);
+        REQUIRE_FALSE(recordResult.has_value());
+        REQUIRE(recordResult.error() == std::string_view("sampled texture has no known layout"));
+        REQUIRE(sink.m_transition_count == 0u);
+        REQUIRE(stateCache.find(3u, colourAspectKey) == std::nullopt);
+    }
+    SECTION("a texture already shader-read needs no transition") {
+        FakeSamplerBackend samplerBackend;
+        VulkanSamplerAllocator samplerAllocator(samplerBackend);
+        VulkanImageStateCache stateCache;
+        stateCache.record(3u, colourAspectKey, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        FakeCommandSink sink;
+        REQUIRE(recordWith(&stateCache, &samplerAllocator, sink).has_value());
+        REQUIRE(sink.m_transition_count == 0u);
+        REQUIRE(stateCache.find(3u, colourAspectKey).value()
+                == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    }
+    SECTION("without a sampler allocator nothing is written") {
+        VulkanImageStateCache stateCache;
+        stateCache.record(3u, colourAspectKey, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        FakeCommandSink sink;
+        const auto recordResult = recordWith(&stateCache, nullptr, sink);
+        REQUIRE_FALSE(recordResult.has_value());
+        REQUIRE(recordResult.error().find("sampler") != std::string_view::npos);
+        REQUIRE(sink.m_transition_count == 0u);
+    }
 }
 
 TEST_CASE("Batch recorder reports missing material sections and allocation failures") {

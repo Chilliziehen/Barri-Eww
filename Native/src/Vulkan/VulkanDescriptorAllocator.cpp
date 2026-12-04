@@ -71,6 +71,27 @@ VulkanDescriptorAllocator::allocate(std::span<const VulkanDescriptorBindingInput
     return handles;
 }
 
+void VulkanDescriptorAllocator::writeCombinedImageSampler(VkDescriptorSet descriptorSet,
+                                                          std::uint32_t bindingNumber,
+                                                          std::uint32_t arrayElement,
+                                                          VkSampler sampler, VkImageView imageView,
+                                                          VkImageLayout imageLayout) {
+    VkDescriptorImageInfo imageInfo{};
+    imageInfo.sampler = sampler;
+    imageInfo.imageView = imageView;
+    imageInfo.imageLayout = imageLayout;
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = descriptorSet;
+    write.dstBinding = bindingNumber;
+    write.dstArrayElement = arrayElement;
+    write.descriptorCount = 1u;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &imageInfo;
+    const std::array<VkWriteDescriptorSet, 1> writes{write};
+    m_backend.updateDescriptorSets(writes);
+}
+
 void VulkanDescriptorAllocator::release(VulkanDescriptorSetHandles& handles) noexcept {
     if (handles.m_pool != VK_NULL_HANDLE) {
         m_backend.destroyPool(handles.m_pool);

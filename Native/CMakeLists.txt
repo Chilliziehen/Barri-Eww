@@ -116,6 +116,9 @@ if(BARRIEWW_BACKEND_VULKAN)
             src/Vulkan/RenderingCommandDispatcher.cpp
             src/Vulkan/VulkanDescriptorMapping.cpp
             src/Vulkan/VulkanDescriptorAllocator.cpp
+            src/Vulkan/VulkanSamplerMapping.cpp
+            src/Vulkan/VulkanSamplerAllocator.cpp
+            src/Vulkan/VkDeviceSamplerBackend.cpp
             src/Vulkan/VulkanPipelineMapping.cpp
             src/Vulkan/VulkanPipelineAllocator.cpp
             src/Vulkan/VulkanBatchCommandRecorder.cpp

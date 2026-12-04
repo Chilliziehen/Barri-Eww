@@ -219,6 +219,9 @@ public:
         return VK_NULL_HANDLE;
     }
     void destroyPool(VkDescriptorPool pool) noexcept override { (void) pool; }
+    void updateDescriptorSets(std::span<const VkWriteDescriptorSet> writes) override {
+        (void) writes;
+    }
     void destroySetLayout(VkDescriptorSetLayout setLayout) noexcept override {
         (void) setLayout;
     }
@@ -248,6 +251,16 @@ public:
     void destroyShaderModule(VkShaderModule shaderModule) noexcept override {
         (void) shaderModule;
     }
+};
+
+class FakeSamplerBackend final : public VulkanSamplerBackend {
+public:
+    std::expected<VkSampler, std::string_view> createSampler(
+        const VkSamplerCreateInfo& createInfo) override {
+        (void) createInfo;
+        return VK_NULL_HANDLE;
+    }
+    void destroySampler(VkSampler sampler) noexcept override { (void) sampler; }
 };
 
 std::shared_ptr<RenderingRuntime> makeRuntime() {
@@ -284,11 +297,13 @@ TEST_CASE("Runtime binder attaches the whole Vulkan path") {
     FakeCommandBackend commandBackend;
     FakeUploadBackend uploadBackend;
     FakeDescriptorBackend descriptorBackend;
+    FakeSamplerBackend samplerBackend;
     FakePipelineBackend pipelineBackend;
     {
         auto runtime = makeRuntime();
         VulkanRuntimeBinder binder(bufferAllocator, imageAllocator, commandBackend, uploadBackend,
-                                   descriptorBackend, pipelineBackend, VK_NULL_HANDLE, 0u, 7u);
+                                   descriptorBackend, samplerBackend, pipelineBackend,
+                                   VK_NULL_HANDLE, 0u, 7u);
 
         REQUIRE(binder.bind(*runtime));
 

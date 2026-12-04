@@ -164,11 +164,12 @@ public:
         m_last_push_byte_count = data.size();
     }
 
-    void cmdBindDescriptorSets(VkPipelineBindPoint bindPoint, VkDescriptorSet descriptorSet,
-                               std::uint32_t firstSet,
+    void cmdBindDescriptorSets(VkPipelineBindPoint bindPoint, VkPipelineLayout pipelineLayout,
+                               VkDescriptorSet descriptorSet, std::uint32_t firstSet,
                                std::span<const std::uint32_t> dynamicOffsets) noexcept override {
         m_bind_count++;
         m_last_bind_point = bindPoint;
+        m_last_bound_layout = pipelineLayout;
         m_last_descriptor_set = descriptorSet;
         m_last_first_set = firstSet;
         m_last_dynamic_offsets.assign(dynamicOffsets.begin(), dynamicOffsets.end());
@@ -191,6 +192,7 @@ public:
     std::size_t m_last_push_byte_count = 0u;
     std::uint32_t m_bind_count = 0u;
     VkPipelineBindPoint m_last_bind_point = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    VkPipelineLayout m_last_bound_layout = VK_NULL_HANDLE;
     VkDescriptorSet m_last_descriptor_set = VK_NULL_HANDLE;
     std::uint32_t m_last_first_set = 0u;
     std::vector<std::uint32_t> m_last_dynamic_offsets;
@@ -381,38 +383,83 @@ TEST_CASE("Push constants fail explicitly while no pipeline layout is bound") {
     REQUIRE(sink.m_last_push_byte_count == 8u);
 }
 
-TEST_CASE("Resource binding fails explicitly while no descriptor set is allocated") {
+TEST_CASE("Resource binding resolves the batch's binding slot and needs a pipeline layout") {
     const FakeSlotResolverAccess backingAccess;
     const RenderingResourceSections resources;
     const std::vector<FrameResourceEntry> entries;
-    const VulkanSlotResolver resolver(backingAccess, entries, resources);
     const std::vector<ResourceSlot> slots;
     FakeCommandSink sink;
     RenderingCommandBindingState bindingState;
-    RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+    VulkanSlotObjects slotObjects;
+    const VkDescriptorSet materializedSet =
+        reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(44u));
+    const VkPipelineLayout materializedLayout =
+        reinterpret_cast<VkPipelineLayout>(static_cast<std::uintptr_t>(55u));
 
     std::vector<std::byte> stream(32u, std::byte{0});
     writeUint16(stream, 0u, RenderingCommandLayout::m_opcode_bind_resource_bindings);
     writeUint32(stream, 4u, 32u);
-    writeUint32(stream, 8u, 7u);
+    writeUint32(stream, 8u, 0u);
     writeUint32(stream, 12u, RenderingCommandLayout::m_bind_point_graphics);
     writeUint32(stream, 16u, 0u);
     writeUint32(stream, 20u, 2u);
     writeUint32(stream, 24u, 64u);
     writeUint32(stream, 28u, 128u);
     const std::vector<RenderingCommandView> commands = parseCommands(stream, 32u);
+    Rendering::Interoperability::SlotSelection bindingSlot;
+    bindingSlot.m_selection_identifier = 400u;
+    bindingSlot.m_plan_identifier = 9u;
+    const std::vector<Rendering::Interoperability::SlotSelection> bindingSlots{bindingSlot};
 
-    REQUIRE_FALSE(dispatcher.dispatch(commands).has_value());
-    REQUIRE(sink.m_bind_count == 0u);
-
-    bindingState.m_graphics_descriptor_set =
-        reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(44u));
-    REQUIRE(dispatcher.dispatch(commands).has_value());
-    REQUIRE(sink.m_bind_count == 1u);
-    REQUIRE(sink.m_last_bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS);
-    REQUIRE(sink.m_last_descriptor_set
-            == reinterpret_cast<VkDescriptorSet>(static_cast<std::uintptr_t>(44u)));
-    REQUIRE(sink.m_last_dynamic_offsets == std::vector<std::uint32_t>{64u, 128u});
+    SECTION("no binding slot in the batch") {
+        const VulkanSlotResolver resolver(backingAccess, entries, resources, &slotObjects);
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink);
+        const auto result = dispatcher.dispatch(commands);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error().find("outside the batch's binding slots")
+                != std::string_view::npos);
+        REQUIRE(sink.m_bind_count == 0u);
+    }
+    SECTION("binding slot present but not materialized") {
+        const VulkanSlotResolver resolver(backingAccess, entries, resources, &slotObjects);
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink, {}, bindingSlots);
+        const auto result = dispatcher.dispatch(commands);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(sink.m_bind_count == 0u);
+    }
+    SECTION("materialized slot without a bound pipeline layout") {
+        slotObjects.registerBinding(400u, materializedSet);
+        const VulkanSlotResolver resolver(backingAccess, entries, resources, &slotObjects);
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink, {}, bindingSlots);
+        const auto result = dispatcher.dispatch(commands);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error().find("pipeline layout") != std::string_view::npos);
+        REQUIRE(sink.m_bind_count == 0u);
+    }
+    SECTION("materialized slot with a bound pipeline layout") {
+        slotObjects.registerBinding(400u, materializedSet);
+        bindingState.m_graphics_pipeline_layout = materializedLayout;
+        const VulkanSlotResolver resolver(backingAccess, entries, resources, &slotObjects);
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink, {}, bindingSlots);
+        REQUIRE(dispatcher.dispatch(commands).has_value());
+        REQUIRE(sink.m_bind_count == 1u);
+        REQUIRE(sink.m_last_bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS);
+        /* The layout travels with the set: vkCmdBindDescriptorSets rejects a null layout. */
+        REQUIRE(sink.m_last_bound_layout == materializedLayout);
+        REQUIRE(sink.m_last_descriptor_set == materializedSet);
+        REQUIRE(sink.m_last_dynamic_offsets == std::vector<std::uint32_t>{64u, 128u});
+    }
+    SECTION("a slot index past the batch's binding slots is refused even when materialized") {
+        slotObjects.registerBinding(400u, materializedSet);
+        bindingState.m_graphics_pipeline_layout = materializedLayout;
+        std::vector<std::byte> strayStream = stream;
+        writeUint32(strayStream, 8u, 7u);
+        const VulkanSlotResolver resolver(backingAccess, entries, resources, &slotObjects);
+        RenderingCommandDispatcher dispatcher(resolver, slots, bindingState, sink, {}, bindingSlots);
+        const auto result = dispatcher.dispatch(parseCommands(strayStream, 32u));
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(sink.m_bind_count == 0u);
+    }
 }
 
 namespace {

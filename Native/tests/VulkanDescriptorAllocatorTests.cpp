@@ -79,10 +79,24 @@ public:
         ++m_destroy_pool_count;
     }
 
+    void updateDescriptorSets(std::span<const VkWriteDescriptorSet> writes) override {
+        for (const VkWriteDescriptorSet& write : writes) {
+            m_last_write = write;
+            if (write.pImageInfo != nullptr && write.descriptorCount > 0u) {
+                m_last_image_info = *write.pImageInfo;
+            }
+        }
+        m_write_count += static_cast<std::uint32_t>(writes.size());
+    }
+
     void destroySetLayout(VkDescriptorSetLayout setLayout) noexcept override {
         (void) setLayout;
         ++m_destroy_layout_count;
     }
+
+    std::uint32_t m_write_count = 0u;
+    VkWriteDescriptorSet m_last_write{};
+    VkDescriptorImageInfo m_last_image_info{};
 
     std::uint32_t m_layout_count = 0u;
     std::uint32_t m_pool_count = 0u;
@@ -185,6 +199,29 @@ TEST_CASE("Descriptor allocator creates a layout pool and set") {
     allocator.release(handles.value());
     REQUIRE(backend.m_destroy_pool_count == 1u);
     REQUIRE(backend.m_destroy_layout_count == 1u);
+}
+
+TEST_CASE("Descriptor allocator writes one combined image sampler into an allocated set") {
+    FakeDescriptorBackend backend;
+    VulkanDescriptorAllocator allocator(backend);
+    const std::vector<VulkanDescriptorBindingInput> bindings{makeCombinedImageSamplerBinding()};
+    auto handles = allocator.allocate(bindings, 0u);
+    REQUIRE(handles.has_value());
+    const VkSampler sampler = reinterpret_cast<VkSampler>(static_cast<std::uintptr_t>(70u));
+    const VkImageView view = reinterpret_cast<VkImageView>(static_cast<std::uintptr_t>(71u));
+
+    allocator.writeCombinedImageSampler(handles->m_set, 7u, 1u, sampler, view,
+                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+    REQUIRE(backend.m_write_count == 1u);
+    REQUIRE(backend.m_last_write.dstSet == handles->m_set);
+    REQUIRE(backend.m_last_write.dstBinding == 7u);
+    REQUIRE(backend.m_last_write.dstArrayElement == 1u);
+    REQUIRE(backend.m_last_write.descriptorCount == 1u);
+    REQUIRE(backend.m_last_write.descriptorType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
+    REQUIRE(backend.m_last_image_info.sampler == sampler);
+    REQUIRE(backend.m_last_image_info.imageView == view);
+    REQUIRE(backend.m_last_image_info.imageLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
 TEST_CASE("Descriptor allocator rolls back every failure path") {

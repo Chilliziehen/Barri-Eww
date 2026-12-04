@@ -191,6 +191,17 @@ std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchPushCo
 
 std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchBindResourceBindings(
     const Rendering::Interoperability::RenderingCommandView& command) {
+    const std::uint32_t bindingSlot = readUint32(
+        command.m_payload,
+        Rendering::Interoperability::RenderingCommandLayout::m_bind_bindings_slot_offset);
+    if (bindingSlot >= m_binding_slots.size()) {
+        return std::unexpected("resource binding names a slot outside the batch's binding slots");
+    }
+    /* The slot names a materialized set by its selection identity, like a pipeline slot. */
+    const auto descriptorSet = m_slot_resolver.resolveBinding(m_binding_slots[bindingSlot]);
+    if (!descriptorSet.has_value()) {
+        return std::unexpected(descriptorSet.error());
+    }
     const std::uint32_t bindPoint = readUint32(
         command.m_payload,
         Rendering::Interoperability::RenderingCommandLayout::m_bind_bindings_bind_point_offset);
@@ -205,17 +216,14 @@ std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchBindRe
         && bindPoint != Rendering::Interoperability::RenderingCommandLayout::m_bind_point_compute) {
         return std::unexpected("resource binding names an unknown bind point");
     }
-    VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
-    VkPipelineBindPoint vulkanBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    if (bindPoint == Rendering::Interoperability::RenderingCommandLayout::
-            m_bind_point_graphics) {
-        descriptorSet = m_binding_state.m_graphics_descriptor_set;
-    } else {
-        descriptorSet = m_binding_state.m_compute_descriptor_set;
-        vulkanBindPoint = VK_PIPELINE_BIND_POINT_COMPUTE;
-    }
-    if (descriptorSet == VK_NULL_HANDLE) {
-        return std::unexpected("resource binding needs an allocated descriptor set");
+    const bool isGraphics = bindPoint == Rendering::Interoperability::RenderingCommandLayout::
+        m_bind_point_graphics;
+    const VkPipelineLayout pipelineLayout = isGraphics
+        ? m_binding_state.m_graphics_pipeline_layout
+        : m_binding_state.m_compute_pipeline_layout;
+    /* vkCmdBindDescriptorSets takes the layout the set is compatible with; null is not legal. */
+    if (pipelineLayout == VK_NULL_HANDLE) {
+        return std::unexpected("resource binding needs a bound pipeline layout");
     }
     std::vector<std::uint32_t> dynamicOffsets;
     dynamicOffsets.reserve(dynamicOffsetCount);
@@ -226,7 +234,9 @@ std::expected<void, std::string_view> RenderingCommandDispatcher::dispatchBindRe
                     m_bind_bindings_dynamic_offsets_offset
                 + 4u * offsetIndex));
     }
-    m_sink.cmdBindDescriptorSets(vulkanBindPoint, descriptorSet, firstSet, dynamicOffsets);
+    m_sink.cmdBindDescriptorSets(
+        isGraphics ? VK_PIPELINE_BIND_POINT_GRAPHICS : VK_PIPELINE_BIND_POINT_COMPUTE,
+        pipelineLayout, descriptorSet.value(), firstSet, dynamicOffsets);
     return std::expected<void, std::string_view>{};
 }
 
