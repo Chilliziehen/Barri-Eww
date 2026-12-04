@@ -77,7 +77,8 @@ class HostCompositeFrameTests {
         assertEquals(1, frame.getTaskBatch().getTasks().size());
         assertEquals(RenderTaskKind.COPY, frame.getTaskBatch().getTasks().get(0).getTaskKind());
         assertEquals(1, frame.getTaskBatch().getCommandStreams().size());
-        assertEquals(96L, frame.getTaskBatch().getCommandStreams().get(0).byteSize());
+        /* The bare CopyImage command: the runtime parses commands, not the writer's lane header. */
+        assertEquals(64L, frame.getTaskBatch().getCommandStreams().get(0).byteSize());
         assertEquals(9001L, frame.getSourceRegistrationToken());
         assertEquals(9002L, frame.getDestinationRegistrationToken());
         assertEquals(1, frame.getFramePlan().getOutputDeclarations().size());
@@ -105,13 +106,15 @@ class HostCompositeFrameTests {
     }
 
     @Test
-    void copyCommandStreamStartsWithTheBecsHeader() throws Exception {
+    void copyCommandStreamStartsWithTheCommandHeader() throws Exception {
         HostCompositeFrame frame = prepareFrame();
-        byte[] streamBytes = new byte[4];
-        for (int byteIndex = 0; byteIndex < 4; byteIndex++) {
+        byte[] streamBytes = new byte[8];
+        for (int byteIndex = 0; byteIndex < 8; byteIndex++) {
             streamBytes[byteIndex] = frame.getTaskBatch().getCommandStreams().get(0)
                     .get(java.lang.foreign.ValueLayout.JAVA_BYTE, byteIndex);
         }
-        assertArrayEquals(new byte[] {0x42, 0x45, 0x43, 0x53}, streamBytes);
+        /* Opcode 0x0041 (CopyImage), a zero reserved word and the 64-byte command size. */
+        assertArrayEquals(new byte[] {0x41, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00},
+                streamBytes);
     }
 }

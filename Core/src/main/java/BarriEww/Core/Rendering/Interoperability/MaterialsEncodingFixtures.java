@@ -233,17 +233,19 @@ public final class MaterialsEncodingFixtures
     }
 
     /**
-     * @return List<SlotSelection> Pipeline slots this material provides, in bind order
+     * @return List<SlotSelection> Pipeline slots this material provides, in bind order; the plan
+     *         names the pipeline record by identity
      */
     public List<SlotSelection> pipelineSlots() {
-        return List.of(new SlotSelection(m_pipeline_identifier, m_selection_identifier));
+        return List.of(new SlotSelection(m_selection_identifier, m_pipeline_identifier));
     }
 
     /**
-     * @return List<SlotSelection> Binding slots this material provides, in bind order
+     * @return List<SlotSelection> Binding slots this material provides, in bind order; the plan
+     *         names the binding layout record by identity
      */
     public List<SlotSelection> bindingSlots() {
-        return List.of(new SlotSelection(m_binding_layout_identifier, m_selection_identifier));
+        return List.of(new SlotSelection(m_selection_identifier, m_binding_layout_identifier));
     }
 
     private static void writeHandle(MemorySegment section, long offset, ResourceHandle handle,

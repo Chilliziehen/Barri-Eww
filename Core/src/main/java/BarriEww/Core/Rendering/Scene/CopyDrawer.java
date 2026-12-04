@@ -1,5 +1,6 @@
 package BarriEww.Core.Rendering.Scene;
 
+import BarriEww.Core.CommandStream.CommandStreamFormat;
 import BarriEww.Core.CommandStream.CommandStreamImageAspect;
 import BarriEww.Core.CommandStream.CommandStreamImageLayout;
 import BarriEww.Core.CommandStream.CommandStreamOpcode;
@@ -24,8 +25,11 @@ import java.util.Objects;
  * carries a CopyImage command stream. It never fabricates uploads or draws.
  */
 public final class CopyDrawer {
-    /** Header plus one CopyImage command. */
-    public static final long m_command_stream_byte_size = 32L + 64L;
+    /** Lane header the reference writer always prepends; it belongs to the BECS 0.1 module format. */
+    private static final long m_lane_header_byte_size =
+            CommandStreamFormat.m_stream_header_byte_size;
+    /** One CopyImage command as the runtime's command interpreter reads it: no lane header. */
+    public static final long m_command_stream_byte_size = 64L;
 
     private final int m_source_slot_index;
     private final int m_destination_slot_index;
@@ -108,21 +112,23 @@ public final class CopyDrawer {
     }
 
     /**
-     * @return byte[] Finished CommandStream carrying one CopyImage command
+     * @return byte[] Finished command stream carrying one CopyImage command. A task stream is the
+     *         bare command sequence the 0.2 runtime parses; the writer's lane header stays out of
+     *         it, otherwise the runtime would read the header as a command and reject the task.
      */
     byte[] buildCommandStream() {
         final byte[] streamBytes = new byte[(int) m_command_stream_byte_size];
         try (Arena arena = Arena.ofConfined()) {
-            final MemorySegment target = arena.allocate(streamBytes.length, 8L);
+            final MemorySegment target =
+                    arena.allocate(m_lane_header_byte_size + m_command_stream_byte_size, 8L);
             final CommandStreamWriter writer = new CommandStreamWriter(target, 0, 0L);
             writer.appendCopyImage(m_source_slot_index, m_destination_slot_index,
                 CommandStreamImageLayout.COLOR_ATTACHMENT,
                 CommandStreamImageLayout.TRANSFER_DESTINATION,
                 CommandStreamImageAspect.m_color, 0, 0, 0, 0, 1, m_copy_width, m_copy_height, 1);
             writer.finish();
-            for (int byteIndex = 0; byteIndex < streamBytes.length; byteIndex++) {
-                streamBytes[byteIndex] = target.get(ValueLayout.JAVA_BYTE, byteIndex);
-            }
+            MemorySegment.copy(target, ValueLayout.JAVA_BYTE, m_lane_header_byte_size, streamBytes,
+                    0, (int) m_command_stream_byte_size);
         }
         return streamBytes;
     }

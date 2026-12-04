@@ -1,4 +1,5 @@
 #include "BarriEww/Rendering/Foundation/ResourceRange.hpp"
+#include "BarriEww/Rendering/Interoperability/ExecutionTicket.hpp"
 #include "BarriEww/Rendering/Interoperability/FrameResourceTable.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingCommandLayout.hpp"
 #include "BarriEww/Rendering/Interoperability/RenderingCommandStream.hpp"
@@ -23,6 +24,7 @@
 #include <cstring>
 #include <expected>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -97,6 +99,59 @@ void writeUint32(std::span<std::byte> bytes, std::size_t offset, std::uint32_t v
         bytes[offset + byteIndex] =
             static_cast<std::byte>((value >> (8u * byteIndex)) & 0xFFu);
     }
+}
+
+void writeUint64(std::span<std::byte> bytes, std::size_t offset, std::uint64_t value) {
+    for (std::size_t byteIndex = 0u; byteIndex < 8u; ++byteIndex) {
+        bytes[offset + byteIndex] =
+            static_cast<std::byte>((value >> (8u * byteIndex)) & 0xFFu);
+    }
+}
+
+/**
+ * @brief Locates one section payload inside a response envelope, using the directory layout the
+ *        boundary writes (type, stride, byte offset, element count and byte size per entry).
+ * @param response Response bytes
+ * @param sectionType Section to find
+ * @return std::span<const std::byte> Section payload, or an empty span
+ */
+std::span<const std::byte> findResponseSection(std::span<const std::byte> response,
+                                               std::uint32_t sectionType) {
+    using BarriEww::Rendering::Interoperability::RenderingProtocol;
+    if (response.size() < RenderingProtocol::m_response_header_byte_size
+        || readUint32(response, RenderingProtocol::m_response_magic_offset)
+            != RenderingProtocol::m_response_magic) {
+        return {};
+    }
+    const std::uint32_t sectionCount =
+        readUint32(response, RenderingProtocol::m_response_section_count_offset);
+    for (std::uint32_t entryIndex = 0u; entryIndex < sectionCount; ++entryIndex) {
+        const std::size_t entryOffset = RenderingProtocol::m_response_header_byte_size
+            + static_cast<std::size_t>(entryIndex) * RenderingProtocol::m_section_entry_byte_size;
+        if (entryOffset + RenderingProtocol::m_section_entry_byte_size > response.size()) {
+            return {};
+        }
+        if (readUint32(response, entryOffset) != sectionType) {
+            continue;
+        }
+        const std::uint64_t byteOffset = readUint64(response, entryOffset + 8u);
+        const std::uint64_t byteSize = readUint64(response, entryOffset + 24u);
+        if (byteOffset > response.size() || byteSize > response.size() - byteOffset) {
+            return {};
+        }
+        return response.subspan(static_cast<std::size_t>(byteOffset),
+                                static_cast<std::size_t>(byteSize));
+    }
+    return {};
+}
+
+/** Prints the detail text of a failed boundary response, so a probe failure names its cause. */
+void printResponseFailure(const char* step, std::uint32_t status,
+                          std::span<const std::byte> response) {
+    const std::span<const std::byte> detail = findResponseSection(
+        response, BarriEww::Rendering::Interoperability::RenderingProtocol::m_section_detail_text);
+    std::printf("materialize probe: %s failed: status=%u detail=%.*s\n", step, status,
+                static_cast<int>(detail.size()), reinterpret_cast<const char*>(detail.data()));
 }
 
 void writeFloat(std::span<std::byte> bytes, std::size_t offset, float value) {
@@ -538,6 +593,263 @@ bool runColourReadbackProbe(BarriEww::VulkanResourceDriver& driver,
     return matchingTexelCount == texelCount;
 }
 
+/**
+ * @brief Runs the materialized composite frame through the exported 0.2 boundary. The two fixtures
+ *        the Java encoder produced (a realize request with the material sections, an enqueue
+ *        request naming the pipeline and binding slots) are realized, enqueued, submitted and
+ *        polled, then the recorder is asked how many pipelines and descriptor sets it
+ *        materialized. Materialization is thus proven on the device instead of by decoding alone.
+ *
+ * @param VkPhysicalDevice physicalDevice Probe device
+ * @param VkDevice logicalDevice Probe device
+ * @param VkQueue graphicsQueue Probe queue
+ * @param std::uint32_t graphicsQueueFamily Family of that queue
+ * @param BarriEww::VkDeviceUploadBackend& uploadBackend Barriers of the host image preparation
+ * @param BarriEww::VkDeviceCommandBackend& commandBackend Submission of that preparation
+ * @param BarriEww::VulkanResourceDriver& driver Owner of the two host images
+ * @return bool Whether the frame completed with exactly one pipeline and one descriptor set, and
+ *         teardown left nothing behind
+ */
+bool runMaterializeProbe(VkPhysicalDevice physicalDevice, VkDevice logicalDevice,
+                         VkQueue graphicsQueue, std::uint32_t graphicsQueueFamily,
+                         BarriEww::VkDeviceUploadBackend& uploadBackend,
+                         BarriEww::VkDeviceCommandBackend& commandBackend,
+                         BarriEww::VulkanResourceDriver& driver) {
+    using namespace BarriEww::Rendering::Interoperability;
+    using Protocol = BarriEww::Rendering::Interoperability::RenderingProtocol;
+
+    constexpr std::uint32_t m_width = 16u;
+    constexpr std::uint32_t m_height = 16u;
+    constexpr std::uint32_t m_format = 2u; // B8G8R8A8_UNORM, the format of both fixture images
+    constexpr std::uint64_t m_source_registration_token = 9001u;
+    constexpr std::uint64_t m_destination_registration_token = 9002u;
+    constexpr std::uint32_t m_execution_state_completed = 5u;
+    constexpr std::uint64_t m_poll_budget_iterations = 100000u;
+    constexpr std::size_t m_expected_materialized_count = 1u;
+
+    const std::vector<std::byte> createRequest =
+        readFixture("RuntimeCreateRequestVersionOne.bin");
+    const std::vector<std::byte> realizeRequest =
+        readFixture("MaterialsRealizationRequestVersionOne.bin");
+    const std::vector<std::byte> enqueueRequest =
+        readFixture("MaterialsEnqueueRequestVersionOne.bin");
+    if (createRequest.empty() || realizeRequest.empty() || enqueueRequest.empty()) {
+        return false;
+    }
+
+    /* Host images under the tokens the fixtures request. The source sits in the colour-attachment
+       layout the copy command declares; the destination stays undefined until the copy writes it,
+       like a freshly acquired swapchain image. */
+    ResourceDriver::ImageAllocationRequest sourceRequest;
+    sourceRequest.m_format = m_format;
+    sourceRequest.m_width = m_width;
+    sourceRequest.m_height = m_height;
+    sourceRequest.m_depth = 1u;
+    sourceRequest.m_mipmap_level_count = 1u;
+    sourceRequest.m_layer_count = 1u;
+    sourceRequest.m_sample_count = 1u;
+    sourceRequest.m_dimension = 2u;
+    /* colour attachment + transfer source + transfer destination (for the host clear) */
+    sourceRequest.m_usage_mask = 2u | 128u | 256u;
+    ResourceDriver::ImageAllocationRequest destinationRequest = sourceRequest;
+    /* colour attachment + transfer destination */
+    destinationRequest.m_usage_mask = 2u | 256u;
+    const auto sourceBacking = driver.createImage(sourceRequest);
+    const auto destinationBacking = driver.createImage(destinationRequest);
+    if (!sourceBacking.has_value() || !destinationBacking.has_value()) {
+        std::printf("materialize probe: host createImage failed\n");
+        if (sourceBacking.has_value()) {
+            driver.destroyBacking(sourceBacking->m_backing_identifier);
+        }
+        if (destinationBacking.has_value()) {
+            driver.destroyBacking(destinationBacking->m_backing_identifier);
+        }
+        return false;
+    }
+    const auto sourceHandles = driver.getImage(sourceBacking->m_backing_identifier);
+    const auto destinationHandles = driver.getImage(destinationBacking->m_backing_identifier);
+    if (!sourceHandles.has_value() || !destinationHandles.has_value()) {
+        std::printf("materialize probe: host image handles unavailable\n");
+        driver.destroyBacking(destinationBacking->m_backing_identifier);
+        driver.destroyBacking(sourceBacking->m_backing_identifier);
+        return false;
+    }
+
+    BarriEww::VulkanCommandPool commandPool(commandBackend, graphicsQueueFamily, graphicsQueue);
+    const float m_clear_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    const auto prepared = commandPool.execute(
+        [&](VkCommandBuffer commandBuffer) -> std::expected<void, std::string_view> {
+            uploadBackend.cmdImageBarrier(commandBuffer, sourceHandles->m_image,
+                                          VK_IMAGE_LAYOUT_UNDEFINED,
+                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                          VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u);
+            VkClearColorValue clearValue{};
+            for (int component = 0; component < 4; ++component) {
+                clearValue.float32[component] = m_clear_color[component];
+            }
+            VkImageSubresourceRange range{};
+            range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            range.levelCount = 1u;
+            range.layerCount = 1u;
+            vkCmdClearColorImage(commandBuffer, sourceHandles->m_image,
+                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clearValue, 1u, &range);
+            uploadBackend.cmdImageBarrier(commandBuffer, sourceHandles->m_image,
+                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                          VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                          VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u);
+            return std::expected<void, std::string_view>{};
+        },
+        5000000000u);
+    if (!prepared.has_value()) {
+        std::printf("materialize probe: host image preparation failed: %s\n",
+                    std::string(prepared.error()).c_str());
+        driver.destroyBacking(destinationBacking->m_backing_identifier);
+        driver.destroyBacking(sourceBacking->m_backing_identifier);
+        return false;
+    }
+
+    std::vector<std::byte> response(65536u, std::byte{0});
+    const std::span<const std::byte> responseView(response.data(), response.size());
+    std::uint64_t runtimeToken = 0u;
+    std::uint64_t frameTableToken = 0u;
+    std::uint64_t ticketToken = 0u;
+    std::size_t pipelineCount = 0u;
+    std::size_t bindingCount = 0u;
+
+    const auto runFrame = [&]() -> bool {
+        const std::uint32_t createStatus = RenderingRuntimeBoundary::createRenderingRuntime(
+            createRequest.data(), createRequest.size(), response.data(), response.size());
+        runtimeToken = readUint64(responseView, 32u);
+        if (createStatus != Protocol::m_operation_status_success || runtimeToken == 0u) {
+            printResponseFailure("create", createStatus, responseView);
+            return false;
+        }
+        /* The host path: the real handles go through the 0.2 boundary instead of a process hook. */
+        const std::uint32_t attachStatus = RenderingRuntimeBoundary::attachVulkanDevice(
+            runtimeToken, reinterpret_cast<std::uint64_t>(physicalDevice),
+            reinterpret_cast<std::uint64_t>(logicalDevice),
+            reinterpret_cast<std::uint64_t>(graphicsQueue), graphicsQueueFamily, response.data(),
+            response.size());
+        if (attachStatus != Protocol::m_operation_status_success) {
+            printResponseFailure("attachVulkanDevice", attachStatus, responseView);
+            return false;
+        }
+        const std::uint32_t sourceImportStatus = RenderingRuntimeBoundary::importExternalImage(
+            runtimeToken, m_source_registration_token,
+            reinterpret_cast<std::uint64_t>(sourceHandles->m_image), m_format, m_width, m_height,
+            static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL), response.data(),
+            response.size());
+        const std::uint32_t destinationImportStatus =
+            RenderingRuntimeBoundary::importExternalImage(
+                runtimeToken, m_destination_registration_token,
+                reinterpret_cast<std::uint64_t>(destinationHandles->m_image), m_format, m_width,
+                m_height, static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_UNDEFINED), response.data(),
+                response.size());
+        if (sourceImportStatus != Protocol::m_operation_status_success) {
+            printResponseFailure("import source image", sourceImportStatus, responseView);
+            return false;
+        }
+        if (destinationImportStatus != Protocol::m_operation_status_success) {
+            printResponseFailure("import destination image", destinationImportStatus, responseView);
+            return false;
+        }
+
+        const std::uint32_t realizeStatus = RenderingRuntimeBoundary::realizeRenderingFrame(
+            runtimeToken, realizeRequest.data(), realizeRequest.size(), response.data(),
+            response.size());
+        frameTableToken = readUint64(responseView, Protocol::m_response_subject_token_offset);
+        if (realizeStatus != Protocol::m_operation_status_success || frameTableToken == 0u) {
+            printResponseFailure("realize", realizeStatus, responseView);
+            return false;
+        }
+        /* The encoder cannot know the runtime's frame table token, so the harness binds it. */
+        std::vector<std::byte> enqueueBytes = enqueueRequest;
+        writeUint64(enqueueBytes, 80u, frameTableToken);
+        const std::uint32_t enqueueStatus = RenderingRuntimeBoundary::enqueueRenderingFrame(
+            runtimeToken, enqueueBytes.data(), enqueueBytes.size(), response.data(),
+            response.size());
+        ticketToken = readUint64(responseView, Protocol::m_response_subject_token_offset);
+        if (enqueueStatus != Protocol::m_operation_status_success || ticketToken == 0u) {
+            printResponseFailure("enqueue", enqueueStatus, responseView);
+            return false;
+        }
+        const std::uint32_t submitStatus =
+            RenderingRuntimeBoundary::submitReadyRenderingExecution(
+                runtimeToken, ticketToken, 0u, response.data(), response.size());
+        if (submitStatus != Protocol::m_operation_status_success) {
+            printResponseFailure("submit", submitStatus, responseView);
+            return false;
+        }
+        bool isCompleted = false;
+        for (std::uint64_t pollIndex = 0u; pollIndex < m_poll_budget_iterations; ++pollIndex) {
+            const std::uint32_t pollStatus = RenderingRuntimeBoundary::pollRenderingExecution(
+                runtimeToken, ticketToken, 0u, response.data(), response.size());
+            if (pollStatus != Protocol::m_operation_status_success) {
+                printResponseFailure("poll", pollStatus, responseView);
+                return false;
+            }
+            if (readUint32(responseView, Protocol::m_response_execution_state_offset)
+                == m_execution_state_completed) {
+                isCompleted = true;
+                break;
+            }
+        }
+        if (!isCompleted) {
+            std::printf("materialize probe: execution did not complete within the poll budget\n");
+            return false;
+        }
+        /* Counts are read after completion and before the ticket is released; the acquired
+           reference keeps the backend alive while it is asked. The seam is the backend interface
+           itself, because the ticket holds the factory's per-execution bundle, not the Vulkan
+           backend inside it. */
+        const auto ticket = RenderingRuntime::getTicketRegistry().acquire(ticketToken, runtimeToken);
+        if (!ticket.has_value()) {
+            std::printf("materialize probe: ticket cannot be acquired: %s\n",
+                        std::string(ticket.error()).c_str());
+            return false;
+        }
+        const ExecutionBackend& backend = ticket.value()->getCoordinator().getBackend();
+        pipelineCount = backend.getMaterializedPipelineCount();
+        bindingCount = backend.getMaterializedBindingCount();
+        return pipelineCount == m_expected_materialized_count
+            && bindingCount == m_expected_materialized_count;
+    };
+
+    const bool isMaterialized = runFrame();
+    std::printf("materialize probe: pipelines=%zu bindings=%zu\n", pipelineCount, bindingCount);
+
+    /* Owner order: ticket, frame table, then the runtime, which releases the persistent parameter
+       buffer of the frame. Everything must be gone before the device binding and the host images. */
+    if (ticketToken != 0u) {
+        (void) RenderingRuntimeBoundary::releaseRenderingExecution(runtimeToken, ticketToken,
+                                                                   response.data(),
+                                                                   response.size());
+    }
+    if (frameTableToken != 0u) {
+        (void) RenderingRuntimeBoundary::releaseRenderingFrameResources(
+            runtimeToken, frameTableToken, response.data(), response.size());
+    }
+    if (runtimeToken != 0u) {
+        (void) RenderingRuntimeBoundary::drainRenderingRuntime(runtimeToken, 1000000000u,
+                                                               response.data(),
+                                                               response.size());
+        (void) RenderingRuntimeBoundary::destroyRenderingRuntime(runtimeToken, response.data(),
+                                                                 response.size());
+    }
+    RenderingRuntime::getTicketRegistry().collectUnreferenced();
+    RenderingRuntime::getTableRegistry().collectUnreferenced();
+    RenderingRuntime::getRuntimeRegistry().collectUnreferenced();
+    const std::size_t liveTableCount = RenderingRuntime::getTableRegistry().size();
+    const std::size_t liveRuntimeCount = RenderingRuntime::getLiveRuntimeCount();
+    if (liveTableCount != 0u || liveRuntimeCount != 0u) {
+        std::printf("materialize probe: teardown left live objects: tables=%zu runtimes=%zu\n",
+                    liveTableCount, liveRuntimeCount);
+    }
+    driver.destroyBacking(destinationBacking->m_backing_identifier);
+    driver.destroyBacking(sourceBacking->m_backing_identifier);
+    return isMaterialized && liveTableCount == 0u && liveRuntimeCount == 0u;
+}
+
 } // namespace
 
 int main() {
@@ -547,7 +859,8 @@ int main() {
     applicationInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
     applicationInfo.pEngineName = "BarriEww";
     applicationInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
-    applicationInfo.apiVersion = VK_API_VERSION_1_1;
+    /* Dynamic rendering is core in 1.3; materialized graphics pipelines are created against it. */
+    applicationInfo.apiVersion = VK_API_VERSION_1_3;
 
     std::vector<const char*> instanceExtensions;
 #if defined(__APPLE__)
@@ -635,9 +948,33 @@ int main() {
     } else {
         std::printf("VK_KHR_portability_subset not advertised; not requesting\n");
     }
+    /* The device query decides what the materialize probe may rely on: a graphics pipeline with
+       VkPipelineRenderingCreateInfo needs dynamic rendering, so a device without it cannot prove
+       materialization and the probe reports that instead of failing inside the driver. */
+    const bool supportsVulkan13 = properties.apiVersion >= VK_API_VERSION_1_3;
+    VkPhysicalDeviceVulkan13Features supportedVulkan13Features{};
+    supportedVulkan13Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    VkPhysicalDeviceFeatures2 supportedFeatures{};
+    supportedFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    supportedFeatures.pNext = &supportedVulkan13Features;
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &supportedFeatures);
+    const bool supportsDynamicRendering =
+        supportsVulkan13 && supportedVulkan13Features.dynamicRendering == VK_TRUE;
+    VkPhysicalDeviceVulkan13Features enabledVulkan13Features{};
+    enabledVulkan13Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    enabledVulkan13Features.dynamicRendering = supportsDynamicRendering ? VK_TRUE : VK_FALSE;
+    enabledVulkan13Features.synchronization2 =
+        supportsVulkan13 && supportedVulkan13Features.synchronization2 == VK_TRUE
+        ? VK_TRUE
+        : VK_FALSE;
+    std::printf("dynamic rendering %s, synchronization2 %s\n",
+                supportsDynamicRendering ? "supported" : "unsupported",
+                enabledVulkan13Features.synchronization2 == VK_TRUE ? "enabled" : "disabled");
+
     VkPhysicalDeviceFeatures features{};
     VkDeviceCreateInfo deviceCreateInfo{};
     deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    deviceCreateInfo.pNext = supportsVulkan13 ? &enabledVulkan13Features : nullptr;
     deviceCreateInfo.queueCreateInfoCount = 1u;
     deviceCreateInfo.pQueueCreateInfos = &queueCreateInfo;
     deviceCreateInfo.pEnabledFeatures = &features;
@@ -802,6 +1139,18 @@ int main() {
                             graphicsFamily.value())
         && exitCode == 0u) {
         exitCode = 11u;
+    }
+    if (supportsDynamicRendering) {
+        if (!runMaterializeProbe(physicalDevice, logicalDevice, graphicsQueue,
+                                 graphicsFamily.value(), uploadBackend, commandBackend, driver)
+            && exitCode == 0u) {
+            exitCode = 12u;
+        }
+    } else {
+        std::printf("materialize probe: skipped, the device cannot create rendering pipelines\n");
+        if (exitCode == 0u) {
+            exitCode = 12u;
+        }
     }
 
     vkDeviceWaitIdle(logicalDevice);

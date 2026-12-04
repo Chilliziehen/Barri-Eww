@@ -67,12 +67,12 @@ public:
      * @return std::size_t Number of pipelines the current recorder materialized, or zero when the
      *         recorder is not a Vulkan one (for example a borrowed recorder of another backend)
      */
-    [[nodiscard]] std::size_t getMaterializedPipelineCount() const noexcept;
+    [[nodiscard]] std::size_t getMaterializedPipelineCount() const noexcept override;
 
     /**
      * @return std::size_t Number of descriptor sets the current recorder materialized, or zero
      */
-    [[nodiscard]] std::size_t getMaterializedBindingCount() const noexcept;
+    [[nodiscard]] std::size_t getMaterializedBindingCount() const noexcept override;
 
     /**
      * @return std::uint32_t Number of fences still held

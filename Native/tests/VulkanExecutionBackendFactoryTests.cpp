@@ -322,11 +322,11 @@ std::shared_ptr<const RenderingEnqueueSections> makeEnqueueSections() {
     auto enqueue = std::make_shared<RenderingEnqueueSections>();
     SlotSelection bindingSlot;
     bindingSlot.m_selection_identifier = 400u;
-    bindingSlot.m_plan_identifier = 0u;
+    bindingSlot.m_plan_identifier = 9u;
     enqueue->m_binding_slots.push_back(bindingSlot);
     SlotSelection pipelineSlot;
     pipelineSlot.m_selection_identifier = 500u;
-    pipelineSlot.m_plan_identifier = 0u;
+    pipelineSlot.m_plan_identifier = 31u;
     enqueue->m_pipeline_slots.push_back(pipelineSlot);
     ResourceSlot imageSlot;
     imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u, Foundation::ResourceKind::IMAGE};

@@ -39,7 +39,7 @@ struct VulkanResolvedResourceSlot {
  */
 struct VulkanSlotObjects {
     std::unordered_map<std::uint64_t, VkDescriptorSet> m_descriptor_sets;
-    std::unordered_map<std::uint64_t, VkDescriptorSetLayout> m_set_layouts_by_index;
+    std::unordered_map<std::uint64_t, VkDescriptorSetLayout> m_set_layouts_by_plan;
     std::unordered_map<std::uint64_t, VkPipeline> m_pipelines;
     std::unordered_map<std::uint64_t, VkPipelineLayout> m_pipeline_layouts;
 
@@ -52,20 +52,20 @@ struct VulkanSlotObjects {
     }
 
     /**
-     * @param std::uint64_t layoutIndex Neutral binding layout index
+     * @param std::uint64_t layoutIdentifier Identity of the binding layout the set layout serves
      * @param VkDescriptorSetLayout setLayout Set layout created for that binding layout
      */
-    void registerSetLayout(std::uint64_t layoutIndex, VkDescriptorSetLayout setLayout) {
-        m_set_layouts_by_index.insert_or_assign(layoutIndex, setLayout);
+    void registerSetLayout(std::uint64_t layoutIdentifier, VkDescriptorSetLayout setLayout) {
+        m_set_layouts_by_plan.insert_or_assign(layoutIdentifier, setLayout);
     }
 
     /**
-     * @param std::uint64_t layoutIndex Neutral binding layout index
-     * @return VkDescriptorSetLayout Set layout of that index, or VK_NULL_HANDLE
+     * @param std::uint64_t layoutIdentifier Identity of the binding layout
+     * @return VkDescriptorSetLayout Set layout of that binding layout, or VK_NULL_HANDLE
      */
-    [[nodiscard]] VkDescriptorSetLayout findSetLayout(std::uint64_t layoutIndex) const noexcept {
-        const auto layoutIterator = m_set_layouts_by_index.find(layoutIndex);
-        if (layoutIterator == m_set_layouts_by_index.end()) {
+    [[nodiscard]] VkDescriptorSetLayout findSetLayout(std::uint64_t layoutIdentifier) const noexcept {
+        const auto layoutIterator = m_set_layouts_by_plan.find(layoutIdentifier);
+        if (layoutIterator == m_set_layouts_by_plan.end()) {
             return VK_NULL_HANDLE;
         }
         return layoutIterator->second;

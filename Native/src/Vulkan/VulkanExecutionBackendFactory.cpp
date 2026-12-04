@@ -57,6 +57,15 @@ public:
         return m_execution_backend.isComplete(completionToken);
     }
 
+    /* The ticket only sees this bundle, so the observation seam has to pass through it. */
+    [[nodiscard]] std::size_t getMaterializedPipelineCount() const noexcept override {
+        return m_execution_backend.getMaterializedPipelineCount();
+    }
+
+    [[nodiscard]] std::size_t getMaterializedBindingCount() const noexcept override {
+        return m_execution_backend.getMaterializedBindingCount();
+    }
+
 private:
     Rendering::Interoperability::RenderingResourceSections m_empty_resources;
     std::shared_ptr<const Rendering::Interoperability::FrameResourceTable> m_frame_table;

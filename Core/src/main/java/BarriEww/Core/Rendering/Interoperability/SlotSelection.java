@@ -6,6 +6,9 @@ import java.util.Objects;
  * @note ThreadSafety: Immutable value; safe to share across threads.
  * One pipeline or binding slot the frame's material sections were materialized for. It names the
  * selection (what was chosen) and the plan it belongs to, exactly as the wire record carries them.
+ * The runtime resolves the plan by identity, never by table position: a pipeline slot names the
+ * identifier of its pipeline record, a binding slot the identifier of its binding layout record.
+ * Both identities are positive, so a positional reading could never address a table row.
  */
 public final class SlotSelection {
     /** Byte size of one slot-selection record on the wire. */
@@ -16,7 +19,8 @@ public final class SlotSelection {
 
     /**
      * @param long selectionIdentifier Identity of the chosen selection; positive
-     * @param long planIdentifier Identity of the plan it belongs to; positive
+     * @param long planIdentifier Identity of the pipeline record (pipeline slot) or binding layout
+     *        record (binding slot) the slot binds; positive
      * @throws IllegalArgumentException When either identity is not positive
      */
     public SlotSelection(long selectionIdentifier, long planIdentifier) {

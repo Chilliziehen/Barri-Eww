@@ -89,6 +89,28 @@ public:
      */
     [[nodiscard]] virtual bool isComplete(
         const Foundation::CompletionToken& completionToken) const = 0;
+
+    /**
+     * @note ThreadSafety: Owner thread, after record() succeeded.
+     * Observation of the last recording: how many graphics pipelines the backend materialized from
+     * the frame's material sections. Backends without pipelines report zero.
+     *
+     * @return std::size_t Number of materialized pipelines
+     */
+    [[nodiscard]] virtual std::size_t getMaterializedPipelineCount() const noexcept {
+        return 0u;
+    }
+
+    /**
+     * @note ThreadSafety: Owner thread, after record() succeeded.
+     * Observation of the last recording: how many descriptor sets the backend materialized from the
+     * frame's material sections. Backends without descriptor sets report zero.
+     *
+     * @return std::size_t Number of materialized descriptor sets
+     */
+    [[nodiscard]] virtual std::size_t getMaterializedBindingCount() const noexcept {
+        return 0u;
+    }
 };
 
 /**

@@ -7,6 +7,45 @@
 
 namespace BarriEww {
 
+namespace {
+
+/**
+ * @brief Binding slots name their layout by identity: the wire requires both slot identities to be
+ *        positive, so a positional reading of the plan identifier could never address a table row.
+ * @param materials Material sections the frame table retained
+ * @param layoutIdentifier Plan identifier of the slot
+ * @return const Rendering::Interoperability::BindingLayout* The named layout, or nullptr
+ */
+const Rendering::Interoperability::BindingLayout* findBindingLayout(
+    const Rendering::Interoperability::RenderingMaterialSections& materials,
+    std::uint64_t layoutIdentifier) noexcept {
+    for (const Rendering::Interoperability::BindingLayout& layout : materials.m_binding_layouts) {
+        if (layout.m_layout_identifier == layoutIdentifier) {
+            return &layout;
+        }
+    }
+    return nullptr;
+}
+
+/**
+ * @brief Pipeline slots name their pipeline by identity, for the same reason as the layouts.
+ * @param materials Material sections the frame table retained
+ * @param pipelineIdentifier Plan identifier of the slot
+ * @return const Rendering::Interoperability::Pipeline* The named pipeline, or nullptr
+ */
+const Rendering::Interoperability::Pipeline* findPipeline(
+    const Rendering::Interoperability::RenderingMaterialSections& materials,
+    std::uint64_t pipelineIdentifier) noexcept {
+    for (const Rendering::Interoperability::Pipeline& pipeline : materials.m_pipelines) {
+        if (pipeline.m_pipeline_identifier == pipelineIdentifier) {
+            return &pipeline;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
 VulkanBatchCommandRecorder::VulkanBatchCommandRecorder(
     const VulkanBatchCommandRecorderInput& recorderInput)
     : m_recorder_input(recorderInput) {
@@ -39,11 +78,12 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializeBin
     }
     for (const Rendering::Interoperability::SlotSelection& slot :
          m_recorder_input.m_enqueue.m_binding_slots) {
-        if (slot.m_plan_identifier >= materials->m_binding_layouts.size()) {
+        const Rendering::Interoperability::BindingLayout* namedLayout =
+            findBindingLayout(*materials, slot.m_plan_identifier);
+        if (namedLayout == nullptr) {
             return std::unexpected("binding slot names a layout outside the frame table");
         }
-        const Rendering::Interoperability::BindingLayout& layout =
-            materials->m_binding_layouts[static_cast<std::size_t>(slot.m_plan_identifier)];
+        const Rendering::Interoperability::BindingLayout& layout = *namedLayout;
         std::vector<VulkanDescriptorBindingInput> bindingInputs;
         bindingInputs.reserve(layout.m_binding_window.m_item_count);
         for (std::uint32_t bindingOffset = 0u;
@@ -67,8 +107,9 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializeBin
         m_descriptor_sets.push_back(descriptorSet.value());
         m_recorder_input.m_slot_objects.registerBinding(slot.m_selection_identifier,
                                                          descriptorSet.value().m_set);
+        /* Pipelines find their set layout through the layout identity their index resolves to. */
         m_recorder_input.m_slot_objects.registerSetLayout(
-            slot.m_plan_identifier, descriptorSet.value().m_layout);
+            layout.m_layout_identifier, descriptorSet.value().m_layout);
     }
     return std::expected<void, std::string_view>{};
 }
@@ -82,17 +123,18 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializePip
         if (!materials) {
             return std::unexpected("pipeline slots need retained material sections");
         }
-        const std::uint64_t pipelineIndex = slot.m_plan_identifier;
-        if (pipelineIndex >= materials->m_pipelines.size()) {
+        const Rendering::Interoperability::Pipeline* namedPipeline =
+            findPipeline(*materials, slot.m_plan_identifier);
+        if (namedPipeline == nullptr) {
             return std::unexpected("pipeline slot names a pipeline outside the frame table");
         }
-        const Rendering::Interoperability::Pipeline& pipeline =
-            materials->m_pipelines[static_cast<std::size_t>(pipelineIndex)];
+        const Rendering::Interoperability::Pipeline& pipeline = *namedPipeline;
         if (pipeline.m_layout_index >= materials->m_binding_layouts.size()) {
             return std::unexpected("pipeline layout index leaves the binding layout table");
         }
         const VkDescriptorSetLayout setLayout =
-            m_recorder_input.m_slot_objects.findSetLayout(pipeline.m_layout_index);
+            m_recorder_input.m_slot_objects.findSetLayout(
+                materials->m_binding_layouts[pipeline.m_layout_index].m_layout_identifier);
         if (setLayout == VK_NULL_HANDLE) {
             return std::unexpected(
                 "pipeline needs its binding layout descriptor set first");
@@ -138,14 +180,15 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializePip
         request.m_depth_test_enabled = pipeline.m_depth_test_enabled;
         request.m_depth_write_enabled = pipeline.m_depth_write_enabled;
         request.m_sample_count = pipeline.m_sample_count;
-        request.m_depth_format = pipeline.m_depth_format == 0u
-            ? VK_FORMAT_UNDEFINED
-            : static_cast<VkFormat>(pipeline.m_depth_format);
+        /* Attachment formats travel as neutral codes; a raw cast would hand the device whatever
+           VkFormat happens to carry that number (code 2 is a 4-bit packed format, not BGRA8). */
+        request.m_depth_format = mapCommandStreamImageFormat(
+            static_cast<CommandStreamImageFormat>(pipeline.m_depth_format));
         request.m_color_format_count = pipeline.m_color_attachment_count;
         for (std::uint32_t colorIndex = 0u;
              colorIndex < pipeline.m_color_attachment_count; ++colorIndex) {
-            request.m_color_formats[colorIndex] =
-                static_cast<VkFormat>(pipeline.m_color_formats[colorIndex]);
+            request.m_color_formats[colorIndex] = mapCommandStreamImageFormat(
+                static_cast<CommandStreamImageFormat>(pipeline.m_color_formats[colorIndex]));
         }
         request.m_blend_preset_code =
             pipeline.m_color_attachment_count == 0u ? 0u : pipeline.m_blend_modes.front();
@@ -284,6 +327,19 @@ void VulkanBatchCommandRecorder::releaseMaterializedObjects() noexcept {
         m_recorder_input.m_descriptor_allocator.release(handles);
     }
     m_descriptor_sets.clear();
+    /* The slot registrations pointed at the objects just released; leaving them would let a later
+       bind resolve a destroyed set or pipeline. */
+    VulkanSlotObjects& slotObjects = m_recorder_input.m_slot_objects;
+    for (const Rendering::Interoperability::SlotSelection& slot :
+         m_recorder_input.m_enqueue.m_pipeline_slots) {
+        slotObjects.m_pipelines.erase(slot.m_selection_identifier);
+        slotObjects.m_pipeline_layouts.erase(slot.m_selection_identifier);
+    }
+    for (const Rendering::Interoperability::SlotSelection& slot :
+         m_recorder_input.m_enqueue.m_binding_slots) {
+        slotObjects.m_descriptor_sets.erase(slot.m_selection_identifier);
+    }
+    slotObjects.m_set_layouts_by_plan.clear();
     m_is_materialized = false;
 }
 

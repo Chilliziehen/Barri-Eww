@@ -248,7 +248,20 @@ public:
 
     std::expected<VkPipeline, std::string_view> createGraphicsPipeline(
         const VkGraphicsPipelineCreateInfo& createInfo) override {
-        (void) createInfo;
+        /* The attachment formats only travel on the dynamic rendering link of the chain. */
+        const VkBaseInStructure* link = static_cast<const VkBaseInStructure*>(createInfo.pNext);
+        while (link != nullptr) {
+            if (link->sType == VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO) {
+                const auto* renderingInfo =
+                    reinterpret_cast<const VkPipelineRenderingCreateInfo*>(link);
+                m_last_color_format_count = renderingInfo->colorAttachmentCount;
+                m_last_color_format = renderingInfo->colorAttachmentCount == 0u
+                    ? VK_FORMAT_UNDEFINED
+                    : renderingInfo->pColorAttachmentFormats[0];
+                m_last_depth_format = renderingInfo->depthAttachmentFormat;
+            }
+            link = static_cast<const VkBaseInStructure*>(link->pNext);
+        }
         ++m_pipeline_count;
         return reinterpret_cast<VkPipeline>(static_cast<std::uintptr_t>(8u));
     }
@@ -274,6 +287,9 @@ public:
     std::uint32_t m_destroy_pipeline_count = 0u;
     std::uint32_t m_destroy_layout_count = 0u;
     std::uint32_t m_destroy_module_count = 0u;
+    std::uint32_t m_last_color_format_count = 0u;
+    VkFormat m_last_color_format = VK_FORMAT_UNDEFINED;
+    VkFormat m_last_depth_format = VK_FORMAT_UNDEFINED;
 };
 
 RenderingMaterialSections makeMaterialSections() {
@@ -329,6 +345,10 @@ RenderingMaterialSections makeFullMaterialSections(std::vector<std::byte>& dataB
     pipeline.m_depth_write_enabled = true;
     pipeline.m_sample_count = 1u;
     pipeline.m_dynamic_state_mask = 3u;
+    /* One colour attachment in neutral code 2 (B8G8R8A8) and no depth attachment. */
+    pipeline.m_color_attachment_count = 1u;
+    pipeline.m_color_formats[0] = 2u;
+    pipeline.m_blend_modes[0] = 0u;
     materials.m_pipelines.push_back(pipeline);
     ShaderBlob vertexBlob;
     vertexBlob.m_blob_relative_offset = 0u;
@@ -427,11 +447,12 @@ TEST_CASE("Batch recorder materializes sets and pipelines then records commands"
     RenderingEnqueueSections enqueue;
     SlotSelection bindingSlot;
     bindingSlot.m_selection_identifier = 400u;
-    bindingSlot.m_plan_identifier = 0u;
+    /* The plan identifier names the binding layout by identity (layout 9), never by position. */
+    bindingSlot.m_plan_identifier = 9u;
     enqueue.m_binding_slots.push_back(bindingSlot);
     SlotSelection pipelineSlot;
     pipelineSlot.m_selection_identifier = 500u;
-    pipelineSlot.m_plan_identifier = 0u;
+    pipelineSlot.m_plan_identifier = 31u;
     enqueue.m_pipeline_slots.push_back(pipelineSlot);
     ResourceSlot imageSlot;
     imageSlot.m_resource_handle = Foundation::ResourceHandle{5u, 3u, 9u,
@@ -486,10 +507,16 @@ TEST_CASE("Batch recorder materializes sets and pipelines then records commands"
     }
     REQUIRE(recordResult.has_value());
     REQUIRE(recorder.getMaterializedBindingCount() == 1u);
+    REQUIRE(recorder.getMaterializedPipelineCount() == 1u);
     REQUIRE(descriptorBackend.m_last_binding_count == 1u);
     REQUIRE(pipelineBackend.m_pipeline_count == 1u);
     REQUIRE(pipelineBackend.m_module_count == 2u);
+    /* Neutral code 2 must reach the device as B8G8R8A8, not as VkFormat number 2. */
+    REQUIRE(pipelineBackend.m_last_color_format_count == 1u);
+    REQUIRE(pipelineBackend.m_last_color_format == VK_FORMAT_B8G8R8A8_UNORM);
+    REQUIRE(pipelineBackend.m_last_depth_format == VK_FORMAT_UNDEFINED);
     REQUIRE(slotObjects.m_descriptor_sets.count(400u) == 1u);
+    REQUIRE(slotObjects.m_set_layouts_by_plan.count(9u) == 1u);
     REQUIRE(slotObjects.m_pipelines.count(500u) == 1u);
     REQUIRE(sink.m_clear_count == 1u);
 }
@@ -519,6 +546,73 @@ TEST_CASE("Batch recorder reports missing material sections and allocation failu
             "frame table retained no material sections"));
         REQUIRE(recorder.getMaterializedBindingCount() == 0u);
     }
+    SECTION("binding slot names a layout the frame table does not retain") {
+        FakeDescriptorBackend descriptorBackend;
+        VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+        FakePipelineBackend pipelineBackend;
+        VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
+        FakeBackingAccess backingAccess;
+        FakeCommandSink sink;
+        VulkanSlotObjects slotObjects;
+        RenderingResourceSections resources;
+        RenderingEnqueueSections enqueue;
+        SlotSelection bindingSlot;
+        bindingSlot.m_selection_identifier = 400u;
+        bindingSlot.m_plan_identifier = 10u;
+        enqueue.m_binding_slots.push_back(bindingSlot);
+        FrameResourceTable table(1u, {});
+        table.retainMaterialSections(std::make_shared<const RenderingMaterialSections>(
+                                         makeMaterialSections()),
+                                     {});
+        const VulkanBatchCommandRecorderInput recorderInput{
+            table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+            slotObjects, &sink};
+        VulkanBatchCommandRecorder recorder(recorderInput);
+        const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
+        REQUIRE_FALSE(recordResult.has_value());
+        REQUIRE(recordResult.error() == std::string_view(
+            "binding slot names a layout outside the frame table"));
+        REQUIRE(recorder.getMaterializedBindingCount() == 0u);
+        REQUIRE(descriptorBackend.m_destroy_pool_count == 0u);
+    }
+    SECTION("pipeline slot names a pipeline the frame table does not retain") {
+        FakeDescriptorBackend descriptorBackend;
+        VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
+        FakePipelineBackend pipelineBackend;
+        VulkanPipelineAllocator pipelineAllocator(pipelineBackend);
+        FakeBackingAccess backingAccess;
+        FakeCommandSink sink;
+        VulkanSlotObjects slotObjects;
+        RenderingResourceSections resources;
+        std::vector<std::byte> materialDataBytes;
+        const RenderingMaterialSections materials = makeFullMaterialSections(materialDataBytes);
+        RenderingEnqueueSections enqueue;
+        SlotSelection bindingSlot;
+        bindingSlot.m_selection_identifier = 400u;
+        bindingSlot.m_plan_identifier = 9u;
+        enqueue.m_binding_slots.push_back(bindingSlot);
+        SlotSelection pipelineSlot;
+        pipelineSlot.m_selection_identifier = 500u;
+        pipelineSlot.m_plan_identifier = 32u;
+        enqueue.m_pipeline_slots.push_back(pipelineSlot);
+        FrameResourceTable table(1u, {});
+        table.retainMaterialSections(
+            std::make_shared<const RenderingMaterialSections>(materials), materialDataBytes);
+        const VulkanBatchCommandRecorderInput recorderInput{
+            table, resources, enqueue, backingAccess, descriptorAllocator, pipelineAllocator,
+            slotObjects, &sink};
+        VulkanBatchCommandRecorder recorder(recorderInput);
+        const auto recordResult = recorder.recordBatch(200u, VK_NULL_HANDLE);
+        REQUIRE_FALSE(recordResult.has_value());
+        REQUIRE(recordResult.error() == std::string_view(
+            "pipeline slot names a pipeline outside the frame table"));
+        /* The set materialized before the failure is released with the failed attempt. */
+        REQUIRE(recorder.getMaterializedBindingCount() == 0u);
+        REQUIRE(recorder.getMaterializedPipelineCount() == 0u);
+        REQUIRE(slotObjects.m_descriptor_sets.empty());
+        REQUIRE(descriptorBackend.m_destroy_pool_count == 1u);
+        REQUIRE(pipelineBackend.m_pipeline_count == 0u);
+    }
     SECTION("descriptor allocation fails and nothing is leaked") {
         FakeDescriptorBackend descriptorBackend(/*isFailing=*/true);
         VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
@@ -531,6 +625,7 @@ TEST_CASE("Batch recorder reports missing material sections and allocation failu
         RenderingEnqueueSections enqueue;
         SlotSelection bindingSlot;
         bindingSlot.m_selection_identifier = 400u;
+        bindingSlot.m_plan_identifier = 9u;
         enqueue.m_binding_slots.push_back(bindingSlot);
         FrameResourceTable table(1u, {});
         table.retainMaterialSections(std::make_shared<const RenderingMaterialSections>(

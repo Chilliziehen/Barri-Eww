@@ -39,9 +39,15 @@ class MaterialsEncodingFixturesTests {
         assertNotEquals(fixtures.sourceImageHandle().getSlotGeneration(),
                 fixtures.parameterBufferHandle().getSlotGeneration());
         assertEquals(1L, fixtures.pipelineSlots().size());
-        assertEquals(MaterialsEncodingFixtures.m_pipeline_identifier,
+        assertEquals(MaterialsEncodingFixtures.m_selection_identifier,
                 fixtures.pipelineSlots().get(0).getSelectionIdentifier());
+        assertEquals(MaterialsEncodingFixtures.m_pipeline_identifier,
+                fixtures.pipelineSlots().get(0).getPlanIdentifier());
         assertEquals(1L, fixtures.bindingSlots().size());
+        assertEquals(MaterialsEncodingFixtures.m_selection_identifier,
+                fixtures.bindingSlots().get(0).getSelectionIdentifier());
+        assertEquals(MaterialsEncodingFixtures.m_binding_layout_identifier,
+                fixtures.bindingSlots().get(0).getPlanIdentifier());
     }
 
     @Test
