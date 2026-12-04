@@ -467,3 +467,89 @@ blob 目录写的是 offset=0 / vertexLen，size 分别是两段长度，理论�
 在此之前，探针能诚实断言的最强结论是："enqueue/submit/poll 走完且没有出现
 'frame table retained no material sections' 或物化错误"——这已经比 §14 的解码验证进一步，
 但**不等于**物化成功，所以不能打印 `pipelines=1`。
+
+---
+
+## 19. 探针已通：`materialize probe: pipelines=1 bindings=1`（2026-12-04）
+
+`BarriEwwVulkanDeviceProbe` 新增 `runMaterializeProbe`：create → attach（宿主路径）→
+导入两张宿主 BGRA8 16×16 图（token 9001/9002）→ realize（材质夹具）→ enqueue（改写偏移 80 的
+帧表 token）→ submit → poll 到 COMPLETED → 读计数 → 释放票/帧表 → drain → destroy，失败退出码 **12**。
+真机（Apple M5 Max / MoltenVK 1.4.363）输出：
+
+```
+materialize probe: pipelines=1 bindings=1
+probe finished            （exit 0）
+```
+
+探针不只会"通过"——它按顺序暴露了三处真实缺陷，都已修。以后再接材质相关功能时，
+**先跑探针**，比读代码可靠。
+
+### 19.1 任务命令流不能带 BECS 0.1 的 32 字节 lane 头（`CopyDrawer`）
+
+第一道失败：`enqueue failed: status=5 detail=command reserved word must be zero`。
+`CopyDrawer` 把 `CommandStreamWriter.finish()` 的整段产物（32 字节 "BECS" lane 头 + 64 字节命令）
+当作任务命令流交给 0.2 编码器，而 Native 的 `RenderingCommandStreamParser` 只读**裸命令序列**
+（08 §266 也写明"新增任务编码不走保留黄金格式的 0.1 writer"）。解析器把 lane 头当命令，
+第一个 u16 是 "BE"（0x4245），第二个 u16 "CS" 非零 → 拒绝。
+修法：`CopyDrawer.buildCommandStream()` 只交付 `[32, 96)` 的裸命令（`m_command_stream_byte_size = 64`），
+`CopyDrawerTests` 与 `HostCompositeFrameTests` 改为断言命令头（`41 00 00 00 40 00 00 00`）。
+**规则**：任务命令流 = 裸命令；lane 头只属于 BECS 0.1 模块格式。新的 drawer 若用
+`CommandStreamWriter`，必须切掉前 32 字节。
+
+### 19.2 槽按**身份**解析，不是表下标（`SlotSelection` 语义定案）
+
+录制器原先把 `planIdentifier` 当 `binding_layouts` / `pipelines` 的下标，但线上要求两条身份都为正
+（§4.2），所以下标读法**永远不可能**对上行数据——这段代码此前从未被真实生产者驱动过。
+现在定案并写进 `SlotSelection` 的类注释：
+
+- `selectionIdentifier`：槽服务的材质选择；物化出的描述符集 / 管线登记在它名下，命令按它解析；
+- `planIdentifier`：槽绑定的计划记录身份——binding 槽是 `BindingLayout32.layoutIdentifier`，
+  pipeline 槽是 `Pipeline160.pipelineIdentifier`。录制器按身份查找（解码器已保证身份唯一），
+  找不到明确报 `binding slot names a layout outside the frame table` /
+  `pipeline slot names a pipeline outside the frame table`；
+- 管线经 `layoutIndex` 找到 `BindingLayout`，再按其 `layoutIdentifier` 找已物化的 set 布局
+  （`VulkanSlotObjects::m_set_layouts_by_plan`）。
+
+夹具随之改为 `bindingSlots = (61, 71)`、`pipelineSlots = (61, 81)`（61 = 材质选择，71 = 布局，81 = 管线）；
+`MaterialsEnqueueRequestVersionOne.bin` 只有这两个 u64 对换（4 字节差异）。
+
+### 19.3 中性格式码必须经 `mapCommandStreamImageFormat`
+
+`materializePipelines` 原先 `static_cast<VkFormat>(pipeline.m_color_formats[i])`。中性格式码 2 是
+BGRA8，而 `VkFormat(2)` 是 `R4G4B4A4_UNORM_PACK16`——在 MoltenVK 上这会"成功"造出一条格式错误的
+管线，探针会假阳性。同仓的 `VulkanGraphicsPipelineTable` 一直是映射后再用，现在物化路径一致。
+单测用 `FakePipelineBackend` 从 `VkPipelineRenderingCreateInfo` 读回格式并断言
+`VK_FORMAT_B8G8R8A8_UNORM`。
+
+### 19.4 观察接缝要穿过工厂的"捆绑包"
+
+§18 设想的 `dynamic_cast<VulkanExecutionBackend*>` 不成立：协调器持有的是
+`VulkanExecutionBundle`（匿名命名空间里的 `ExecutionBackend` 实现），Vulkan 后端在它里面。
+所以把两个观察 getter 做成 `ExecutionBackend` 的虚函数（默认 0），捆绑包转发，`VulkanExecutionBackend`
+override。探针直接 `ticket->getCoordinator().getBackend().getMaterializedPipelineCount()`。
+
+### 19.5 物化失败后的登记也要清掉
+
+新增的"pipeline 槽指向不存在的管线"用例抓到：失败路径 `releaseMaterializedObjects()` 释放了
+描述符集 / 管线对象，却把 `VulkanSlotObjects` 里指向它们的登记留下了（后续 bind 可能解析到已销毁
+对象）。现在释放时同步擦掉对应槽的登记并清空 set 布局表。
+
+### 19.6 门禁与已知问题
+
+- Native：baseline 与 vkON-thOFF 各 250/250；`BarriEwwClearGraphIntegrationTests` 三帧 256/256；
+  探针 exit 0；命名 0 违规。**vkOFF 两变体自 `48133d3`（2026-11-26）起就编不过**：
+  `RenderingRuntimeBoundary.cpp` 无条件包含 `Vulkan/VulkanDeviceCapabilityProvider.hpp`
+  → `<vulkan/vulkan.h>`，而 vkOFF 配置没有 Vulkan 头文件路径——与本次改动无关，尚未处理。
+- Core：408 用例全过，命名 0 违规，行覆盖 0.9017。
+- 探针用的设备现在按 1.3 创建并启用 dynamic rendering（+sync2，若支持）；不支持的设备会打印
+  `materialize probe: skipped ...` 并返回 12，而不是在驱动里崩。
+
+### 19.7 下一步（第二段：全屏采样绘制）
+
+物化已有证据，但夹具帧只跑了一条 COPY 任务，材质**还没被任何命令消费**。要接通采样绘制需要：
+① 绑定描述符（`material_textures`(27) / `samplers`(28) 段目前夹具不写；`BIND_RESOURCE_BINDINGS`
+   或等价命令把 set 0 绑到管线）；② 给源图建 `VkImageView`（导入图需要 SAMPLED 用法）；
+③ `BIND_GRAPHICS_PIPELINE 0 → SET_VIEWPORT/SCISSOR → DRAW 3` 写进任务命令流；
+④ 管线的颜色格式码应来自目标图（当前夹具固定写 1=RGBA8，目标是 BGRA8 应为 2）；
+⑤ 像素证据：读回目标图，断言 R/B 互换后的清屏色。
