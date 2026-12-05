@@ -1,5 +1,9 @@
 package BarriEww.Core.Rendering.Interoperability;
 
+import BarriEww.Core.CommandStream.CommandStreamCompareOperation;
+import BarriEww.Core.CommandStream.CommandStreamCullMode;
+import BarriEww.Core.CommandStream.CommandStreamFrontFace;
+import BarriEww.Core.CommandStream.CommandStreamPrimitiveTopology;
 import BarriEww.Core.Rendering.Foundation.RenderingOperationException;
 import BarriEww.Core.Rendering.Foundation.ResourceHandle;
 import BarriEww.Core.Rendering.Foundation.ResourceKind;
@@ -12,24 +16,26 @@ import java.util.Objects;
 /**
  * @note ThreadSafety: Immutable after construction; one instance describes one minimal material.
  * Material the composite draw needs: the two built-in SPIR-V modules, one descriptor-set layout with
- * a single combined image sampler, and one graphics pipeline that references both. It also owns the
- * three resource identities a material request needs, each with its own slot and generation so the
- * decoder's per-resource identity checks cannot collide.
+ * a single combined image sampler, one graphics pipeline that references it, and one material
+ * request whose single texture is the sampled source image. It also owns the three resource
+ * identities a material request needs, each with its own slot and generation so the decoder's
+ * per-resource identity checks cannot collide.
  *
- * <p>Writing is split into the seven material sections plus the DATA_BYTES the shader blobs live in,
- * because a shader blob offset is relative to the realize request's DATA_BYTES.
+ * <p>Writing covers the seven material sections (26–32); the DATA_BYTES the shader blobs live in are
+ * written by the encoder, because a shader blob offset is relative to the realize request's
+ * DATA_BYTES.
  */
 public final class MaterialsEncodingFixtures
         implements RenderingFrameRequestEncoder.MaterialSectionWriter {
     /** Registry every fixture handle belongs to. */
     public static final long m_registry_identifier = 7L;
-    /** Slot index of the copied-from image. */
+    /** Slot index of the sampled-from image. */
     public static final int m_source_image_slot = 0;
-    /** Slot generation of the copied-from image; distinct per resource. */
+    /** Slot generation of the sampled-from image; distinct per resource. */
     public static final long m_source_image_generation = 11L;
-    /** Slot index of the copied-into image. */
+    /** Slot index of the drawn-into image. */
     public static final int m_destination_image_slot = 1;
-    /** Slot generation of the copied-into image; distinct per resource. */
+    /** Slot generation of the drawn-into image; distinct per resource. */
     public static final long m_destination_image_generation = 12L;
     /** Slot index of the parameter buffer the material request points at. */
     public static final int m_parameter_buffer_slot = 2;
@@ -52,6 +58,10 @@ public final class MaterialsEncodingFixtures
      * 2 fragment, 4 compute), not the Vulkan shader-stage bits.
      */
     public static final int m_fragment_stage_mask = 2;
+    /** Identity of the single texture channel (the composite source). */
+    public static final long m_channel_identifier = 51L;
+    /** Neutral image format code of R8G8B8A8, the default colour attachment of the pipeline. */
+    public static final int m_rgba8_format_code = 1;
 
     private static final ValueLayout.OfLong m_long_layout =
             ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
@@ -60,6 +70,8 @@ public final class MaterialsEncodingFixtures
 
     private final byte[] m_vertex_module;
     private final byte[] m_fragment_module;
+    private final ResourceHandle m_sampled_image_handle;
+    private final int m_colour_format_code;
 
     /**
      * @param byte[] vertexModule Vertex SPIR-V module
@@ -67,8 +79,26 @@ public final class MaterialsEncodingFixtures
      * @throws IllegalArgumentException When a module is empty or not 4-byte sized
      */
     public MaterialsEncodingFixtures(byte[] vertexModule, byte[] fragmentModule) {
+        this(vertexModule, fragmentModule, sourceImageHandle(), m_rgba8_format_code);
+    }
+
+    /**
+     * @param byte[] vertexModule Vertex SPIR-V module
+     * @param byte[] fragmentModule Fragment SPIR-V module
+     * @param ResourceHandle sampledImage Image the material's single texture samples
+     * @param int colourFormatCode Neutral format code of the pipeline's colour attachment
+     * @throws IllegalArgumentException When a module is empty or not 4-byte sized
+     */
+    public MaterialsEncodingFixtures(byte[] vertexModule, byte[] fragmentModule,
+                                     ResourceHandle sampledImage, int colourFormatCode) {
         m_vertex_module = validatedModule(vertexModule, "vertexModule");
         m_fragment_module = validatedModule(fragmentModule, "fragmentModule");
+        m_sampled_image_handle = Objects.requireNonNull(sampledImage, "sampledImage");
+        if (colourFormatCode <= 0) {
+            throw new IllegalArgumentException(
+                    "colourFormatCode must be a neutral format code: " + colourFormatCode);
+        }
+        m_colour_format_code = colourFormatCode;
     }
 
     /**
@@ -80,15 +110,26 @@ public final class MaterialsEncodingFixtures
     }
 
     /**
-     * @return ResourceHandle Handle of the copied-from image
+     * @param ResourceHandle sampledImage Image the material's single texture samples
+     * @param int colourFormatCode Neutral format code of the pipeline's colour attachment
+     * @return MaterialsEncodingFixtures The built-in composite material bound to that image
      */
-    public ResourceHandle sourceImageHandle() {
+    public static MaterialsEncodingFixtures builtin(ResourceHandle sampledImage,
+                                                    int colourFormatCode) {
+        return new MaterialsEncodingFixtures(BuiltinCompositeShaders.vertexModule(),
+                BuiltinCompositeShaders.fragmentModule(), sampledImage, colourFormatCode);
+    }
+
+    /**
+     * @return ResourceHandle Handle of the sampled-from image
+     */
+    public static ResourceHandle sourceImageHandle() {
         return new ResourceHandle(m_registry_identifier, m_source_image_slot,
                 m_source_image_generation, ResourceKind.IMAGE);
     }
 
     /**
-     * @return ResourceHandle Handle of the copied-into image
+     * @return ResourceHandle Handle of the drawn-into image
      */
     public ResourceHandle destinationImageHandle() {
         return new ResourceHandle(m_registry_identifier, m_destination_image_slot,
@@ -101,6 +142,13 @@ public final class MaterialsEncodingFixtures
     public ResourceHandle parameterBufferHandle() {
         return new ResourceHandle(m_registry_identifier, m_parameter_buffer_slot,
                 m_parameter_buffer_generation, ResourceKind.BUFFER);
+    }
+
+    /**
+     * @return ResourceHandle Handle of the image the material's single texture samples
+     */
+    public ResourceHandle sampledImageHandle() {
+        return m_sampled_image_handle;
     }
 
     /**
@@ -119,10 +167,10 @@ public final class MaterialsEncodingFixtures
 
     /**
      * @note ThreadSafety: Not thread-safe; writes into the caller's request envelope.
-     * Writes the five material sections this minimal material needs plus the DATA_BYTES that carry
-     * both shader modules. Sections are written in ascending order, as the envelope requires:
-     * material requests (26), binding layout (29), layout binding (30), pipeline (31),
-     * shader blobs (32). DATA_BYTES is written by the encoder, with this material's modules first.
+     * Writes the seven material sections this material needs. Sections are written in ascending
+     * order, as the envelope requires: material requests (26), material textures (27), samplers (28),
+     * binding layout (29), layout binding (30), pipeline (31), shader blobs (32). DATA_BYTES is
+     * written by the encoder, with this material's modules first.
      *
      * @param RenderingRequestWriter writer Writer positioned on the realize envelope
      * @throws RenderingOperationException When a section cannot be opened
@@ -132,6 +180,8 @@ public final class MaterialsEncodingFixtures
             throws RenderingOperationException {
         Objects.requireNonNull(writer, "writer");
         writeMaterialRequestSection(writer);
+        writeMaterialTextureSection(writer);
+        writeSamplerSection(writer);
         writeBindingLayoutSection(writer);
         writeLayoutBindingSection(writer);
         writePipelineSection(writer);
@@ -148,10 +198,46 @@ public final class MaterialsEncodingFixtures
         writeRange(section, 40L, m_parameter_byte_size);
         section.set(m_long_layout, 80L, m_shader_version);
         section.set(m_long_layout, 88L, m_interface_version);
+        /* One texture, the first row of the material texture section. */
         section.set(m_int_layout, 96L, 0);
-        section.set(m_int_layout, 100L, 0);
+        section.set(m_int_layout, 100L, 1);
         section.set(m_int_layout, 104L, 0);
         section.set(m_int_layout, 108L, 0);
+    }
+
+    private void writeMaterialTextureSection(RenderingRequestWriter writer)
+            throws RenderingOperationException {
+        MemorySegment section = writer.beginSection(RenderingProtocolSection.m_material_textures,
+                96, 1);
+        section.set(m_long_layout, 0L, m_channel_identifier);
+        /* kind 1 = IMAGE: the sampled source image, whole range, two-dimensional view. */
+        writeHandle(section, 8L, m_sampled_image_handle, 1);
+        writeImageRange(section, 40L);
+        section.set(m_int_layout, 80L, 0);
+        section.set(m_int_layout, 84L, 0);
+        section.set(m_int_layout, 88L, 3);
+        section.set(m_int_layout, 92L, 0);
+    }
+
+    private void writeSamplerSection(RenderingRequestWriter writer)
+            throws RenderingOperationException {
+        MemorySegment section = writer.beginSection(RenderingProtocolSection.m_samplers, 64, 1);
+        /* Linear min/mag, nearest mip, clamp to edge on every axis, no comparison, base level. */
+        section.set(m_int_layout, 0L, 2);
+        section.set(m_int_layout, 4L, 2);
+        section.set(m_int_layout, 8L, 1);
+        section.set(m_int_layout, 12L, 3);
+        section.set(m_int_layout, 16L, 3);
+        section.set(m_int_layout, 20L, 3);
+        section.set(m_int_layout, 24L, 0);
+        section.set(m_int_layout, 28L, 1);
+        section.set(m_int_layout, 32L, 0);
+        section.set(m_int_layout, 36L, 0);
+        section.set(m_int_layout, 40L, 0);
+        section.set(m_int_layout, 44L, 0x3F800000);
+        section.set(m_int_layout, 48L, 0);
+        section.set(m_int_layout, 52L, 1);
+        section.set(m_long_layout, 56L, 0L);
     }
 
     private void writeBindingLayoutSection(RenderingRequestWriter writer)
@@ -192,20 +278,24 @@ public final class MaterialsEncodingFixtures
         section.set(m_int_layout, 28L, 1);
         /* Graphics pipelines carry the "unused" sentinel in the compute slot. */
         section.set(m_int_layout, 32L, -1);
-        section.set(m_int_layout, 36L, 3);
-        section.set(m_int_layout, 40L, 1);
-        section.set(m_int_layout, 44L, 1);
+        /* Raster state comes from the neutral catalogs, never from literals: the wire codes are
+           one-based, so a literal 3 here once named LINE_STRIP and drew the triangle as lines. */
+        section.set(m_int_layout, 36L,
+                CommandStreamPrimitiveTopology.TRIANGLE_LIST.rawTopologyValue());
+        section.set(m_int_layout, 40L, CommandStreamCullMode.NONE.rawCullModeValue());
+        section.set(m_int_layout, 44L,
+                CommandStreamFrontFace.COUNTER_CLOCKWISE.rawFrontFaceValue());
         section.set(m_int_layout, 48L, 0);
         section.set(m_int_layout, 52L, 0);
-        /* State codes are 1-based on the wire: 1 = NEVER, even when depth testing is off. */
-        section.set(m_int_layout, 56L, 1);
+        section.set(m_int_layout, 56L,
+                CommandStreamCompareOperation.NEVER.rawCompareOperationValue());
         section.set(m_int_layout, 60L, 1);
         section.set(m_int_layout, 64L, 1);
         section.set(m_int_layout, 68L, 0);
         section.set(m_int_layout, 72L, 0);
         section.set(m_int_layout, 76L, 0x3);
-        /* One colour format: neutral code 1 (RGBA8), the host frame's own format. */
-        section.set(m_int_layout, 80L, 1);
+        /* One colour attachment: the format of the image the pipeline draws into. */
+        section.set(m_int_layout, 80L, m_colour_format_code);
         /* Blend preset 0 = disabled; the wire needs an assigned preset even when blending is off. */
         section.set(m_int_layout, 112L, 0);
         /* 1 = vertex pulling: the viewport triangle reads no vertex buffer. */
@@ -266,6 +356,18 @@ public final class MaterialsEncodingFixtures
         section.set(m_int_layout, offset + 20L, 0);
         section.set(m_long_layout, offset + 24L, 0L);
         section.set(m_long_layout, offset + 32L, byteSize);
+    }
+
+    /** Writes one IMAGE_SUBRESOURCES range: kind 2, colour aspect, mip 0, layer 0, one each. */
+    private static void writeImageRange(MemorySegment section, long offset) {
+        section.set(m_int_layout, offset, 2);
+        section.set(m_int_layout, offset + 4L, 1);
+        section.set(m_int_layout, offset + 8L, 0);
+        section.set(m_int_layout, offset + 12L, 1);
+        section.set(m_int_layout, offset + 16L, 0);
+        section.set(m_int_layout, offset + 20L, 1);
+        section.set(m_long_layout, offset + 24L, 0L);
+        section.set(m_long_layout, offset + 32L, 0L);
     }
 
     private static byte[] validatedModule(byte[] module, String argumentName) {

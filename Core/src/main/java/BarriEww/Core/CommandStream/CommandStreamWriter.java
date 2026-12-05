@@ -118,6 +118,35 @@ public final class CommandStreamWriter {
 
     /**
      * @note ThreadSafety: Not thread-safe (see class note).
+     * Appends a BindResourceBindings command (opcode 0x0009, 09 §6.1). Pinned payload layout
+     * (mirrored by the native RenderingCommandDispatcher): +0 bindingSlot u32, +4 bindPoint u32
+     * (graphics 1 / compute 2), +8 firstSet u32, +12 dynamicOffsetCount u32, +16 dynamic
+     * offsets u32[]. The runtime accepts exactly 24 + 4N bytes, with no alignment padding.
+     *
+     * @param int bindingSlot Index into the batch's binding slots
+     * @param int bindPoint Graphics (1) or compute (2) bind point
+     * @param int firstSet First set number the binding covers
+     * @param int[] dynamicOffsets Dynamic offsets in binding order
+     */
+    public void appendBindResourceBindings(int bindingSlot, int bindPoint, int firstSet,
+                                           int[] dynamicOffsets) {
+        final int commandByteSize = 24 + 4 * dynamicOffsets.length;
+        writeCommandHeader(CommandStreamOpcode.BIND_RESOURCE_BINDINGS, commandByteSize);
+        final long payloadOffset = m_current_byte_offset + 8L;
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset, bindingSlot);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 4L, bindPoint);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 8L, firstSet);
+        m_target_segment.set(m_little_endian_integer_layout, payloadOffset + 12L,
+                dynamicOffsets.length);
+        for (int offsetIndex = 0; offsetIndex < dynamicOffsets.length; offsetIndex++) {
+            m_target_segment.set(m_little_endian_integer_layout,
+                    payloadOffset + 16L + 4L * offsetIndex, dynamicOffsets[offsetIndex]);
+        }
+        m_current_byte_offset += commandByteSize;
+    }
+
+    /**
+     * @note ThreadSafety: Not thread-safe (see class note).
      * Appends a SetViewport command (opcode 0x0006, §9.11). Pinned payload layout
      * (mirrored by the native CommandBufferRecorder): six f32 values.
      *

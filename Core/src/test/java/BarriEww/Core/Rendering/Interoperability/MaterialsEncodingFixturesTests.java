@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import BarriEww.Core.CommandStream.CommandStreamCompareOperation;
+import BarriEww.Core.CommandStream.CommandStreamCullMode;
+import BarriEww.Core.CommandStream.CommandStreamFrontFace;
+import BarriEww.Core.CommandStream.CommandStreamPrimitiveTopology;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -106,6 +110,16 @@ class MaterialsEncodingFixturesTests {
             assertEquals(1, pipeline.get(m_int_layout, 28L));
             assertEquals(1, pipeline.get(m_int_layout, 60L));
             assertEquals(1, pipeline.get(m_int_layout, 80L));
+            /* Raster state follows the neutral catalogs: the draw is a triangle list that culls
+               nothing and compares no depth. A wrong code still decodes, it just draws nothing. */
+            assertEquals(CommandStreamPrimitiveTopology.TRIANGLE_LIST.rawTopologyValue(),
+                    pipeline.get(m_int_layout, 36L));
+            assertEquals(CommandStreamCullMode.NONE.rawCullModeValue(),
+                    pipeline.get(m_int_layout, 40L));
+            assertEquals(CommandStreamFrontFace.COUNTER_CLOCKWISE.rawFrontFaceValue(),
+                    pipeline.get(m_int_layout, 44L));
+            assertEquals(CommandStreamCompareOperation.NEVER.rawCompareOperationValue(),
+                    pipeline.get(m_int_layout, 56L));
 
             MemorySegment blobs = section(writer, envelope,
                     RenderingProtocolSection.m_shader_blobs, 32L, 2L);

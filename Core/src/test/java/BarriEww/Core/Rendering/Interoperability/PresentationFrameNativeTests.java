@@ -193,7 +193,11 @@ class PresentationFrameNativeTests {
                 new ExecutionIdentity(7701L, 1L, 1L, 0L), CommandStreamImageFormat.B8G8R8A8_UNORM,
                 16, 16, "swapchain.color", 9201L, 9202L, createCapabilities(),
                 RenderingLimits.createDevelopmentDefaults(), 1L);
-        MaterialsEncodingFixtures fixtures = MaterialsEncodingFixtures.builtin();
+        /* The material's texture must name an image the request batch carries: the frame's own
+           source image, bound under the frame's colour format. */
+        MaterialsEncodingFixtures fixtures = MaterialsEncodingFixtures.builtin(
+                frame.getSourceHandle(),
+                CommandStreamImageFormat.B8G8R8A8_UNORM.rawImageFormatValue());
         byte[] createRequestBytes = RenderingRuntimeRequestWriter.buildCreateRequest(
                 new PresentationBootstrapHandles(11L, 22L, 33L, 44L, 55L, 55L, 0, 0),
                 RenderingLimits.createDevelopmentDefaults());

@@ -14,13 +14,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * @note ThreadSafety: Stateless builder; the generator runs once on the coordination thread.
  * Emits the two protocol fixtures a device probe needs to prove that material sections are not only
- * decoded but materialized: a realize request carrying the minimal composite material (two shader
- * blobs, one binding layout, one pipeline) and an enqueue request naming the matching pipeline and
- * binding slots, so a recorder can be asked how many pipelines it materialized.
+ * decoded but materialized and consumed: a realize request carrying the minimal composite material
+ * (two shader blobs, one binding layout, one pipeline, one sampled texture) and an enqueue request
+ * naming the matching pipeline and binding slots plus the full-screen draw that samples the source
+ * image, so a recorder can be asked how many pipelines it materialized and the presentation image
+ * can be read back to see the drawn pixels.
  */
 public final class MaterialsProtocolFixtures {
     /** Graph identity of the fixture frame. */
@@ -34,17 +37,21 @@ public final class MaterialsProtocolFixtures {
     }
 
     private static DeviceCapabilities createCapabilities() {
+        /* The source is RGBA8 and the presentation image BGRA8: the host frame's own format and
+           the surface's, so the sampled draw has a channel order to reorder. */
         return new DeviceCapabilities(7L, 0, 0b111L, 16384, 8, 1073741824L, 256L, 16L, true, true,
-                true, false, false, false, Map.of(2,
-                        new FormatCapabilities(2, 0b11L, 0b10, true, false)));
+                true, false, false, false, Map.of(1,
+                        new FormatCapabilities(1, 0b100000011L, 0b10, true, false),
+                        2, new FormatCapabilities(2, 0b100000011L, 0b10, true, false)));
     }
 
     private static HostCompositeFrame prepareFrame() throws RenderingOperationException {
         return HostCompositeFrame.prepare(m_graph_identifier, 1L,
                 new ExecutionIdentity(m_graph_identifier, 1L, 1L, 0L),
                 CommandStreamImageFormat.B8G8R8A8_UNORM, m_extent, m_extent, "swapchain.color",
-                9001L, 9002L, m_parameter_registration_token, createCapabilities(),
-                RenderingLimits.createDevelopmentDefaults(), 1L);
+                9001L, 9002L, m_parameter_registration_token,
+                HostCompositeFrame.CompositeMode.SAMPLE, CommandStreamImageFormat.R8G8B8A8_UNORM,
+                createCapabilities(), RenderingLimits.createDevelopmentDefaults(), 1L);
     }
 
     /**
@@ -53,12 +60,14 @@ public final class MaterialsProtocolFixtures {
      */
     public static byte[] buildRealizeRequest() throws RenderingOperationException {
         HostCompositeFrame frame = prepareFrame();
+        /* The material's texture must name an image the request batch carries: the frame's own
+           source image, which only the frame's bound material knows. */
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment target = arena.allocate(1 << 20, 8L);
             RenderingRequestWriter writer = new RenderingRequestWriter(target, 32);
             RenderingFrameRequestEncoder.writeRealize(writer, 1L,
                     frame.getFramePlan().getExecutionIdentity(), frame.getFramePlan(),
-                    frame.getRequestBatch(), MaterialsEncodingFixtures.builtin());
+                    frame.getRequestBatch(), frame.getMaterialFixtures());
             return copyOut(writer.finish());
         }
     }
@@ -69,7 +78,8 @@ public final class MaterialsProtocolFixtures {
      */
     public static byte[] buildEnqueueRequest() throws RenderingOperationException {
         HostCompositeFrame frame = prepareFrame();
-        MaterialsEncodingFixtures materialFixtures = MaterialsEncodingFixtures.builtin();
+        MaterialsEncodingFixtures materialFixtures = Objects.requireNonNull(
+                frame.getMaterialFixtures(), "the fixture frame must carry a material");
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment target = arena.allocate(1 << 20, 8L);
             RenderingRequestWriter writer = new RenderingRequestWriter(target, 32);

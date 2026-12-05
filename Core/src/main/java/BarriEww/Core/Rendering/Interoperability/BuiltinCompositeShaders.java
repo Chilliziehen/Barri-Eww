@@ -7,8 +7,10 @@ import java.util.Objects;
 /**
  * @note ThreadSafety: Stateless; every call reads the class-path resource anew.
  * Built-in SPIR-V modules of the composite draw: a viewport-covering triangle that passes the
- * fragment UV, and a fragment module that samples the host frame and writes it back with red and
- * blue exchanged, which is what a BGRA surface needs from an RGBA host target.
+ * fragment UV, and a fragment module that samples the host frame and writes it back unchanged.
+ * Reading through the host target's view format and writing into the surface's attachment format
+ * is what reorders the bytes a BGRA surface needs from an RGBA host target; the shader must not
+ * swap the channels again.
  */
 public final class BuiltinCompositeShaders {
     /** Class-path resource of the vertex module. */
@@ -16,7 +18,7 @@ public final class BuiltinCompositeShaders {
             "BarriEww/Core/Shaders/FullscreenTriangleUv.vert.spv";
     /** Class-path resource of the fragment module. */
     public static final String m_fragment_resource_name =
-            "BarriEww/Core/Shaders/SampledSwapChannels.frag.spv";
+            "BarriEww/Core/Shaders/SampledComposite.frag.spv";
 
     private BuiltinCompositeShaders() {
     }

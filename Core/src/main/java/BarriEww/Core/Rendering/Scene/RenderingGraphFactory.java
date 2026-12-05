@@ -172,6 +172,74 @@ public final class RenderingGraphFactory {
                 List.of(), List.of(), List.of(), outputs, 0L);
     }
 
+    /**
+     * @note ThreadSafety: Pure function over immutable values.
+     * Builds the sampled twin of the composite graph: one graphics pass reads the source image as a
+     * shader texture and draws into the presentation image through its colour scope, so the engine
+     * can reorder channels (or scale) on the way to a surface whose format differs from the host's.
+     * The draw itself is the drawer's command stream; the graph only grants the accesses.
+     *
+     * @param long graphIdentifier Stable graph identity
+     * @param long definitionRevision Revision of this definition
+     * @param ResourceHandle sourceImage Image sampled from
+     * @param ResourceRange sourceRange Range sampled from that image
+     * @param ResourceHandle destinationImage Image drawn into
+     * @param ResourceRange destinationRange Range written in that image
+     * @param int width Drawn width in texels
+     * @param int height Drawn height in texels
+     * @param double[] clearColor Four clear values the colour scope starts from
+     * @param String presentationOutputName Name of the single presentation output
+     * @param GraphIdentityAllocator identityAllocator Allocator of the graph identities
+     * @return GraphDefinition Definition with one graphics pass and one presentation output
+     * @throws GraphValidationException When an identity cannot be allocated
+     */
+    public static GraphDefinition createSampledCompositeGraph(long graphIdentifier,
+                                                              long definitionRevision,
+                                                              ResourceHandle sourceImage,
+                                                              ResourceRange sourceRange,
+                                                              ResourceHandle destinationImage,
+                                                              ResourceRange destinationRange,
+                                                              int width, int height,
+                                                              double[] clearColor,
+                                                              String presentationOutputName,
+                                                              GraphIdentityAllocator identityAllocator)
+            throws GraphValidationException {
+        Objects.requireNonNull(sourceImage, "sourceImage");
+        Objects.requireNonNull(sourceRange, "sourceRange");
+        Objects.requireNonNull(destinationImage, "destinationImage");
+        Objects.requireNonNull(destinationRange, "destinationRange");
+        Objects.requireNonNull(clearColor, "clearColor");
+        Objects.requireNonNull(presentationOutputName, "presentationOutputName");
+        Objects.requireNonNull(identityAllocator, "identityAllocator");
+        if (graphIdentifier <= 0L || definitionRevision <= 0L) {
+            throw new IllegalArgumentException("graph and revision must be positive");
+        }
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("composite extent must be positive");
+        }
+        final long samplePassIdentifier = identityAllocator.allocateIdentifier();
+        final ResourceAccess sourceRead = new ResourceAccess(
+                ResourceReference.forLeaf(sourceImage, sourceRange), AccessMode.READ,
+                ResourceUsage.SAMPLED, InitializationAction.NONE, WriteCoverage.NO_DEFINED_CONTENT,
+                ResourceStorePolicy.STORE, "sampled.source");
+        /* The colour scope is the pass's write: slot 0 is the presentation image, cleared first so
+           an area the draw leaves untouched is still a known colour. */
+        AttachmentConfiguration colorAttachment = new AttachmentConfiguration(0,
+                ResourceReference.forLeaf(destinationImage, destinationRange),
+                AttachmentLoadPolicy.CLEAR, ResourceStorePolicy.STORE, clearColor.clone(),
+                WriteCoverage.FULL_RANGE, false);
+        PassAttachmentConfiguration attachments = new PassAttachmentConfiguration(
+                List.of(colorAttachment), null, new RenderArea(0, 0, width, height));
+        RenderPassNode samplePass = new RenderPassNode(samplePassIdentifier, "sampledComposite",
+                new RenderingDescription(List.of(sourceRead), List.of(), null, attachments),
+                PassExecutionDomain.GRAPHICS, PassSideEffect.NONE);
+        final List<GraphOutputDeclaration> outputs = List.of(new GraphOutputDeclaration(
+                presentationOutputName, ResourceReference.forLeaf(destinationImage,
+                        destinationRange), GraphOutputKind.PRESENTATION, ResourceUsage.PRESENT));
+        return new GraphDefinition(graphIdentifier, definitionRevision, List.of(samplePass),
+                List.of(), List.of(), List.of(), outputs, 0L);
+    }
+
     private static GraphDefinition createHostTargetGraph(long graphIdentifier,
                                                          long definitionRevision,
                                                          ResourceHandle colorImage,

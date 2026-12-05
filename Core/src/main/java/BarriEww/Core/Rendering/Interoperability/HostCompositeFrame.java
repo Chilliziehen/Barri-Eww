@@ -33,6 +33,7 @@ import BarriEww.Core.Rendering.Resources.ResourceRequestEntry;
 import BarriEww.Core.Rendering.Resources.ResourceUsage;
 import BarriEww.Core.Rendering.Scene.CopyDrawer;
 import BarriEww.Core.Rendering.Scene.RenderingGraphFactory;
+import BarriEww.Core.Rendering.Scene.SampledCompositeDrawer;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,11 +42,25 @@ import java.util.Set;
 /**
  * @note ThreadSafety: One instance describes one frame of two host images; build it on the thread
  * that owns the runtime and execute it once.
- * Composite frame over host-owned images: the source is copied into the presentation image under one
- * COPY task, so the host keeps its own rendered content while the engine still presents the surface.
- * Both images are BORROWED under their own registration tokens; nothing is read back.
+ * Composite frame over host-owned images, so the host keeps its own rendered content while the
+ * engine still presents the surface. {@link CompositeMode#COPY} copies the source into the
+ * presentation image under one COPY task; {@link CompositeMode#SAMPLE} draws a full-screen triangle
+ * that samples the source into the presentation image under one GRAPHICS task, which lets the
+ * material reorder channels for a surface whose format differs from the host's. Both images are
+ * BORROWED under their own registration tokens; nothing is read back.
  */
 public final class HostCompositeFrame {
+    /** How the source reaches the presentation image. */
+    public enum CompositeMode {
+        /** Whole-image copy; only correct when both images share a byte order. */
+        COPY,
+        /** Full-screen sampled draw through the built-in composite material. */
+        SAMPLE
+    }
+
+    /** Clear colour the sampled mode starts its colour scope from. */
+    public static final double[] m_sampled_clear_color = {0.0, 0.0, 0.0, 1.0};
+
     private final ResourceHandle m_source_handle;
     private final ResourceHandle m_destination_handle;
     private final long m_source_registration_token;
@@ -97,7 +112,8 @@ public final class HostCompositeFrame {
             throws RenderingOperationException {
         return prepare(graphIdentifier, definitionRevision, executionIdentity, imageFormat,
                 width, height, presentationOutputName, sourceRegistrationToken,
-                destinationRegistrationToken, 0L, capabilities, limits, frameTableIdentifier);
+                destinationRegistrationToken, 0L, CompositeMode.COPY, imageFormat, capabilities,
+                limits, frameTableIdentifier);
     }
 
     /**
@@ -128,9 +144,51 @@ public final class HostCompositeFrame {
                                              DeviceCapabilities capabilities,
                                              RenderingLimits limits, long frameTableIdentifier)
             throws RenderingOperationException {
+        return prepare(graphIdentifier, definitionRevision, executionIdentity, imageFormat,
+                width, height, presentationOutputName, sourceRegistrationToken,
+                destinationRegistrationToken, parameterRegistrationToken, CompositeMode.COPY,
+                imageFormat, capabilities, limits, frameTableIdentifier);
+    }
+
+    /**
+     * @param long graphIdentifier Stable graph identity
+     * @param long definitionRevision Revision of the definition
+     * @param ExecutionIdentity executionIdentity Execution this frame belongs to
+     * @param CommandStreamImageFormat imageFormat Shared format of both images
+     * @param int width Composite width in texels
+     * @param int height Composite height in texels
+     * @param String presentationOutputName Name of the single presentation output
+     * @param long sourceRegistrationToken Registration token of the source image
+     * @param long destinationRegistrationToken Registration token of the presentation image
+     * @param long parameterRegistrationToken Registration token of the material parameter buffer,
+     *        or zero when the frame carries no material
+     * @param CompositeMode mode How the source reaches the presentation image
+     * @param CommandStreamImageFormat sourceFormat Format of the source image; the sampled mode
+     *        may read a format that differs from the presentation image's
+     * @param DeviceCapabilities capabilities Capabilities of the attached device
+     * @param RenderingLimits limits Budgets of the execution
+     * @param long frameTableIdentifier Frame table identity used by the resource view
+     * @return HostCompositeFrame Prepared frame, ready to execute
+     * @throws RenderingOperationException When the definition, preparation or compile fails, or
+     *         the sampled mode is asked for without a material
+     */
+    public static HostCompositeFrame prepare(long graphIdentifier, long definitionRevision,
+                                             ExecutionIdentity executionIdentity,
+                                             CommandStreamImageFormat imageFormat, int width,
+                                             int height, String presentationOutputName,
+                                             long sourceRegistrationToken,
+                                             long destinationRegistrationToken,
+                                             long parameterRegistrationToken,
+                                             CompositeMode mode,
+                                             CommandStreamImageFormat sourceFormat,
+                                             DeviceCapabilities capabilities,
+                                             RenderingLimits limits, long frameTableIdentifier)
+            throws RenderingOperationException {
         Objects.requireNonNull(executionIdentity, "executionIdentity");
         Objects.requireNonNull(imageFormat, "imageFormat");
+        Objects.requireNonNull(sourceFormat, "sourceFormat");
         Objects.requireNonNull(presentationOutputName, "presentationOutputName");
+        Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(capabilities, "capabilities");
         Objects.requireNonNull(limits, "limits");
         if (sourceRegistrationToken <= 0L || destinationRegistrationToken <= 0L) {
@@ -139,12 +197,23 @@ public final class HostCompositeFrame {
         if (sourceRegistrationToken == destinationRegistrationToken) {
             throw failure("prepare", "the two images need distinct registration tokens", null);
         }
+        final boolean isSampled = mode == CompositeMode.SAMPLE;
+        if (isSampled && parameterRegistrationToken <= 0L) {
+            throw failure("prepare", "the sampled mode needs the material parameter buffer", null);
+        }
+        if (!isSampled && sourceFormat != imageFormat) {
+            throw failure("prepare", "a copy needs both images in one format", null);
+        }
+        final ResourceUsage sourceUsage = isSampled ? ResourceUsage.SAMPLED
+                : ResourceUsage.TRANSFER_SOURCE;
+        final ResourceUsage destinationUsage = isSampled ? ResourceUsage.COLOR_ATTACHMENT
+                : ResourceUsage.TRANSFER_DESTINATION;
         final ImageResourceDescription sourceDescription = new ImageResourceDescription(
-                ResourceOwnership.BORROWED, ImageDimension.TWO_DIMENSIONAL, imageFormat, width,
-                height, 1, 1, 1, 1, Set.of(ResourceUsage.TRANSFER_SOURCE));
+                ResourceOwnership.BORROWED, ImageDimension.TWO_DIMENSIONAL, sourceFormat, width,
+                height, 1, 1, 1, 1, Set.of(sourceUsage));
         final ImageResourceDescription destinationDescription = new ImageResourceDescription(
                 ResourceOwnership.BORROWED, ImageDimension.TWO_DIMENSIONAL, imageFormat, width,
-                height, 1, 1, 1, 1, Set.of(ResourceUsage.TRANSFER_DESTINATION));
+                height, 1, 1, 1, 1, Set.of(destinationUsage));
         final ResourceRange sourceRange = sourceDescription.getWholeRange();
         final ResourceRange destinationRange = destinationDescription.getWholeRange();
         final LogicalResourceRegistry registry = new LogicalResourceRegistry(graphIdentifier, 4);
@@ -157,15 +226,20 @@ public final class HostCompositeFrame {
             transaction.commit();
         }
         final LogicalResourceSnapshot snapshot = registry.freeze(executionIdentity);
-        final GraphDefinition definition = RenderingGraphFactory.createCompositeGraph(
-                graphIdentifier, definitionRevision, sourceHandle, sourceRange,
-                destinationHandle, destinationRange, width, height, presentationOutputName,
-                new GraphIdentityAllocator());
+        final GraphIdentityAllocator identityAllocator = new GraphIdentityAllocator();
+        final GraphDefinition definition = isSampled
+                ? RenderingGraphFactory.createSampledCompositeGraph(graphIdentifier,
+                        definitionRevision, sourceHandle, sourceRange, destinationHandle,
+                        destinationRange, width, height, m_sampled_clear_color.clone(),
+                        presentationOutputName, identityAllocator)
+                : RenderingGraphFactory.createCompositeGraph(graphIdentifier, definitionRevision,
+                        sourceHandle, sourceRange, destinationHandle, destinationRange, width,
+                        height, presentationOutputName, identityAllocator);
         final GraphPreparationTransaction preparation = new GraphPreparationTransaction(
                 executionIdentity, definition, List.of(), limits, definitionRevision,
                 new GraphIdentityAllocator());
-        final long copyPassIdentifier = definition.getPassNodes().get(0).getPassIdentifier();
-        preparation.openPassEditor(copyPassIdentifier)
+        final long compositePassIdentifier = definition.getPassNodes().get(0).getPassIdentifier();
+        preparation.openPassEditor(compositePassIdentifier)
                 .finish(true, new MaterialSelectionSnapshot(executionIdentity, Map.of()),
                         List.of(), 1L);
         final FramePlan framePlan = new RenderGraphCompiler().compile(
@@ -182,7 +256,9 @@ public final class HostCompositeFrame {
         if (parameterRegistrationToken > 0L) {
             /* The parameter buffer is engine data, not host data: it is declared PERSISTENT so the
                runtime allocates and reuses it, because the host cannot hand out a Vulkan buffer. */
-            materialFixtures = MaterialsEncodingFixtures.builtin();
+            materialFixtures = isSampled
+                    ? MaterialsEncodingFixtures.builtin(sourceHandle, imageFormat.rawImageFormatValue())
+                    : MaterialsEncodingFixtures.builtin();
             final BufferResourceDescription parameterDescription = new BufferResourceDescription(
                     ResourceOwnership.PERSISTENT, MaterialsEncodingFixtures.m_parameter_byte_size, 4L,
                     CommandStreamBufferMemoryKind.DEVICE_LOCAL, Set.of(ResourceUsage.UNIFORM));
@@ -195,12 +271,19 @@ public final class HostCompositeFrame {
                 requestEntries, List.of(), List.of());
         final RenderTaskBuilder taskBuilder = new RenderTaskBuilder(framePlan,
                 new FrameResourceView(executionIdentity, frameTableIdentifier), limits);
-        final PlannedPass copyPass = framePlan.getPasses().get(0);
+        final PlannedPass compositePass = framePlan.getPasses().get(0);
         final long batchIdentifier = taskBuilder.beginSubmissionBatch(
-                copyPass.getPassIdentifier(), copyPass.getStableOrderIndex(), List.of());
-        new CopyDrawer(0, 1, width, height).appendCopyTask(framePlan,
-                copyPass.getPassIdentifier(), batchIdentifier, copyPass.getStableOrderIndex(),
-                List.of(), taskBuilder);
+                compositePass.getPassIdentifier(), compositePass.getStableOrderIndex(), List.of());
+        if (isSampled) {
+            /* Batch slot 0 is the material's only pipeline and binding slot. */
+            new SampledCompositeDrawer(0, 0, width, height).appendSampledTask(framePlan,
+                    compositePass.getPassIdentifier(), batchIdentifier,
+                    compositePass.getStableOrderIndex(), List.of(), taskBuilder);
+        } else {
+            new CopyDrawer(0, 1, width, height).appendCopyTask(framePlan,
+                    compositePass.getPassIdentifier(), batchIdentifier,
+                    compositePass.getStableOrderIndex(), List.of(), taskBuilder);
+        }
         final RenderTaskBatch taskBatch = taskBuilder.finish();
         return new HostCompositeFrame(sourceHandle, destinationHandle, sourceRegistrationToken,
                 destinationRegistrationToken, framePlan, requestBatch, taskBatch,
@@ -262,10 +345,18 @@ public final class HostCompositeFrame {
     }
 
     /**
-     * @return RenderTaskBatch Batch carrying the single COPY task
+     * @return RenderTaskBatch Batch carrying the single composite task
      */
     public RenderTaskBatch getTaskBatch() {
         return m_task_batch;
+    }
+
+    /**
+     * @return MaterialsEncodingFixtures Material the frame's task draws with, already bound to the
+     *         frame's source image and colour format; null when the frame carries no material
+     */
+    public MaterialsEncodingFixtures getMaterialFixtures() {
+        return m_material_fixtures;
     }
 
     private static RenderingOperationException failure(String operationName, String detail,

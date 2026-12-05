@@ -19,6 +19,8 @@ public enum CommandStreamOpcode {
     SET_SCISSOR(0x0007),
     /** Pushes a buffer's device address; the stream carries the SLOT, resolved at load. */
     PUSH_BUFFER_DEVICE_ADDRESS(0x0008),
+    /** Binds a materialized descriptor set of the batch's binding slots (0.2 runtime only). */
+    BIND_RESOURCE_BINDINGS(0x0009),
 
     // Core range: draws.
     DRAW(0x0010),
