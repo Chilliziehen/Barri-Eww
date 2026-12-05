@@ -553,3 +553,99 @@ override。探针直接 `ticket->getCoordinator().getBackend().getMaterializedPi
 ③ `BIND_GRAPHICS_PIPELINE 0 → SET_VIEWPORT/SCISSOR → DRAW 3` 写进任务命令流；
 ④ 管线的颜色格式码应来自目标图（当前夹具固定写 1=RGBA8，目标是 BGRA8 应为 2）；
 ⑤ 像素证据：读回目标图，断言 R/B 互换后的清屏色。
+
+---
+
+## 20. 采样合成帧已在设备上画出像素（2026-12-05）
+
+§19.7 的第二段完成：夹具帧不再只跑一条 COPY，而是绑管线、绑材质绑定槽、设视口/裁剪、
+画一个覆盖全屏的三角形，片元着色器采样主机帧后按呈现图像的通道顺序输出。真机
+（Apple M5 Max / MoltenVK 1.4.363）读回证明：
+
+```
+materialize probe: pipelines=1 bindings=1
+materialize probe: bgra(191,128,64,255)
+materialize probe: sampled texels=256/256
+probe finished            （exit 0）
+```
+
+主机帧是 RGBA8、呈现图像是 BGRA8，逻辑色 (0.25, 0.5, 0.75, 1.0) 落到 BGRA8 目标上正是
+`191,128,64,255`——只有真的采样并按目标格式写出才会得到这个字节序，整图拷贝只会把主机的
+字节原样留下（红蓝在屏幕上互换）。探针的退出码现在以 256 个纹素全部命中为准。
+Khronos 验证层对这一帧干净（`VK_LAYER_PATH=$SDK/share/vulkan/explicit_layer.d
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`）。
+
+### 20.1 帧表必须留住 enqueue 还需要的东西：`FrameResourceEntry.m_format`
+
+第二道失败：`enqueue failed: material texture has no backing image`。根因不是缺图，而是
+**enqueue 请求根本不携带资源段**——`VulkanExecutionBundle` 传给录制器的是 `m_empty_resources`，
+而录制器原先靠 realize 的资源段查采样视图的格式。realize 的输入到 enqueue 时已经消失，
+只有帧表能留住它：
+
+- `FrameResourceEntry` 增加 `std::uint32_t m_format`（中性格式码，缓冲区为 0），
+  `VulkanResourceManager::realize` 的三处条目构造（borrowed / persistent-reuse / fresh）都写入；
+- **字段放在结构体末尾**：分发器测试里有按位置初始化的聚合体，插在中间会让两个用例失败；
+- 录制器改读 `entry->m_format`，并把错误拆成两条：格式为 0 → `material texture names a resource
+  that is not an image`；格式有但没有后备图像 → `material texture has no backing image`。
+
+**规则**：enqueue 期要用到的任何 realize 期事实（格式、用法、尺寸）都得由帧表保留，
+不要指望 enqueue 请求会带资源段。
+
+### 20.2 线上状态码是一基的：夹具里的字面量 3 曾经是 LINE_STRIP
+
+第一版读回是 `bgra(0,0,0,255)`、命中 0/256：整帧只有作用域的清屏色，绘制没有产生任何片元。
+排查顺序：着色器（`spirv-val` 干净）→
+命令流字节（解码夹具，视口/裁剪/draw 都对）→ 管线状态码 → 槽解析 → 分发器；把片元着色器临时换成
+纯绿仍然只有清屏色，于是排除采样；最后在 api_dump 里看到
+`topology: VK_PRIMITIVE_TOPOLOGY_LINE_STRIP (2)`。
+
+中性目录是**一基**的：`PointList=1, LineList=2, LineStrip=3, TriangleList=4, TriangleStrip=5`
+（`CullMode NONE=1`、`FrontFace COUNTER_CLOCKWISE=1`、`CompareOperation NEVER=1` 同理）。
+`MaterialsEncodingFixtures` 里写死的 3 命名的是 LINE_STRIP，三角形被当成线段画。
+
+**规则**：夹具与编码器一律用枚举访问器（`CommandStreamPrimitiveTopology.TRIANGLE_LIST
+.rawTopologyValue()` 等），不写字面量；并加按字节断言状态码的测试（`MaterialsEncodingFixturesTests`）。
+另外这条经验适用于所有"看似只是常量"的线上字段。
+
+### 20.3 材质夹具必须从帧上取句柄
+
+第一道失败：`realize failed: a material texture names a resource that was never requested`。
+`MaterialsProtocolFixtures` 用了未绑定的 `MaterialsEncodingFixtures.builtin()`，而帧只请求了
+自己那两张图。修法：`HostCompositeFrame` 新增 `getMaterialFixtures()`（可为 null，COPY 帧不带
+参数 token 时就是 null），SAMPLE 帧用它；另加两条回归测试（帧级 + 字节级，
+`MaterialsProtocolFixturesTests.realizeFixtureTextureNamesAnImageTheFrameRequests`）。
+
+### 20.4 验证层抓到的两处用法缺陷
+
+- `VUID-vkCmdCopyImageToBuffer-dstBuffer-00191`：`VkDeviceUploadBackend::createStaging` 的暂存缓冲区
+  只有 `TRANSFER_SRC`，读回拷入需要 `TRANSFER_DST`。改为两者都带。
+- `VUID-VkImageMemoryBarrier-oldLayout-01208`：探针的源图缺 `COLOR_ATTACHMENT` 用法（主机把它留在
+  颜色附件布局）。源图用法改为 `1|2|128|256`（采样 + 颜色附件 + 传输源/目的），目标图 `2|128`
+  （颜色附件 + 传输源，像一张 swapchain 图像）。
+
+### 20.5 测试要按所有者顺序释放（修掉退出期 SIGSEGV）
+
+`BarriEwwNativeTests` 整体跑时 113/116 在退出期 SIGFAULT（此前被记为"既有的退出期 SIGSEGV"）。
+lldb 回溯指向 `VulkanResourceManager::releaseTable` 访问已死的 `m_driver`：`RealizeUploadFlowTests`
+的两个成功用例没释放帧表就销毁了运行时。修法是新增 `releaseFrameTable(runtimeToken, realizeResponse)`
+助手，并按**票 → 帧表 → 运行时 → 设备绑定 → 宿主图像**的顺序收尾。整包现在连续五次 exit 0，
+ctest baseline 与 vkON-thOFF 各 257/257。**规则**：新增流程测试时照这个顺序写 teardown，
+不要只销毁运行时。
+
+### 20.6 门禁
+
+- Native：229 用例 / 7188 断言全过；ctest baseline 257/257、vkON-thOFF 257/257；
+  `BarriEwwClearGraphIntegrationTests` 三帧 256/256；探针 exit 0；命名 0 违规；
+  materialize 帧验证层干净。
+- Core：`check` 通过——416 单元用例 + 22 nativeIntegration，行覆盖 0.9017，命名 0 违规。
+- Mod：`check` 通过——138 用例，行覆盖 0.9018。
+
+### 20.7 仍然遗留（未处理，与本次改动无关）
+
+- **vkOFF 两变体自 `48133d3`（2026-11-26）起编不过**：`RenderingRuntimeBoundary.cpp` 无条件包含
+  `Vulkan/VulkanDeviceCapabilityProvider.hpp` → `<vulkan/vulkan.h>`，而 vkOFF 配置没有 Vulkan 头文件
+  路径。需要所有者决定是加条件包含还是给 vkOFF 补头文件路径。
+- **copy 探针的读回布局不匹配**：`runColourReadbackProbe` 结束后把目标图留在
+  `TRANSFER_SRC_OPTIMAL`，而 `VulkanFrameOutputReader::readImage` 假定颜色输出在
+  `COLOR_ATTACHMENT_OPTIMAL`。这是当前唯一残留的验证层报错，属于 copy 探针自身，不是材质路径。
+- `docs/superpowers/plans/2026-11-17-dynamic-rendering-execution-plan.md` 的归属待所有者决定。
