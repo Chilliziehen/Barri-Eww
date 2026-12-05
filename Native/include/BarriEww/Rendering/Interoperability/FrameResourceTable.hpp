@@ -44,6 +44,10 @@ struct FrameResourceEntry {
     std::uint64_t m_backing_generation = 0u;
     std::uint64_t m_capability_mask = 0u;
     std::uint64_t m_table_entry_identifier = 0u;
+    /* Neutral format code an image was realized under; zero for a buffer. The realize input is
+       gone by enqueue, so a sampled view's format can only come from here. Kept last so the
+       positional initializers of the resolved identity keep their meaning. */
+    std::uint32_t m_format = 0u;
 };
 
 /**

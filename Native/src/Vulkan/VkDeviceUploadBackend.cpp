@@ -18,7 +18,8 @@ VkDeviceUploadBackend::createStaging(std::uint64_t byteSize) {
     VkBufferCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     createInfo.size = byteSize;
-    createInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    /* A staging buffer is the source of an upload and the destination of a readback. */
+    createInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     createInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer buffer = VK_NULL_HANDLE;
     if (vkCreateBuffer(m_logical_device, &createInfo, nullptr, &buffer) != VK_SUCCESS

@@ -493,7 +493,7 @@ bool runColourReadbackProbe(BarriEww::VulkanResourceDriver& driver,
     imageRequest.m_layer_count = 1u;
     imageRequest.m_sample_count = 1u;
     imageRequest.m_dimension = 2u;
-    imageRequest.m_usage_mask = 2u | 128u; // colour attachment + transfer source
+    imageRequest.m_usage_mask = 2u | 128u | 256u; // colour attachment + transfer source + destination
     const auto imageBacking = driver.createImage(imageRequest);
     if (!imageBacking.has_value()) {
         std::printf("readback probe: createImage failed: %s\n",
@@ -594,11 +594,14 @@ bool runColourReadbackProbe(BarriEww::VulkanResourceDriver& driver,
 }
 
 /**
- * @brief Runs the materialized composite frame through the exported 0.2 boundary. The two fixtures
- *        the Java encoder produced (a realize request with the material sections, an enqueue
- *        request naming the pipeline and binding slots) are realized, enqueued, submitted and
- *        polled, then the recorder is asked how many pipelines and descriptor sets it
- *        materialized. Materialization is thus proven on the device instead of by decoding alone.
+ * @brief Runs the sampled composite frame through the exported 0.2 boundary. The two fixtures the
+ *        Java encoder produced (a realize request with the material sections, an enqueue request
+ *        naming the pipeline and binding slots and carrying the full-screen draw) are realized,
+ *        enqueued, submitted and polled; then the recorder is asked how many pipelines and
+ *        descriptor sets it materialized, and the presentation image is read back to see the
+ *        drawn pixels. The host frame is RGBA8 and the presentation image BGRA8, so the draw must
+ *        hand the surface the bytes in the surface's own order: a whole-image copy would leave the
+ *        host's bytes in place and swap red and blue on screen.
  *
  * @param VkPhysicalDevice physicalDevice Probe device
  * @param VkDevice logicalDevice Probe device
@@ -607,8 +610,8 @@ bool runColourReadbackProbe(BarriEww::VulkanResourceDriver& driver,
  * @param BarriEww::VkDeviceUploadBackend& uploadBackend Barriers of the host image preparation
  * @param BarriEww::VkDeviceCommandBackend& commandBackend Submission of that preparation
  * @param BarriEww::VulkanResourceDriver& driver Owner of the two host images
- * @return bool Whether the frame completed with exactly one pipeline and one descriptor set, and
- *         teardown left nothing behind
+ * @return bool Whether the frame completed with exactly one pipeline and one descriptor set, every
+ *         presentation texel carries the reordered host colour, and teardown left nothing behind
  */
 bool runMaterializeProbe(VkPhysicalDevice physicalDevice, VkDevice logicalDevice,
                          VkQueue graphicsQueue, std::uint32_t graphicsQueueFamily,
@@ -620,12 +623,18 @@ bool runMaterializeProbe(VkPhysicalDevice physicalDevice, VkDevice logicalDevice
 
     constexpr std::uint32_t m_width = 16u;
     constexpr std::uint32_t m_height = 16u;
-    constexpr std::uint32_t m_format = 2u; // B8G8R8A8_UNORM, the format of both fixture images
+    /* The host frame is RGBA8 (code 1), the presentation image BGRA8 (code 2), as the fixtures
+       declare them. */
+    constexpr std::uint32_t m_source_format = 1u;
+    constexpr std::uint32_t m_destination_format = 2u;
     constexpr std::uint64_t m_source_registration_token = 9001u;
     constexpr std::uint64_t m_destination_registration_token = 9002u;
     constexpr std::uint32_t m_execution_state_completed = 5u;
     constexpr std::uint64_t m_poll_budget_iterations = 100000u;
     constexpr std::size_t m_expected_materialized_count = 1u;
+    constexpr float m_clear_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    /* The logical colour above, stored by a BGRA8 target: blue 0.75, green 0.5, red 0.25. */
+    constexpr std::uint8_t m_expected_bytes[4] = {191u, 128u, 64u, 255u};
 
     const std::vector<std::byte> createRequest =
         readFixture("RuntimeCreateRequestVersionOne.bin");
@@ -638,10 +647,10 @@ bool runMaterializeProbe(VkPhysicalDevice physicalDevice, VkDevice logicalDevice
     }
 
     /* Host images under the tokens the fixtures request. The source sits in the colour-attachment
-       layout the copy command declares; the destination stays undefined until the copy writes it,
+       layout the host leaves it in; the destination stays undefined until the scope clears it,
        like a freshly acquired swapchain image. */
     ResourceDriver::ImageAllocationRequest sourceRequest;
-    sourceRequest.m_format = m_format;
+    sourceRequest.m_format = m_source_format;
     sourceRequest.m_width = m_width;
     sourceRequest.m_height = m_height;
     sourceRequest.m_depth = 1u;
@@ -649,11 +658,13 @@ bool runMaterializeProbe(VkPhysicalDevice physicalDevice, VkDevice logicalDevice
     sourceRequest.m_layer_count = 1u;
     sourceRequest.m_sample_count = 1u;
     sourceRequest.m_dimension = 2u;
-    /* colour attachment + transfer source + transfer destination (for the host clear) */
-    sourceRequest.m_usage_mask = 2u | 128u | 256u;
+    /* sampled + colour attachment (the layout the host leaves it in) + transfer source +
+       transfer destination (for the host clear) */
+    sourceRequest.m_usage_mask = 1u | 2u | 128u | 256u;
     ResourceDriver::ImageAllocationRequest destinationRequest = sourceRequest;
-    /* colour attachment + transfer destination */
-    destinationRequest.m_usage_mask = 2u | 256u;
+    destinationRequest.m_format = m_destination_format;
+    /* colour attachment + transfer source (the readback), like a swapchain image */
+    destinationRequest.m_usage_mask = 2u | 128u;
     const auto sourceBacking = driver.createImage(sourceRequest);
     const auto destinationBacking = driver.createImage(destinationRequest);
     if (!sourceBacking.has_value() || !destinationBacking.has_value()) {
@@ -676,7 +687,6 @@ bool runMaterializeProbe(VkPhysicalDevice physicalDevice, VkDevice logicalDevice
     }
 
     BarriEww::VulkanCommandPool commandPool(commandBackend, graphicsQueueFamily, graphicsQueue);
-    const float m_clear_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
     const auto prepared = commandPool.execute(
         [&](VkCommandBuffer commandBuffer) -> std::expected<void, std::string_view> {
             uploadBackend.cmdImageBarrier(commandBuffer, sourceHandles->m_image,
@@ -736,14 +746,15 @@ bool runMaterializeProbe(VkPhysicalDevice physicalDevice, VkDevice logicalDevice
         }
         const std::uint32_t sourceImportStatus = RenderingRuntimeBoundary::importExternalImage(
             runtimeToken, m_source_registration_token,
-            reinterpret_cast<std::uint64_t>(sourceHandles->m_image), m_format, m_width, m_height,
-            static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL), response.data(),
-            response.size());
+            reinterpret_cast<std::uint64_t>(sourceHandles->m_image), m_source_format, m_width,
+            m_height, static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL),
+            response.data(), response.size());
         const std::uint32_t destinationImportStatus =
             RenderingRuntimeBoundary::importExternalImage(
                 runtimeToken, m_destination_registration_token,
-                reinterpret_cast<std::uint64_t>(destinationHandles->m_image), m_format, m_width,
-                m_height, static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_UNDEFINED), response.data(),
+                reinterpret_cast<std::uint64_t>(destinationHandles->m_image),
+                m_destination_format, m_width, m_height,
+                static_cast<std::uint32_t>(VK_IMAGE_LAYOUT_UNDEFINED), response.data(),
                 response.size());
         if (sourceImportStatus != Protocol::m_operation_status_success) {
             printResponseFailure("import source image", sourceImportStatus, responseView);
@@ -845,9 +856,72 @@ bool runMaterializeProbe(VkPhysicalDevice physicalDevice, VkDevice logicalDevice
         std::printf("materialize probe: teardown left live objects: tables=%zu runtimes=%zu\n",
                     liveTableCount, liveRuntimeCount);
     }
+
+    /* The presentation image is read through the production output reader, which expects a colour
+       output in its attachment layout: the scope stored it there. A BGRA8 target keeps the logical
+       colour as blue, green, red, alpha bytes, so a matching texel proves the shader sampled the
+       host's RGBA8 image and wrote it in the surface's own order. */
+    constexpr std::size_t m_texel_count = static_cast<std::size_t>(m_width) * m_height;
+    std::size_t sampledTexelCount = 0u;
+    if (isMaterialized) {
+        BarriEww::Rendering::Foundation::ResourceHandle destinationHandle{
+            1u, 0u, 1u, BarriEww::Rendering::Foundation::ResourceKind::IMAGE};
+        BarriEww::Rendering::Foundation::ResourceRange destinationRange;
+        destinationRange.m_kind =
+            BarriEww::Rendering::Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES;
+        destinationRange.m_aspect_mask =
+            BarriEww::Rendering::Foundation::ResourceRange::m_color_aspect_mask;
+        destinationRange.m_mipmap_level_count = 1u;
+        destinationRange.m_array_layer_count = 1u;
+
+        FrameOutputEntry outputEntry;
+        outputEntry.m_output_name = "probe.materialize";
+        outputEntry.m_resource_handle = destinationHandle;
+        outputEntry.m_resource_range = destinationRange;
+        outputEntry.m_output_kind = BarriEww::Rendering::Graph::GraphOutputKind::READBACK;
+        outputEntry.m_width = m_width;
+        outputEntry.m_height = m_height;
+        outputEntry.m_depth = 1u;
+        outputEntry.m_texel_byte_size = 4u;
+
+        FrameResourceEntry tableEntry;
+        tableEntry.m_resource_handle = destinationHandle;
+        tableEntry.m_resource_range = destinationRange;
+        tableEntry.m_backing_identifier = destinationBacking->m_backing_identifier;
+        tableEntry.m_backing_generation = destinationBacking->m_backing_generation;
+        tableEntry.m_table_entry_identifier = 1u;
+        const std::vector<FrameResourceEntry> tableEntries{tableEntry};
+        FrameResourceTable readbackTable(1u, tableEntries);
+
+        BarriEww::VulkanFrameOutputReader reader(logicalDevice, driver, commandBackend,
+                                                 uploadBackend, graphicsQueue,
+                                                 graphicsQueueFamily);
+        const auto readbackBytes = reader.read(
+            readbackTable, outputEntry, 0u, static_cast<std::uint32_t>(m_texel_count * 4u),
+            5000000000u);
+        if (!readbackBytes.has_value()) {
+            std::printf("materialize probe: readback failed: %s\n",
+                        std::string(readbackBytes.error()).c_str());
+        } else {
+            const auto* texels = reinterpret_cast<const std::uint8_t*>(readbackBytes->data());
+            for (std::size_t texelIndex = 0u; texelIndex < m_texel_count; ++texelIndex) {
+                const std::uint8_t* texel = texels + texelIndex * 4u;
+                if (texel[0] == m_expected_bytes[0] && texel[1] == m_expected_bytes[1]
+                    && texel[2] == m_expected_bytes[2] && texel[3] == m_expected_bytes[3]) {
+                    ++sampledTexelCount;
+                }
+            }
+            std::printf("materialize probe: bgra(%u,%u,%u,%u)\n",
+                        static_cast<unsigned>(texels[0]), static_cast<unsigned>(texels[1]),
+                        static_cast<unsigned>(texels[2]), static_cast<unsigned>(texels[3]));
+        }
+    }
+    std::printf("materialize probe: sampled texels=%zu/%zu\n", sampledTexelCount, m_texel_count);
+
     driver.destroyBacking(destinationBacking->m_backing_identifier);
     driver.destroyBacking(sourceBacking->m_backing_identifier);
-    return isMaterialized && liveTableCount == 0u && liveRuntimeCount == 0u;
+    return isMaterialized && sampledTexelCount == m_texel_count && liveTableCount == 0u
+        && liveRuntimeCount == 0u;
 }
 
 } // namespace

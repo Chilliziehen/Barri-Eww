@@ -140,6 +140,11 @@ TEST_CASE("Resource manager allocates one backing per request and releases them"
     REQUIRE(table.value()->getEntries()[0].m_backing_identifier == 1u);
     REQUIRE(table.value()->getEntries()[1].m_backing_identifier == 2u);
     REQUIRE(table.value()->getEntries()[0].m_capability_mask == 3u);
+    /* An entry keeps the neutral format it was realized under; a buffer keeps zero. */
+    REQUIRE(table.value()->getEntries()[0].m_format
+            == resources.m_image_descriptions[resources.m_requests[0].m_description_index]
+                  .m_format);
+    REQUIRE(table.value()->getEntries()[1].m_format == 0u);
 
     /* The fixture's buffer request is PERSISTENT, so it outlives the table and is destroyed with the
        manager instead. */
@@ -306,6 +311,8 @@ TEST_CASE("Resource manager resolves a borrowed request to its imported backing"
     }
     REQUIRE(table.has_value());
     REQUIRE(table.value()->getEntries()[0].m_backing_identifier == 500u);
+    /* A borrowed entry carries its format too: the host image is sampled or drawn into later. */
+    REQUIRE(table.value()->getEntries()[0].m_format == 1u);
     /* The colour is host-imported and the fixture's buffer is persistent, so releasing the table
        destroys neither backing. */
     manager.releaseTable(*table.value());

@@ -60,6 +60,16 @@ bool isPersistentOwnership(Resources::ResourceOwnership ownership) noexcept {
     return ownership == Resources::ResourceOwnership::PERSISTENT;
 }
 
+/* The neutral format the entry is realized under; buffers keep zero. */
+std::uint32_t entryFormatOf(const ResourceRequestDescription& request,
+                            const RenderingResourceSections& resources) noexcept {
+    if (request.m_resource_handle.m_resource_kind != Foundation::ResourceKind::IMAGE) {
+        return 0u;
+    }
+    return resources.m_image_descriptions[
+        static_cast<std::size_t>(request.m_description_index)].m_format;
+}
+
 } // namespace
 
 VulkanResourceManager::StoredBacking* VulkanResourceManager::findStoredBacking(
@@ -132,6 +142,7 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources) {
             entry.m_resource_range = request.m_initial_range_window.m_item_count != 0u
                 ? resources.m_ranges[request.m_initial_range_window.m_first_index]
                 : wholeRangeOf(request, resources);
+            entry.m_format = entryFormatOf(request, resources);
             entry.m_backing_identifier = imported->m_backing.m_backing_identifier;
             entry.m_backing_generation = imported->m_backing.m_backing_generation;
             entry.m_capability_mask = imported->m_backing.m_capability_mask;
@@ -155,7 +166,8 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources) {
                     entry.m_resource_range = request.m_initial_range_window.m_item_count != 0u
                         ? resources.m_ranges[request.m_initial_range_window.m_first_index]
                         : wholeRangeOf(request, resources);
-                    entry.m_backing_identifier = stored->m_backing.m_backing_identifier;
+                    entry.m_format = entryFormatOf(request, resources);
+            entry.m_backing_identifier = stored->m_backing.m_backing_identifier;
                     entry.m_backing_generation = stored->m_backing.m_backing_generation;
                     entry.m_capability_mask = stored->m_backing.m_capability_mask;
                     entry.m_table_entry_identifier = m_next_table_entry_identifier++;
@@ -210,6 +222,7 @@ VulkanResourceManager::realize(const RenderingResourceSections& resources) {
         entry.m_resource_range = request.m_initial_range_window.m_item_count != 0u
             ? resources.m_ranges[request.m_initial_range_window.m_first_index]
             : wholeRangeOf(request, resources);
+        entry.m_format = entryFormatOf(request, resources);
         entry.m_backing_identifier = backing->m_backing_identifier;
         entry.m_backing_generation = backing->m_backing_generation;
         entry.m_capability_mask = backing->m_capability_mask;

@@ -707,6 +707,7 @@ TEST_CASE("Batch recorder writes sampled textures into the materialized set and 
                                                                Foundation::ResourceKind::IMAGE};
     textureEntry.m_resource_range = ResourceRange{
         Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 1u, 0u, 1u, 0u, 1u, 0u, 0u};
+    textureEntry.m_format = 1u;
     textureEntry.m_backing_identifier = 3u;
     textureEntry.m_backing_generation = 1u;
     textureEntry.m_table_entry_identifier = 2u;
@@ -764,8 +765,8 @@ TEST_CASE("Batch recorder writes sampled textures into the materialized set and 
 TEST_CASE("Batch recorder refuses sampled textures it cannot place") {
     const std::uint32_t colourAspectKey = static_cast<std::uint32_t>(VK_IMAGE_ASPECT_COLOR_BIT);
     const auto recordWith = [&](VulkanImageStateCache* stateCache,
-                                VulkanSamplerAllocator* samplerAllocator,
-                                FakeCommandSink& sink) -> std::expected<void, std::string_view> {
+                                VulkanSamplerAllocator* samplerAllocator, FakeCommandSink& sink,
+                                std::uint32_t textureFormat) -> std::expected<void, std::string_view> {
         FakeDescriptorBackend descriptorBackend;
         VulkanDescriptorAllocator descriptorAllocator(descriptorBackend);
         FakePipelineBackend pipelineBackend;
@@ -788,6 +789,7 @@ TEST_CASE("Batch recorder refuses sampled textures it cannot place") {
                                                                    Foundation::ResourceKind::IMAGE};
         textureEntry.m_resource_range = ResourceRange{
             Foundation::ResourceRangeKind::IMAGE_SUBRESOURCES, 1u, 0u, 1u, 0u, 1u, 0u, 0u};
+        textureEntry.m_format = textureFormat;
         textureEntry.m_backing_identifier = 3u;
         textureEntry.m_backing_generation = 1u;
         textureEntry.m_table_entry_identifier = 2u;
@@ -806,11 +808,24 @@ TEST_CASE("Batch recorder refuses sampled textures it cannot place") {
         VulkanSamplerAllocator samplerAllocator(samplerBackend);
         VulkanImageStateCache stateCache;
         FakeCommandSink sink;
-        const auto recordResult = recordWith(&stateCache, &samplerAllocator, sink);
+        const auto recordResult = recordWith(&stateCache, &samplerAllocator, sink, 1u);
         REQUIRE_FALSE(recordResult.has_value());
         REQUIRE(recordResult.error() == std::string_view("sampled texture has no known layout"));
         REQUIRE(sink.m_transition_count == 0u);
         REQUIRE(stateCache.find(3u, colourAspectKey) == std::nullopt);
+    }
+    SECTION("a texture whose entry carries no image format is refused") {
+        FakeSamplerBackend samplerBackend;
+        VulkanSamplerAllocator samplerAllocator(samplerBackend);
+        VulkanImageStateCache stateCache;
+        stateCache.record(3u, colourAspectKey, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        FakeCommandSink sink;
+        const auto recordResult = recordWith(&stateCache, &samplerAllocator, sink, 0u);
+        REQUIRE_FALSE(recordResult.has_value());
+        REQUIRE(recordResult.error() == std::string_view(
+            "material texture names a resource that is not an image"));
+        REQUIRE(sink.m_transition_count == 0u);
+        REQUIRE(samplerBackend.m_create_count == 0u);
     }
     SECTION("a texture already shader-read needs no transition") {
         FakeSamplerBackend samplerBackend;
@@ -818,7 +833,7 @@ TEST_CASE("Batch recorder refuses sampled textures it cannot place") {
         VulkanImageStateCache stateCache;
         stateCache.record(3u, colourAspectKey, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         FakeCommandSink sink;
-        REQUIRE(recordWith(&stateCache, &samplerAllocator, sink).has_value());
+        REQUIRE(recordWith(&stateCache, &samplerAllocator, sink, 1u).has_value());
         REQUIRE(sink.m_transition_count == 0u);
         REQUIRE(stateCache.find(3u, colourAspectKey).value()
                 == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -827,7 +842,7 @@ TEST_CASE("Batch recorder refuses sampled textures it cannot place") {
         VulkanImageStateCache stateCache;
         stateCache.record(3u, colourAspectKey, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         FakeCommandSink sink;
-        const auto recordResult = recordWith(&stateCache, nullptr, sink);
+        const auto recordResult = recordWith(&stateCache, nullptr, sink, 1u);
         REQUIRE_FALSE(recordResult.has_value());
         REQUIRE(recordResult.error().find("sampler") != std::string_view::npos);
         REQUIRE(sink.m_transition_count == 0u);

@@ -192,26 +192,15 @@ std::expected<void, std::string_view> VulkanBatchCommandRecorder::materializeTex
             if (entry == nullptr) {
                 return std::unexpected("material texture names a resource outside the frame table");
             }
-            std::uint32_t neutralFormat = 0u;
-            for (const Rendering::Interoperability::ResourceRequestDescription& resourceRequest :
-                 m_recorder_input.m_resources.m_requests) {
-                if (resourceRequest.m_resource_handle == texture.m_texture_handle) {
-                    /* Description kind 1 is an image; anything else cannot back a sampled texture. */
-                    if (resourceRequest.m_description_kind != 1u
-                        || resourceRequest.m_description_index
-                            >= m_recorder_input.m_resources.m_image_descriptions.size()) {
-                        return std::unexpected("material texture needs an image description");
-                    }
-                    neutralFormat =
-                        m_recorder_input.m_resources.m_image_descriptions[
-                            resourceRequest.m_description_index].m_format;
-                    break;
-                }
-            }
+            /* Realization already refused a texture that names a non-image, and it kept the
+               neutral format on the entry: the realize input no longer exists at enqueue. */
+            const std::uint32_t neutralFormat = entry->m_format;
             const auto imageHandles =
                 m_recorder_input.m_backing_access.getImage(entry->m_backing_identifier);
-            if (neutralFormat == 0u || !imageHandles.has_value()
-                || imageHandles->m_image == VK_NULL_HANDLE) {
+            if (neutralFormat == 0u) {
+                return std::unexpected("material texture names a resource that is not an image");
+            }
+            if (!imageHandles.has_value() || imageHandles->m_image == VK_NULL_HANDLE) {
                 return std::unexpected("material texture has no backing image");
             }
             const VkImageAspectFlags aspectMask = mapCommandStreamImageAspectMask(

@@ -146,6 +146,16 @@ void destroyRuntime(std::uint64_t runtimeToken) {
         runtimeToken, destroyResponseBuffer.data(), destroyResponseBuffer.size());
 }
 
+/* Owner order: the frame table goes before the runtime that realized it. A table left registered
+   would run its release callback, and with it the runtime's resource manager, after both died. */
+void releaseFrameTable(std::uint64_t runtimeToken, std::span<const std::byte> realizeResponse) {
+    std::array<std::byte, 512> releaseResponseBuffer{};
+    REQUIRE(RenderingRuntimeBoundary::releaseRenderingFrameResources(
+                runtimeToken, readUint64(realizeResponse, 40u), releaseResponseBuffer.data(),
+                releaseResponseBuffer.size())
+            == RenderingProtocol::m_operation_status_success);
+}
+
 } // namespace
 
 TEST_CASE("Realize runs the attached upload executor before reporting success") {
@@ -164,6 +174,9 @@ TEST_CASE("Realize runs the attached upload executor before reporting success") 
     REQUIRE(driver.m_create_count == 2u);
     REQUIRE(driver.m_destroy_count == 0u);
 
+    releaseFrameTable(runtimeToken, response);
+    /* The fixture's buffer request is PERSISTENT: the table releases only the transient image. */
+    REQUIRE(driver.m_destroy_count == 1u);
     destroyRuntime(runtimeToken);
 }
 
@@ -218,5 +231,7 @@ TEST_CASE("Upload executor receives the plan, entries and payload") {
     REQUIRE(executorObserver->m_data_byte_count == 88u);
     REQUIRE(executorObserver->m_timeout_nanoseconds != 0u);
 
+    releaseFrameTable(runtimeToken, std::span<const std::byte>(realizeResponse.data(),
+                                                              realizeResponse.size()));
     destroyRuntime(runtimeToken);
 }
